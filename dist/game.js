@@ -1096,7 +1096,7 @@ function render(now){if(mobile&&now-last<32){requestAnimationFrame(render);retur
  eye=[camX,camY,camZ];eye[1]=Math.max(eye[1],height(eye[0],eye[2])+1.5);
  paintSky(eye,target,portrait);if(software){softRender(eye,target)}else{gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(loc.vp,false,matMul(perspective((portrait?70:60)*PI/180,canvas.width/canvas.height,.075,360),look(eye,target)));gl.uniform3fv(loc.eye,eye);gl.uniform3fv(loc.fogColor,atmosphere.fog);gl.uniform3fv(loc.lightColor,atmosphere.light);gl.uniform1f(loc.waterTime,natureClock);drawLandscape(eye);data=[];wildlifeMesh();if(Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<65)janneMesh();horse();gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/6)}paintRain(now);renderTrailSigns(eye,target);if(frames++%(mobile?9:5)===0)drawMap();requestAnimationFrame(render)}
 // Field recordings are mixed at their native tempo, with independently adjustable ambience.
-const soundFiles={walk:'audio/skritt.wav',trot:'audio/trav.wav',canter:'audio/galopp.wav',forest:'audio/forest.mp3',leaves:'audio/leaves.mp3',rain:'audio/rain.mp3',land:'audio/landning.wav'};
+const soundFiles={walk:'audio/skritt.wav',trot:'audio/trav.wav',canter:'audio/galopp.wav',forest:'audio/dag.mp3',night:'audio/natt.mp3',leaves:'audio/leaves.mp3',rain:'audio/latt-regn.mp3',heavy:'audio/kraftigt-regn.mp3',thunder:'audio/aska.mp3',land:'audio/landning.wav'};
 const gaitTracks=['','walk','trot','canter'];
 let audio=null,soundOn=false,master=null,audioLoadStarted=false,voiceBlob=null,praiseUtterance=null,speechPrepared=false,weatherMode='auto',rainAmount=0,hoofVolume=.80,natureVolume=1;
 const soundBuffers={},layers={};
@@ -1106,7 +1106,7 @@ const soundBuffers={},layers={};
 const nativePlayer=$('#rideAudio');
 const nativeVoice=$('#ownVoiceAudio');
 const nativeTracks=['halt','skritt','trav','galopp'];
-let audioMode='native',nativeKey='halt-dry',nativeAttempt=0,nativePending=false,nativeBlocked=false,nativeLastSwitch=-Infinity,nativeError='',nativePlaying=false,voiceObjectURL=null;
+let audioMode='native',nativeKey='',nativeAttempt=0,nativePending=false,nativeBlocked=false,nativeLastSwitch=-Infinity,nativeError='',nativePlaying=false,voiceObjectURL=null;
 function paintSoundState(){
  const b=$('#sound'),status=$('#audioStatus');
  let on=soundOn&&!(audioMode==='native'&&nativeBlocked);
@@ -1124,7 +1124,29 @@ function chooseNativeKey(){
  if(g>1&&state.speed>.085&&state.speed<2.1&&now-nativeLastSwitch>850)effective=1;
  return nativeTracks[effective]+'-'+(rainAmount>.56?'rain':'dry');
 }
+// Independent nature recordings in both audio modes.
+const nativeNatureNames=['forest','night','leaves','rain','heavy','thunder'];
+const nativeNature=Object.fromEntries(nativeNatureNames.map(name=>{const player=new Audio(soundFiles[name]);player.loop=true;player.preload='auto';player.volume=0;return [name,player]}));
+let nativeNatureLast=performance.now();
+function natureLevels(){
+ const t=((natureClock%1200)+1200)%1200;
+ const night=clamp(Math.min((t-420)/180,(1040-t)/180),0,1);
+ const storm=weatherMode==='storm'?rainAmount:weatherMode==='auto'&&Math.floor(natureClock/540)%4===2?clamp((rainAmount-.65)/.35,0,1):0;
+ const n=state.paused?.35:1, rain=rainAmount;
+ return {forest:n*(1-night)*(1-.70*rain)*.75,night:n*night*(1-.45*rain)*.65,leaves:n*.24*(1-.2*rain),rain:n*clamp(rain*2,0,1)*(1-storm*.6)*.35,heavy:n*clamp((rain-.35)/.65,0,1)*(1-storm*.65)*.42,thunder:n*storm*.48};
+}
+function syncNativeNature(gesture=false){
+ const active=soundOn&&state.started&&!document.hidden&&audioMode==='native';
+ const now=performance.now(),step=1-Math.exp(-Math.min((now-nativeNatureLast)/1000,1)/1.2);nativeNatureLast=now;
+ const levels=natureLevels();
+ for(const name of nativeNatureNames){const player=nativeNature[name];
+  if(!active){player.pause();continue}
+  player.volume=clamp(player.volume+(levels[name]-player.volume)*step,0,1);
+  if(player.paused&&(gesture||!nativeBlocked)){const attempt=player.play();if(attempt&&attempt.catch)attempt.catch(()=>{});}
+ }
+}
 function startNative(gesture=false){
+ syncNativeNature(gesture);
  const active=soundOn&&state.started&&!document.hidden&&audioMode==='native';
  if(!active){if(!nativePlayer.paused)nativePlayer.pause();nativePlaying=false;nativePending=false;paintSoundState();return}
  if(nativeBlocked&&!gesture)return;
@@ -1133,7 +1155,7 @@ function startNative(gesture=false){
  // A single, already-unlocked player is reused for every gait and both weather types.
  if(key!==nativeKey){
    nativeKey=key;nativeLastSwitch=performance.now();nativePlaying=false;nativeBlocked=false;nativePending=false;nativeError='';
-   nativePlayer.src='audio/mixed/'+key+'.mp3';
+   nativePlayer.src=key.startsWith('halt-')?'audio/tyst.wav':'audio/'+key.split('-')[0]+'.wav';
  }else if(!nativePlayer.paused&&!nativePlayer.ended&&!nativeBlocked){return}
  else if(nativePending&&!gesture){return}
  const request=++nativeAttempt;nativeBlocked=false;nativePending=true;nativeError='';
@@ -1160,12 +1182,12 @@ nativePlayer.addEventListener('pause',()=>{nativePlaying=false;paintSoundState()
 function useNativeMode(gesture=false){
  audioMode='native';$('#audioMode').value='native';
  if(master&&audio)master.gain.setTargetAtTime(0,audio.currentTime,.03);
- $('#hoofVolume').disabled=true;$('#natureVolume').disabled=true;$('#mixNote').textContent='I kompatibelt läge används en färdig ljudmix. Ändra volymen med din enhets volymknappar.';
+ $('#hoofVolume').disabled=true;$('#natureVolume').disabled=true;$('#mixNote').textContent='I kompatibelt läge används enhetens volymknappar.';
  if(gesture)nativeBlocked=false;
  startNative(gesture);
 }
 function useLayeredMode(){
- nativePlayer.pause();nativeAttempt++;nativePending=false;nativePlaying=false;audioMode='layered';nativeBlocked=false;$('#audioMode').value='layered';
+ nativePlayer.pause();nativeAttempt++;nativePending=false;nativePlaying=false;audioMode='layered';syncNativeNature();nativeBlocked=false;$('#audioMode').value='layered';
  $('#hoofVolume').disabled=false;$('#natureVolume').disabled=false;$('#mixNote').textContent='Separata volymer för hovslag och skogen.';
  if(soundOn){if(!ensureAudio()){useNativeMode(true);return}syncHoofMedia(true)}paintSoundState();
 }
@@ -1195,7 +1217,7 @@ function seamlessLoop(input,seconds){
  }
  return output;
 }
-function weather(dt=0){let phase=(natureClock+35)%540,shower=clamp(Math.min((phase-205)/65,(410-phase)/100),0,1),goal=weatherMode==='rain'?1:weatherMode==='dry'?0:shower;rainAmount=mix(rainAmount,goal,1-Math.exp(-dt/12));$('#rainEffect').style.opacity=rainAmount;$('#game').classList.toggle('rainy',rainAmount>.35)}
+function weather(dt=0){let phase=(natureClock+35)%540,shower=clamp(Math.min((phase-205)/65,(410-phase)/100),0,1),goal=weatherMode==='rain'||weatherMode==='heavy'||weatherMode==='storm'?1:weatherMode==='light'?.38:weatherMode==='dry'?0:shower;rainAmount=mix(rainAmount,goal,1-Math.exp(-dt/12));$('#rainEffect').style.opacity=rainAmount;$('#game').classList.toggle('rainy',rainAmount>.35)}
 const rainCanvas=$('#rainEffect'),rainCtx=rainCanvas.getContext('2d');
 const drops=Array.from({length:115},(_,i)=>({x:(sin(i*41.7)*43758.5453)%1,y:(cos(i*13.2)*26245.25)%1,rate:.64+(i%7)*.09,len:9+i%13}));
 function paintRain(now){
@@ -1220,9 +1242,8 @@ function syncHoofMedia(gesture=false){
    layerGain(name,riding&&i===g?hoofVolume*(.45+.40*clamp(state.speed/(gaitSpeed[g]||1),0,1)):0)
  }
  const n=active?(state.paused?.35:1)*natureVolume:0;
- layerGain('forest',n*(1-.63*rainAmount)*1.12);
- layerGain('leaves',n*(.42+.13*sin(natureClock*.12)+.14*clamp(state.speed/8,0,1))*(1-.2*rainAmount));
- layerGain('rain',n*rainAmount*.88);
+ const levels=natureLevels();
+ for(const name of nativeNatureNames)layerGain(name,active?levels[name]*natureVolume:0);
 }
 function ambience(){weather()}
 function hoofSound(){} // Recorded gait loops are paced by actual speed in syncHoofMedia.
@@ -1262,7 +1283,7 @@ function setSound(on){
    if(audioMode==='native'){nativeBlocked=false;startNative(true)}
    else {if(!ensureAudio()){useNativeMode(true)}else{prepareSpeech();syncHoofMedia(true)}}
  }else{
-   nativeAttempt++;nativePlayer.pause();nativeVoice.pause();nativePlaying=false;nativePending=false;nativeBlocked=false;
+   nativeAttempt++;nativePlayer.pause();nativeVoice.pause();syncNativeNature();nativePlaying=false;nativePending=false;nativeBlocked=false;
    if(window.speechSynthesis){window.speechSynthesis.cancel();praiseUtterance=null}
    if(master&&audio)master.gain.setTargetAtTime(0,audio.currentTime,.045);
  }
