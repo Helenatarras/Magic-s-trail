@@ -790,6 +790,7 @@ function ridingSurface(x,z){
 }
 function horse(){sportHorse()}
 function matMul(a,b){let r=new Float32Array(16);for(let c=0;c<4;c++)for(let i=0;i<4;i++)r[c*4+i]=a[i]*b[c*4]+a[4+i]*b[c*4+1]+a[8+i]*b[c*4+2]+a[12+i]*b[c*4+3];return r}
+function ridingFov(portrait=canvas.clientWidth<canvas.clientHeight){return state.first&&!state.dismounted&&!janneFocus?(portrait?86:78):(portrait?70:60)}
 function perspective(fov,aspect,near,far){let f=1/Math.tan(fov/2),nf=1/(near-far);return new Float32Array([f/aspect,0,0,0,0,f,0,0,0,0,(far+near)*nf,-1,0,0,2*far*near*nf,0])}
 function look(eye,target){let z=norm(sub(eye,target)),x=norm(cross([0,1,0],z)),y=cross(z,x);return new Float32Array([x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-dot(x,eye),-dot(y,eye),-dot(z,eye),1])}
 function draw(buffer,n,first=0){
@@ -1108,7 +1109,7 @@ function renderJanneUI(eye,target){
  panel.classList.toggle('hidden',!near||!welcomed||state.dismounted||state.gait>0||state.speed>.45||finishOpen||pauseOpen);
  if(!near||finishOpen||pauseOpen){tag.classList.add('hidden');return}
  const forward=norm(sub(target,eye)),right=norm(cross(forward,[0,1,0])),up=cross(right,forward);
- const W=canvas.clientWidth,H=canvas.clientHeight,F=H/(2*Math.tan((W<H?70:60)*PI/360));
+ const W=canvas.clientWidth,H=canvas.clientHeight,F=H/(2*Math.tan(ridingFov(W<H)*PI/360));
  const v=sub([JANNE.x,height(JANNE.x,JANNE.z)+2.02,JANNE.z],eye),d=dot(v,forward);
  if(d<1.1){tag.classList.add('hidden');return}
  const x=W/2+dot(v,right)*F/d,y=H/2-dot(v,up)*F/d;
@@ -1188,7 +1189,7 @@ function findTrail(){routeVisualAt=-Infinity;let p=nearestTrail(state.x,state.z,
 function update(dt){
  if(!state.started||state.paused||mapOpen)return;
  if(!state.finished&&(state.speed>.1||jumpPlan))elapsed+=dt;
- natureClock+=dt;state.pivot+=dt*Math.abs(state.turnRate)*clamp(1-state.speed/1.5,0,1);updateEncounters(dt);discover();
+ natureClock+=dt;state.pivot+=dt*Math.abs(state.turnRate)*clamp(1-state.speed/1.5,0,1);updateEncounters(dt);updateHorseEars(dt);discover();
  if(jumpPlan){state.bend=mix(state.bend,0,1-Math.exp(-dt*12));state.roll=mix(state.roll,0,1-Math.exp(-dt*12));state.turnRate=0;stepTargetJump(dt);}
  else{
  let left=held.ArrowLeft||held.KeyA,right=held.ArrowRight||held.KeyD;
@@ -1210,14 +1211,14 @@ function update(dt){
  if(ridePrefs.auto&&next&&next.distance<=10&&state.gait&&jumpTime<0&&!pendingJump)jump(true);
  if(!jumpPlan&&next&&(guideOn||pendingJump||Math.abs(lateral(next.o,state.x,state.z))<next.o.width)&&Math.abs(longitudinal(next.o,state.x,state.z))<=next.o.depth+HORSE_CLEARANCE+.25&&jumpTime<0){
    if(pendingJump===next.o)beginTargetJump(next.o);
-   else if(state.gait>0&&state.speed>.15){state.speed=0;selectGait(0);showHint(horseName()+' väntar framför '+next.o.name.toLowerCase()+' — tryck Hoppa',4000);updateCourseHUD()}
+   else if(state.gait>0&&state.speed>.15){horseEarState.uneasyUntil=natureClock+.9;state.speed=0;selectGait(0);showHint(horseName()+' väntar framför '+next.o.name.toLowerCase()+' — tryck Hoppa',4000);updateCourseHUD()}
  }
  if(!jumpPlan&&state.speed>.035){
    let nx=plan?plan.x:state.x+sin(state.heading)*state.speed*dt,nz=plan?plan.z:state.z+cos(state.heading)*state.speed*dt;
    let dx=nx-state.x,dz=nz-state.z;
    let blocked=encounterBlocked(nx,nz);
    if(blocked){state.speed=0;if(natureClock-lastEncounterHint>2.8){lastEncounterHint=natureClock;showHint(horseName()+' lämnar plats åt '+blocked.label+' – vänta eller styr förbi',3000)}}
-   else if(fenceCrossing(state.x,state.z,nx,nz)){state.speed=0;selectGait(0);showHint('Staket — rid till en grindöppning',3200)}
+   else if(fenceCrossing(state.x,state.z,nx,nz)){horseEarState.uneasyUntil=natureClock+1.1;state.speed=0;selectGait(0);showHint('Staket — rid till en grindöppning',3200)}
    else if(allowedMove(state.x,state.z,nx,nz)){state.x=nx;state.z=nz;state.distance+=Math.hypot(dx,dz);if(plan){if(trailChoice!==plan.path){trailSwitchAt=natureClock;routeVisualAt=-Infinity;}trailChoice=plan.path;trailDir=plan.dir;if(plan.ended){state.speed=0;selectGait(0);showHint('Stigen tar slut här — vänd eller stäng av stighjälpen',3500)}}}
    else if(plan){state.speed=0;selectGait(0);showHint(horseName()+' stannar — välj en annan väg',2500)}
    else if(allowedMove(state.x,state.z,nx,state.z)&&!encounterBlocked(nx,state.z)){state.x=nx}else if(allowedMove(state.x,state.z,state.x,nz)&&!encounterBlocked(state.x,nz)){state.z=nz}else{state.speed*=.3}
@@ -1260,7 +1261,7 @@ function drawMap(){
 function faceDepth(points,view){return points.reduce((sum,p)=>sum+view(p)[2],0)/points.length}
 function softRender(eye,target){
  const W=canvas.width,H=canvas.height,forward=norm(sub(target,eye)),right=norm(cross(forward,[0,1,0])),up=cross(right,forward);
- const F=H/(2*Math.tan((canvas.clientWidth<canvas.clientHeight?70:60)*PI/360));
+ const F=H/(2*Math.tan(ridingFov()*PI/360));
  const view=p=>{let v=sub(p,eye);return [dot(v,right),dot(v,up),dot(v,forward)]};
  const project=p=>[W/2+p[0]*F/p[2],H/2-p[1]*F/p[2]];
  const horizon=H/2+F*forward[1]/Math.max(.4,Math.hypot(forward[0],forward[2]));
@@ -1358,11 +1359,22 @@ for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.add
  if(orbitDrag?.id===e.pointerId)orbitDrag=null;
 });
 window.addEventListener('blur',()=>{orbitDrag=null});
-function render(now){if(mobile&&now-last<32){requestAnimationFrame(render);return}let dt=clamp((now-last)/1000,0,.16);last=now;if(!state.started||document.hidden){requestAnimationFrame(render);return}for(let remaining=dt;remaining>0;remaining-=1/30)update(Math.min(remaining,1/30));syncHoofMedia();resize();let y=ridingSurface(state.x,state.z)+state.air,h=state.heading,delta=Math.atan2(sin(h-camHeading),cos(h-camHeading));camHeading+=delta*(1-Math.exp(-dt*3.2));if(!orbitDrag)orbit*=Math.exp(-dt*4);
+function render(now){if(mobile&&now-last<32){requestAnimationFrame(render);return}let dt=clamp((now-last)/1000,0,.16);last=now;if(!state.started||document.hidden){requestAnimationFrame(render);return}for(let remaining=dt;remaining>0;remaining-=1/30)update(Math.min(remaining,1/30));syncHoofMedia();resize();let y=ridingSurface(state.x,state.z)+state.air,h=state.heading,delta=Math.atan2(sin(h-camHeading),cos(h-camHeading));camHeading+=delta*(1-Math.exp(-dt*(state.first?11:3.2)));if(!orbitDrag)orbit*=Math.exp(-dt*4);
  const cameraYaw=camHeading+(state.first?0:orbit);
  let f=[sin(cameraYaw),0,cos(cameraYaw)],side=[cos(cameraYaw),0,-sin(cameraYaw)],portrait=canvas.clientWidth<canvas.clientHeight,eye,target;
  if(state.dismounted){let back=portrait?6.0:5.0;eye=[state.x-back,height(state.x-back,state.z-2.3)+1.7,state.z-2.3];target=[state.x,y+1.43,state.z+.05];}
- else if(state.first){let moving=state.speed>.2,step=moving&&!ridePrefs.steady?Math.abs(sin(state.phase*(state.gait===3?.5:1)))*[0,.045,.095,.15][state.gait]:0,sway=ridePrefs.steady?0:(moving?.016*sin(state.phase):0)+state.roll*.85,chin=.014*sin(state.phase)*clamp(state.speed,0,1),back=-.52;eye=[state.x+f[0]*back+side[0]*sway,y+2.70*currentHorse().scale+step+chin,state.z+f[2]*back+side[2]*sway];target=[state.x+f[0]*18+side[0]*state.bend*.38,y+1.05*currentHorse().scale+step,state.z+f[2]*18+side[2]*state.bend*.38]}else{let back=(portrait?8.2:6.7)-Math.min(1,Math.abs(orbit))*(portrait?.6:1.35),offset=portrait?-3.0:-4.2;eye=[state.x-f[0]*back+side[0]*offset,y+3.65,state.z-f[2]*back+side[2]*offset];target=[state.x+f[0]*1.3,y+1.65,state.z+f[2]*1.3]}
+ else if(state.first){
+   // A rider looks slightly down the horse's neck, not from a camera
+   // floating horizontally above the mane. Wide FOV shows hands and reins.
+   const moving=state.speed>.2,steady=ridePrefs.steady;
+   const step=moving&&!steady?sin(state.phase*(state.gait===3?.5:1))*[0,.028,.052,.085][state.gait]:0;
+   const sway=steady?0:(moving?.018*sin(state.phase):0)+state.roll*.43;
+   const scale=currentHorse().scale,back=-.44,eyeHeight=1.70*scale+.97;
+   const focus=portrait?.365:.37;
+   eye=[state.x+f[0]*back+side[0]*sway,y+eyeHeight+step,state.z+f[2]*back+side[2]*sway];
+   target=[eye[0]+f[0]*18+side[0]*state.bend*.31,eye[1]-18*Math.tan(focus),eye[2]+f[2]*18+side[2]*state.bend*.31];
+   camX=null;
+ }else{let back=(portrait?8.2:6.7)-Math.min(1,Math.abs(orbit))*(portrait?.6:1.35),offset=portrait?-3.0:-4.2;eye=[state.x-f[0]*back+side[0]*offset,y+3.65,state.z-f[2]*back+side[2]*offset];target=[state.x+f[0]*1.3,y+1.65,state.z+f[2]*1.3]}
  if(state.profile&&!state.first&&!state.dismounted){
    const radius=portrait?Math.max(7.5,2.7*canvas.clientHeight/canvas.clientWidth):4.65;
    const yaw=cameraYaw-.13;
@@ -1398,7 +1410,7 @@ function render(now){if(mobile&&now-last<32){requestAnimationFrame(render);retur
    eye=[cx,height(cx,cz)+1.75,cz];
    target=[JANNE.x,height(JANNE.x,JANNE.z)+.98,JANNE.z];
  }
- paintSky(eye,target,portrait);if(software){softRender(eye,target)}else{gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(loc.vp,false,matMul(perspective((portrait?70:60)*PI/180,canvas.width/canvas.height,.075,360),look(eye,target)));gl.uniform3fv(loc.eye,eye);gl.uniform3fv(loc.fogColor,atmosphere.fog);gl.uniform3fv(loc.lightColor,atmosphere.light);gl.uniform1f(loc.waterTime,natureClock);gl.uniform3fv(loc.skyTop,atmosphere.top);gl.uniform3fv(loc.skyHorizon,atmosphere.horizon);gl.uniform3fv(loc.sunDir,atmosphere.sun);gl.uniform3fv(loc.moonDir,atmosphere.moon);gl.uniform1f(loc.nightAmount,atmosphere.night);gl.uniform1f(loc.rainStrength,rainAmount);gl.uniform1f(loc.groundWet,atmosphere.wet);
+ paintSky(eye,target,portrait);if(software){softRender(eye,target)}else{gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(loc.vp,false,matMul(perspective(ridingFov(portrait)*PI/180,canvas.width/canvas.height,.075,360),look(eye,target)));gl.uniform3fv(loc.eye,eye);gl.uniform3fv(loc.fogColor,atmosphere.fog);gl.uniform3fv(loc.lightColor,atmosphere.light);gl.uniform1f(loc.waterTime,natureClock);gl.uniform3fv(loc.skyTop,atmosphere.top);gl.uniform3fv(loc.skyHorizon,atmosphere.horizon);gl.uniform3fv(loc.sunDir,atmosphere.sun);gl.uniform3fv(loc.moonDir,atmosphere.moon);gl.uniform1f(loc.nightAmount,atmosphere.night);gl.uniform1f(loc.rainStrength,rainAmount);gl.uniform1f(loc.groundWet,atmosphere.wet);
 gl.uniform1f(loc.clockTime,natureClock%2000);
 gl.uniform1f(loc.wet,rainAmount);
 gl.uniform2f(loc.mount,state.x,state.z);
@@ -1702,6 +1714,7 @@ function prepareSpeech(){
  try{const synth=window.speechSynthesis;synth.getVoices();synth.resume();if(!speechPrepared){speechPrepared=true;const u=new SpeechSynthesisUtterance('Bra');u.lang='sv-SE';u.volume=0;synth.speak(u)}}catch(e){}
 }
 function praiseJump(){
+ listenToRider();
  landingSound();
  speakLine('Bra!');
 }
@@ -1834,7 +1847,7 @@ $('#saveExit').onclick=()=>saveAndExit('#pauseActionStatus');
 $('#finishSaveExit').onclick=()=>saveAndExit('#finishActionStatus');
 $('#stableSaveExit').onclick=()=>saveAndExit('#stableActionStatus');
 $('#switchHorse').onclick=switchHorseAtStable;
-$('#restartCourse').onclick=()=>{if(score&&!confirm('Starta om hinderbanan och nollställa poängen?'))return;resetCourse();$('#paused').classList.add('hidden');state.paused=false};$('#resume').onclick=()=>{pause();resumeGameSound()};$('#menu').onclick=pause;$('#reset').onclick=()=>{returnToJanne(true);pause()};$('#home').onclick=()=>returnToJanne(true);$('#jump').onclick=()=>{resumeGameSound();jump()};$('#camera').onclick=()=>chooseCamera('saddle');$('#cameraTeam').onclick=()=>chooseCamera('team');$('#cameraSide').onclick=()=>chooseCamera('side');updateCameraButton();
+$('#restartCourse').onclick=()=>{if(score&&!confirm('Starta om hinderbanan och nollställa poängen?'))return;resetCourse();$('#paused').classList.add('hidden');state.paused=false};$('#resume').onclick=()=>{pause();resumeGameSound()};$('#menu').onclick=pause;$('#reset').onclick=()=>{returnToJanne(true);pause()};$('#home').onclick=()=>returnToJanne(true);$('#jump').onclick=()=>{resumeGameSound();jump()};$('#camera').onclick=()=>chooseCamera('saddle');$('#cameraTeam').onclick=()=>chooseCamera('team');$('#cameraSide').onclick=()=>chooseCamera('side');$('#praiseHorse').onclick=()=>{if(!state.started||state.paused||state.dismounted)return;listenToRider();resumeGameSound();speakLine('Bra!');showHint('Bra, '+horseName()+'!',1400)};updateCameraButton();
 document.querySelectorAll('[data-gait]').forEach(b=>b.onclick=()=>{selectGait(+b.dataset.gait);resumeGameSound()});
 const joystick=$('#joystick'),joyKnob=$('#joyKnob');
 function resetJoystick(){
