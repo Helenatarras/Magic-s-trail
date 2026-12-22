@@ -62,3 +62,6 @@
 .audio-settings .audio-status{font-size:13px;line-height:1.35;color:#e3e7d4;text-align:left;margin:7px 0}
 .audio-settings input:disabled{opacity:.42}
 .audio-settings select{min-width:0;max-width:65%;font-size:13px}
+
+/* Pause menu actions and clear feedback on mobile. */
+.pausecard .pause-action{display:block;width:100%;margin-top:9px;padding:12px;min-height:44px;font-weight:600}.pausecard .pause-note{font-size:13px;margin:6px 0 2px;color:#dbe2cf}.action-status:empty{display:none}.pausecard .action-status,.dismount-panel .action-status{font-size:14px;line-height:1.4;margin:8px 0 0;color:#eadcae}.dismount-panel #stableSaveExit{min-height:44px}

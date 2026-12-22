@@ -1263,9 +1263,24 @@ $('#voiceFile').onchange=async e=>{
 $('#sound').onclick=()=>{if(soundOn&&audioMode==='native'&&nativeBlocked){nativeBlocked=false;nativeKey='';startNative(true)}else setSound(!soundOn)};
 useNativeMode(false);
 $('#mapToggle').onclick=()=>{let big=$('.map').classList.toggle('expanded');$('#mapToggle').setAttribute('aria-expanded',String(big));$('#mapToggle').setAttribute('aria-label',big?'Förminska kartan':'Förstora kartan')};
-function pause(){if(!state.started||state.dismounted||!$('#finished').classList.contains('hidden'))return;state.paused=!state.paused;held={};resetJoystick();$('#paused').classList.toggle('hidden',!state.paused)}
+function pause(){if(!state.started||state.dismounted||!$('#finished').classList.contains('hidden'))return;state.paused=!state.paused;held={};resetJoystick();$('#pauseActionStatus').textContent='';$('#paused').classList.toggle('hidden',!state.paused)}
 const RIDE_KEY='magic-trail-ride-v11';
-function saveRide(){if(!state.started||jumpPlan||state.air>.05)return;try{localStorage.setItem(RIDE_KEY,JSON.stringify({horse:horseKey,x:state.x,z:state.z,heading:state.heading,first:state.first,finished:state.finished,dismounted:state.dismounted,done:course.filter(o=>o.done).map(o=>o.id)}))}catch(e){}}
+function saveRide(){if(!state.started||jumpPlan||state.air>.05)return false;try{localStorage.setItem(RIDE_KEY,JSON.stringify({horse:horseKey,x:state.x,z:state.z,heading:state.heading,first:state.first,finished:state.finished,dismounted:state.dismounted,done:course.filter(o=>o.done).map(o=>o.id)}));return true}catch(e){return false}}
+function saveAndExit(statusSelector){
+ const status=$(statusSelector);
+ if(jumpPlan||state.air>.05){status.textContent='Fortsätt rida tills hästen har landat, pausa igen och spara.';return}
+ if(!saveRide()){status.textContent='Ridturen kunde inte sparas på denna enhet. Du kan fortsätta rida och försöka igen.';return}
+ state.started=false;state.paused=true;setSound(false);location.reload();
+}
+function switchHorseAtStable(){
+ const status=$('#pauseActionStatus');
+ if(jumpPlan||state.air>.05){status.textContent='Landa först och pausa sedan igen för att byta häst.';return}
+ // Return to the stable without resetting the completed obstacles or points.
+ reset();Object.assign(state,{x:FINISH.x,z:FINISH.z,gait:0,speed:0});camX=null;camHeading=state.heading;
+ setDismounted(true);updateCourseHUD();saveRide();
+ $('#stableActionStatus').textContent='Välj häst och tryck på Sitt upp igen.';
+ $('#stableHorse').focus({preventScroll:true});
+}
 let savedRide=null;try{let r=JSON.parse(localStorage.getItem(RIDE_KEY));if(r&&[r.x,r.z,r.heading].every(Number.isFinite)&&Math.abs(r.x)<=274&&Math.abs(r.z)<=274&&Array.isArray(r.done))savedRide=r}catch(e){}
 if(savedRide){horseKey=HORSES[savedRide.horse]?savedRide.horse:'maggie';leftFarm=Math.hypot(savedRide.x-FINISH.x,savedRide.z-FINISH.z)>20;$('#start').innerHTML='Fortsätt ridturen <span>→</span>';$('#startHome').classList.remove('hidden')}
 function restoreRide(){if(!savedRide)return;Object.assign(state,{x:savedRide.x,z:savedRide.z,heading:savedRide.heading,first:savedRide.first!==false,gait:0,speed:0});trailChoice=null;for(let o of course)o.done=savedRide.done.includes(o.id);score=course.reduce((n,o)=>n+(o.done?o.points:0),0);state.finished=savedRide.finished===true&&course.every(o=>o.done);if(savedRide.dismounted===true&&Math.hypot(state.x-FINISH.x,state.z-FINISH.z)<3.2)setDismounted(true);camX=null;camHeading=state.heading;updateCameraButton();savedRide=null}
@@ -1287,8 +1302,12 @@ $('#finishContinue').onclick=leaveFinish;
 $('#finishDismount').onclick=()=>setDismounted(true);
 $('#finishNew').onclick=()=>resetCourse();
 $('#stableDismount').onclick=()=>{if(state.speed<.42&&!jumpPlan&&Math.hypot(state.x-FINISH.x,state.z-FINISH.z)<3.2)setDismounted(true)};
-$('#mountAgain').onclick=()=>{setDismounted(false);showHint('Sitt upp och välj gångart')};
+$('#mountAgain').onclick=()=>{$('#stableActionStatus').textContent='';setDismounted(false);showHint('Sitt upp och välj gångart')};
 $('#dismountNew').onclick=()=>resetCourse();
+$('#saveExit').onclick=()=>saveAndExit('#pauseActionStatus');
+$('#finishSaveExit').onclick=()=>saveAndExit('#finishActionStatus');
+$('#stableSaveExit').onclick=()=>saveAndExit('#stableActionStatus');
+$('#switchHorse').onclick=switchHorseAtStable;
 $('#restartCourse').onclick=()=>{resetCourse();$('#paused').classList.add('hidden');state.paused=false};$('#resume').onclick=()=>{pause();resumeGameSound()};$('#menu').onclick=pause;$('#reset').onclick=()=>{reset();pause()};$('#home').onclick=reset;$('#jump').onclick=()=>{resumeGameSound();jump()};$('#camera').onclick=turnCamera;updateCameraButton();
 document.querySelectorAll('[data-gait]').forEach(b=>b.onclick=()=>{selectGait(+b.dataset.gait);resumeGameSound()});
 const joystick=$('#joystick'),joyKnob=$('#joyKnob');
