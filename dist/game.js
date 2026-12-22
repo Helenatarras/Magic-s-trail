@@ -140,24 +140,46 @@ for(let p of paths.slice(1)){for(let i=4;i<p.pts.length;i+=9){if(rand()<.3)conti
 // Wild grasses and small stones, clusters at trail edges.
 for(let i=0;i<4600;i++){let x=rand()*540-270,z=rand()*540-270;if(nearPath(x,z,-.75)||farmyard(x,z)||inArena(x,z)||nearWater(x,z))continue;let y=height(x,z),c=col(pasture(x,z)?grass:greens[2],.85+rand()*.55),h=.15+rand()*.31;for(let j=0;j<2;j++){let v=rand()*TAU;tri([x-.08,y,z],[x+.08,y,z],[x+cos(v)*.23,y+h,z+sin(v)*.23],c);tri([x,y,z-.10],[x,y,z+.10],[x+sin(v)*.15,y+h*.8,z+cos(v)*.15],c)}}
 for(let i=0;i<95;i++){let p=paths[1+Math.floor(rand()*(paths.length-1))],q=p.pts[Math.floor(rand()*p.pts.length)],x=q[0]+(rand()>.5?1:-1)*(2.3+rand()*1.7),z=q[1]+(rand()-.5)*5;if(nearPath(x,z,-.5))continue;let r=.24+rand()*.6;ell(x,height(x,z)+r*.15,z,r,r*.53,r*.85,rgba(112,114,99),0,7,4)}
-// Farm buildings: approximate footprint and arrangement, inspired by the uploaded photos.
+// Mature trees around the house garden, visible in the aerial and summer photos.
+// Preserve the procedural seed so these additions do not alter the rest of the ride.
+{let landscapeSeed=seed;for(let [x,z,h] of [[-40,1,9],[-42,-24,10],[-30,-33,9]])leafTree(x,z,h);seed=landscapeSeed}
+// Farm buildings based on the reference photographs and aerial view. Dimensions remain estimates.
 function buildingFaces(b){
- let {x,z,w,d,h,wall,roof,doorX}=b,rot=d>w,L=Math.max(w,d),D=Math.min(w,d),Y=h+D*.38,base=height(x,z),P=(u,y,v)=>rot?[x-v,base+y,z+u]:[x+u,base+y,z+v],X=L/2,Z=D/2;
+ let {x,z,w,d,h,wall,roof,doorX,kind,angle=0}=b,rot=d>w,L=Math.max(w,d),D=Math.min(w,d),Y=h+D*.38,base=height(x,z),P=(u,y,v)=>{let dx=rot?-v:u,dz=rot?u:v;return [x+dx*cos(angle)-dz*sin(angle),base+y,z+dx*sin(angle)+dz*cos(angle)]},X=L/2,Z=D/2;
  let a=P(-X,0,-Z),bb=P(X,0,-Z),c=P(X,0,Z),e=P(-X,0,Z),A=P(-X,h,-Z),B=P(X,h,-Z),C=P(X,h,Z),E=P(-X,h,Z),f=P(-X,Y,0),g=P(X,Y,0);
  let faces=[[[a,bb,B,A],wall],[[bb,c,C,B],col(wall,.79)],[[c,e,E,C],wall],[[e,a,A,E],col(wall,.86)],[[A,B,g,f],roof],[[C,E,f,g],col(roof,.83)],[[A,E,f],wall],[[B,C,g],wall]];
- for(let side of [-1,1])for(let u=-X+2;u<X-1.0;u+=4.2){let v=side*(Z+.035);faces.push([[P(u-.58,h*.31,v),P(u+.58,h*.31,v),P(u+.58,h*.66,v),P(u-.58,h*.66,v)],rgba(34,45,41)])}
- let u=clamp(doorX,-X+1,X-1),v=Z+.055;faces.push([[P(u-.70,.02,v),P(u+.70,.02,v),P(u+.70,h*.78,v),P(u-.70,h*.78,v)],rgba(64,46,35)]);return faces;
+ let trim=kind==='stable'?rgba(65,67,61):rgba(230,229,211),glass=rgba(39,48,44);
+ for(let side of [-1,1])for(let u=-X+2;u<X-1;u+=kind==='stable'?5.4:kind==='red'?6.1:4.2){let v=side*(Z+.035),bottom=kind==='stable'?h*.42:h*.31,top=kind==='stable'?h*.66:h*.67,half=kind==='stable'?.55:kind==='red'?1.35:.66;
+  faces.push([[P(u-half-.12,bottom-.12,v),P(u+half+.12,bottom-.12,v),P(u+half+.12,top+.12,v),P(u-half-.12,top+.12,v)],trim]);
+  v=side*(Z+.05);faces.push([[P(u-half,bottom,v),P(u+half,bottom,v),P(u+half,top,v),P(u-half,top,v)],glass]);
+  if(kind!=='stable')faces.push([[P(u-.035,bottom,v+side*.01),P(u+.035,bottom,v+side*.01),P(u+.035,top,v+side*.01),P(u-.035,top,v+side*.01)],trim]);
+ }
+ let u=clamp(doorX,-X+1,X-1),doorSide=kind==='red'?-1:1,v=doorSide*(Z+.07),door=kind==='stable'?rgba(42,44,40):kind==='red'?rgba(153,187,172):rgba(71,58,47);
+ faces.push([[P(u-.78,0,v),P(u+.78,0,v),P(u+.78,h*.8,v),P(u-.78,h*.8,v)],trim]);
+ v=doorSide*(Z+.085);faces.push([[P(u-.70,.02,v),P(u+.70,.02,v),P(u+.70,h*.78,v),P(u-.70,h*.78,v)],door]);
+ if(kind==='red'){v=doorSide*(Z+.10);for(let dx of [-.35,.35])faces.push([[P(u+dx-.24,h*.51,v),P(u+dx+.24,h*.51,v),P(u+dx+.24,h*.68,v),P(u+dx-.24,h*.68,v)],glass])}
+ // Thin seams evoke the corrugated grey metal roofs in the photographs.
+ if(kind==='stable'||kind==='red')for(let u=-X+.3;u<X;u+=.48)for(let side of [-1,1]){
+  let a=P(u,h+.025,side*Z),b=P(u,Y+.025,0),c=P(u+.045,Y+.025,0),d=P(u+.045,h+.025,side*Z);faces.push([[a,b,c,d],col(roof,1.14)]);
+ }
+ // The photographed house has dark timber in its upper gables.
+ if(kind==='home')for(let t of [-X,X]){let off=t<0?-.04:.04;faces.push([[P(t+off,h, -Z),P(t+off,h,Z),P(t+off,Y,0)],rgba(47,43,38)])}
+ return faces;
 }
-function house(e,n,w,d,h,wall,roof,doorX=0){let [x,z]=geo(e,n),b={x,z,w,d,h,wall,roof,doorX};buildings.push(b);for(let [ps,c] of buildingFaces(b))for(let i=1;i<ps.length-1;i++)tri(ps[0],ps[i],ps[i+1],c,false);obstacles.push({x,z,rx:w/2+.6,rz:d/2+.6})}
-house(-7,6,9,28,3.7,rgba(160,63,45),rgba(92,96,92),3);
-house(3,15,20,8,3.7,rgba(160,63,45),rgba(92,96,92),4);
-house(24,-7,11,17,4.2,rgba(231,231,211),rgba(76,80,74),-3);
+function house(e,n,w,d,h,wall,roof,doorX=0,kind='generic',angle=0){let [x,z]=geo(e,n),b={x,z,w,d,h,wall,roof,doorX,kind,angle};buildings.push(b);for(let [ps,c] of buildingFaces(b))for(let i=1;i<ps.length-1;i++)tri(ps[0],ps[i],ps[i+1],c,false);obstacles.push({x,z,rx:w/2+.6,rz:d/2+.6,angle})}
+// White stable wing, red timber wing and separate white dwelling.
+house(-7,6,9,28,3.7,rgba(226,224,208),rgba(112,117,112),3,'stable');
+house(3,15,20,8,3.7,rgba(151,57,45),rgba(112,117,112),4,'red');
+house(24,-7,11,17,4.2,rgba(231,231,211),rgba(65,62,56),-3,'home',.42);
+// The aerial view and garden photographs show a lower adjoining wing on the dwelling.
+house(28,-16,10,6,2.7,rgba(231,231,211),rgba(65,62,56),0,'home',.20);
 house(3,-15,10,7,2.6,rgba(213,207,181),rgba(100,104,97));
 // Terrain-following yard and oval sand riding area west of the farm.
 const surfaceFaces=[];
 function surface(ps,c){let pts=ps.map(([x,z])=>[x,Math.max(height(x,z),meshHeight(x,z))+.06,z]),centre=ps.reduce((a,p)=>[a[0]+p[0]/ps.length,a[1]+p[1]/ps.length],[0,0]);surfaceFaces.push({points:pts,c,centre});for(let i=1;i<pts.length-1;i++)tri(pts[0],pts[i],pts[i+1],c,false)}
 let gravel=rgba(151,143,121);
-for(let x=-15;x<18;x+=3)for(let z=-12;z<20;z+=3)surface([[x,z],[x+3,z],[x+3,z+3],[x,z+3]],gravel);
+// Gravel is concentrated in the open courtyard, leaving the house garden green.
+for(let x=-15;x<3;x+=3)for(let z=-7;z<11;z+=3)surface([[x,z],[x+3,z],[x+3,z+3],[x,z+3]],col(gravel,.97+.035*sin(x*2+z)));
 for(let i=0;i<48;i++){let a=i*TAU/48,b=(i+1)*TAU/48,E=(t,r)=>[ARENA.x+cos(t)*ARENA.rx*r,ARENA.z+sin(t)*ARENA.rz*r];for(let j=0;j<4;j++){let lo=j/4,hi=(j+1)/4,c=rgba(184+(i%3)*3,161,119);surface([E(a,lo),E(a,hi),E(b,hi),E(b,lo)],c)}}
 function fence(x1,z1,x2,z2){fences.push([x1,z1,x2,z2]);let n=Math.ceil(Math.hypot(x2-x1,z2-z1)/4);for(let i=0;i<=n;i++){let t=i/n,x=mix(x1,x2,t),z=mix(z1,z2,t),y=height(x,z);box(x,y,z,.16,1.23,.16,rgba(119,100,67));if(i<n){let t2=(i+1)/n,xx=mix(x1,x2,t2),zz=mix(z1,z2,t2),yy=height(xx,zz);for(let h of [.45,.93])tube([x,y+h,z],[xx,yy+h,zz],.045,.045,rgba(134,117,77),5)}}}
 // Fence the central pasture while leaving gates and game paths open.
@@ -193,6 +215,47 @@ for(let w of waterways){for(let i=2;i<w.pts.length-2;i+=2){let p=w.pts[i],a=w.pt
  if(i%6===0){let c=rgba(127,130,115),r=.22+.07*sin(i);sceneryFace([[x-r,y,z-r],[x+r,y,z-r*.6],[x+r*.5,y+r*.7,z+r],[x-r*.6,y+r*.25,z+r]],c)}
 }}}
 function sceneryBox(x,y,z,w,h,d,c){let a=[x-w/2,y,z-d/2],b=[x+w/2,y,z-d/2],cc=[x+w/2,y,z+d/2],dd=[x-w/2,y,z+d/2],A=add(a,[0,h,0]),B=add(b,[0,h,0]),C=add(cc,[0,h,0]),D=add(dd,[0,h,0]);sceneryFace([a,b,B,A],c);sceneryFace([b,cc,C,B],col(c,.8));sceneryFace([cc,dd,D,C],c);sceneryFace([dd,a,A,D],col(c,.9));sceneryFace([A,B,C,D],col(c,1.1))}
+// Summer garden details, arranged from the aerial image and family photographs.
+// These are visual features only, leaving the riding route and collisions unchanged.
+function gardenBush(x,z,r,flowers=false){
+ let y=height(x,z),green=rgba(66,111,57);
+ for(let j=0;j<7;j++){let a=j*TAU/7,dx=cos(a)*r*.62,dz=sin(a)*r*.62,h=.45+r*(.55+.18*sin(j*4+x));
+  sceneryFace([[x+dx-r*.45,y,z+dz],[x+dx+r*.45,y,z+dz],[x+dx,y+h,z+dz]],col(green,.85+(j%3)*.1));
+  sceneryFace([[x+dx,y,z+dz-r*.45],[x+dx,y,z+dz+r*.45],[x+dx,y+h,z+dz]],col(green,.92));
+  if(flowers)for(let k=0;k<3;k++){let q=j*2.7+k*2.1,fx=x+dx+cos(q)*r*.20,fz=z+dz+sin(q)*r*.20,fy=y+h*(.62+k*.10),c=rgba(239,235,216);sceneryFace([[fx-.12,fy,fz],[fx+.12,fy,fz],[fx,fy+.18,fz]],c);sceneryFace([[fx,fy,fz-.12],[fx,fy,fz+.12],[fx,fy+.18,fz]],c)}
+ }
+}
+// White climbing roses and shrub islands on the gravel side of the red wing.
+for(let x of [-11,-7.2,-3.5])gardenBush(x,10.45,1.25,true);
+for(let p of [[-12,7],[-8,4],[-1,-3],[-15,-8],[-32,-11],[-34,-16],[-16,-19],[-21,-22],[-37,-4]])gardenBush(p[0],p[1],.9,false);
+// Wooden bench beneath the roses and a simple table in the courtyard.
+let gardenWood=rgba(109,91,67);
+for(let [x,z,w,d] of [[-7,8.8,4,.42],[-12,2,2.4,.85]]){let y=height(x,z);sceneryBox(x,y+.67,z,w,.12,d,gardenWood);for(let dx of [-w*.4,w*.4])sceneryBox(x+dx,y,z,.12,.67,.12,gardenWood)}
+// Flagpole and raised planting in the middle of the photographed courtyard.
+{
+ let x=-11,z=1,y=height(x,z);sceneryBox(x,y,z,.11,7.2,.11,rgba(233,231,214));
+ for(let i=0;i<9;i++){let a=i*TAU/9,b=(i+1)*TAU/9,r=1.15;sceneryFace([[x,y+.09,z],[x+cos(a)*r,y+.09,z+sin(a)*r],[x+cos(b)*r,y+.09,z+sin(b)*r]],rgba(96,94,71))}
+ gardenBush(x+.38,z+.25,.65,false);
+}
+// The aerial view shows a light, rectangular greenhouse adjoining the lower wing.
+// Its scale is estimated because the supplied map has no scale bar.
+{
+ let x=-3,z=-21,y=height(x,z),w=7,d=5,h=2.1,peak=3.1,glass=rgba(164,189,180),frame=rgba(223,226,210);
+ let a=[x-w/2,y,z-d/2],b=[x+w/2,y,z-d/2],c=[x+w/2,y,z+d/2],e=[x-w/2,y,z+d/2];
+ let A=add(a,[0,h,0]),B=add(b,[0,h,0]),C=add(c,[0,h,0]),E=add(e,[0,h,0]),p=[x,y+peak,z-d/2],q=[x,y+peak,z+d/2];
+ for(let face of [[a,b,B,A],[b,c,C,B],[c,e,E,C],[e,a,A,E],[A,B,p],[E,C,q],[A,E,q,p],[B,C,q,p]])sceneryFace(face,glass);
+ for(let dx of [-w/2,-w/4,0,w/4,w/2])for(let dz of [-d/2,d/2])sceneryBox(x+dx,y,z+dz,.09,h,.09,frame);
+ for(let dz of [-d/2,-d/4,0,d/4,d/2])for(let dx of [-w/2,w/2])sceneryBox(x+dx,y,z+dz,.09,h,.09,frame);
+ for(let dz of [-d/2,d/2]){sceneryBox(x,y+h,z+dz,w,.09,.09,frame);sceneryFace([[x-w/2,y+h,z+dz],[x-w/2+.1,y+h,z+dz],[x,y+peak+.08,z+dz],[x,y+peak,z+dz]],frame);sceneryFace([[x+w/2,y+h,z+dz],[x+w/2-.1,y+h,z+dz],[x,y+peak+.08,z+dz],[x,y+peak,z+dz]],frame)}
+ sceneryBox(x,y+peak,z,.09,.09,d,frame);obstacles.push({x,z,rx:w/2+.35,rz:d/2+.35});
+}
+// Lawn-side pergola, the light canopy and the small timber bridge through the border.
+{
+ let x=-37,z=-20,y=height(x,z),post=rgba(68,73,65),cloth=rgba(230,225,205);
+ for(let dx of [-2,2])for(let dz of [-1.6,1.6])sceneryBox(x+dx,y,z+dz,.09,2.45,.09,post);
+ let p=[x,y+3.1,z];for(let [a,b] of [[[-2.2,-1.8],[2.2,-1.8]],[[2.2,-1.8],[2.2,1.8]],[[2.2,1.8],[-2.2,1.8]],[[-2.2,1.8],[-2.2,-1.8]]])sceneryFace([[x+a[0],y+2.45,z+a[1]],[x+b[0],y+2.45,z+b[1]],p],cloth);
+ for(let i=0;i<7;i++)sceneryBox(-29,y+.13,-18+i*.27,2,.08,.23,gardenWood);
+}
 // Small natural wooden finish flags by the stable entrance.
 for(let [x,z] of [[-2.25,10],[-.65,7]]){let y=height(x,z);sceneryBox(x,y,z,.095,2.1,.095,rgba(101,77,51));for(let i=0;i<3;i++)for(let j=0;j<2;j++){let a=x+i*.22,b=y+1.6+j*.22;sceneryFace([[a,b,z],[a+.22,b,z],[a+.22,b+.22,z],[a,b+.22,z]],(i+j)%2?rgba(55,78,43):rgba(240,219,168))}}
 for(let [x,z] of [[69,48],[117,89],[145,-67],[-94,48],[-174,-110],[202,163]]){let y=height(x,z),wood=rgba(103,86,59);scenicCentres.push({x,z});for(let a of [-1,1])for(let b of [-1,1])sceneryBox(x+a*.8,y,z+b*.8,.16,3.8,.16,wood);sceneryBox(x,y+3.6,z,2.1,.17,2.1,wood);for(let a of [-1,1]){sceneryBox(x+a*.99,y+3.78,z,.12,.87,2.1,wood);sceneryBox(x+a*.99,y+4.4,z,.12,1.1,.12,wood)}sceneryBox(x,y+3.78,z+.99,2.1,.87,.12,wood);sceneryBox(x,y+5.45,z,2.45,.14,2.40,rgba(74,76,61));for(let a of [-1,1])sceneryBox(x+a*.31,y,z-1.10,.11,3.65,.11,wood);for(let h=.32;h<3.6;h+=.38)sceneryBox(x,y+h,z-1.10,.72,.10,.10,wood)}
@@ -771,7 +834,7 @@ function setDismounted(on){
 function leaveFinish(){ $('#finished').classList.add('hidden');state.paused=false;selectGait(0);updateStableButton();showHint('Rid vidare precis som du vill',2400); }
 
 let ht;function showHint(msg,ms=2500){let el=$('#hint');el.textContent=msg;el.style.opacity=1;clearTimeout(ht);ht=setTimeout(()=>el.style.opacity=0,ms)}
-function allowed(x,z){if(Math.abs(x)>274||Math.abs(z)>274)return false;for(let o of obstacles){if(o.r){if(Math.abs(x-o.x)<o.r+.32&&Math.abs(z-o.z)<o.r+.32&&Math.hypot(x-o.x,z-o.z)<o.r+.32)return false}else if(Math.abs(x-o.x)<o.rx&&Math.abs(z-o.z)<o.rz)return false}return true}
+function allowed(x,z){if(Math.abs(x)>274||Math.abs(z)>274)return false;for(let o of obstacles){if(o.r){if(Math.abs(x-o.x)<o.r+.32&&Math.abs(z-o.z)<o.r+.32&&Math.hypot(x-o.x,z-o.z)<o.r+.32)return false}else{let dx=x-o.x,dz=z-o.z,a=o.angle||0,localX=dx*cos(a)+dz*sin(a),localZ=-dx*sin(a)+dz*cos(a);if(Math.abs(localX)<o.rx&&Math.abs(localZ)<o.rz)return false}}return true}
 // Position along a trail is measured by arc length. With stighjälp on,
 // Maggie moves along the selected trail instead of extrapolating a straight line.
 function pathPoint(path,s,dir){
@@ -1013,7 +1076,7 @@ function drawMap(){
  if(shownRoute.length>1){mc.beginPath();shownRoute.forEach((v,i)=>{const q=mapxy(v.x,v.z);i?mc.lineTo(...q):mc.moveTo(...q)});mc.strokeStyle='#4a452d';mc.lineWidth=4.5;mc.stroke();mc.strokeStyle='#ffe18a';mc.lineWidth=2.7;mc.stroke()}
  for(let w of waterways){mc.strokeStyle='#71a6ac';mc.lineWidth=1.5;mc.beginPath();w.pts.forEach((p,i)=>{let q=mapxy(p.x,p.z);if(i)mc.lineTo(...q);else mc.moveTo(...q)});mc.stroke()}for(let p of ponds){let q=mapxy(p.x,p.z);mc.fillStyle='#78a9ad';mc.beginPath();mc.ellipse(...q,p.rx*mapScale,p.rz*mapScale,0,0,TAU);mc.fill()}
  let h=mapxy(ARENA.x,ARENA.z);mc.fillStyle='#d5bc8b';mc.beginPath();mc.ellipse(...h,ARENA.rx*mapScale,ARENA.rz*mapScale,0,0,TAU);mc.fill();
- for(let b of buildings){let q=mapxy(b.x,b.z);mc.fillStyle='#d2bf98';mc.fillRect(q[0]-b.w*mapScale/2,q[1]-b.d*mapScale/2,b.w*mapScale,b.d*mapScale)}
+ for(let b of buildings){let q=mapxy(b.x,b.z);mc.save();mc.translate(...q);mc.rotate(b.angle||0);mc.fillStyle=b.kind==='red'?'#9b5143':b.kind==='home'?'#514c44':'#999c90';mc.fillRect(-b.w*mapScale/2,-b.d*mapScale/2,b.w*mapScale,b.d*mapScale);mc.restore()}
  for(let o of course){let q=mapxy(o.x,o.z);mc.beginPath();mc.arc(...q,4.6,0,TAU);mc.fillStyle=o.done?'#a2d59b':'#f1cb73';mc.strokeStyle='#263a29';mc.lineWidth=1.2;mc.fill();mc.stroke();if(o.done){mc.strokeStyle='#233f28';mc.beginPath();mc.moveTo(q[0]-1.7,q[1]-.3);mc.lineTo(q[0]-.2,q[1]+1.5);mc.lineTo(q[0]+2,q[1]-1.7);mc.stroke()}}
  mc.font='bold 11px system-ui';mc.fillStyle='#fff0c8';mc.textAlign='center';mc.fillText('Gården',132,134);
  let goal=mapxy(FINISH.x,FINISH.z);mc.save();mc.fillStyle='#f6e1ab';mc.strokeStyle='#25382a';mc.lineWidth=1.5;mc.beginPath();mc.arc(...goal,5.7,0,TAU);mc.fill();mc.stroke();mc.fillStyle='#25382a';mc.fillRect(goal[0]-2,goal[1]-3,1,6);for(let i=0;i<2;i++)for(let j=0;j<2;j++)if((i+j)%2===0)mc.fillRect(goal[0]-1+2*i,goal[1]-3+2*j,2,2);mc.font='bold 10px system-ui';mc.textAlign='left';mc.strokeStyle='#25382a';mc.lineWidth=3;mc.strokeText('Mål',goal[0]+8,goal[1]+3);mc.fillStyle='#f8efd5';mc.fillText('Mål',goal[0]+8,goal[1]+3);mc.restore();
@@ -1319,3 +1382,4 @@ const codes=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyS','KeyA'
 window.addEventListener('keydown',e=>{if(!codes.includes(e.code)||!state.started)return;e.preventDefault();held[e.code]=true;if(e.repeat)return;if(e.code==='Escape'){pause();return}if(state.paused)return;if(['ArrowUp','KeyW'].includes(e.code))selectGait(state.gait+1);if(['ArrowDown','KeyS'].includes(e.code))selectGait(state.gait-1);if(e.code.startsWith('Digit'))selectGait(+e.code.slice(-1));if(e.code==='Space')jump();if(e.code==='KeyC')turnCamera();if(e.code==='KeyH')reset();resumeGameSound()});
 window.addEventListener('keyup',e=>held[e.code]=false);window.addEventListener('blur',()=>{held={};resetJoystick()});
 updateCourseHUD();refreshTrailUI();requestAnimationFrame(render);
+
