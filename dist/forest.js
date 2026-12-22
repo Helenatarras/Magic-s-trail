@@ -67,13 +67,14 @@ void main(){
   if(lettering)src=texture2D(paint,col.xy).rgb;
   vec3 light=mix(vec3(1.13,1.055,.94),vec3(.74,.85,.96),wet);
   vec3 mist=mix(vec3(.99,.88,.68),vec3(.69,.78,.81),wet);
+  if(terrain>1.5)src=vec3(.40,.54,.24)*col.r;
   if(terrain>.5 && fog<.48){
     vec2 p=pos.xz+pos.y*vec2(.46,.29);
     float broad=noise(p*.24);
     float patches=noise(p*1.52+clockTime*.035);
     float sun=smoothstep(.34,.72,broad*.65+patches*.35);
     if(blade>-.5||terrain>1.5){
-      src=meadowPaint(pos.xz,noise(pos.xz*.052),noise(pos.xz*.29),wet,clockTime)*luma;
+      src=meadowPaint(pos.xz,noise(pos.xz*.052),noise(pos.xz*.29),wet,clockTime)*luma*(terrain>1.5?col.r:1.);
       sun=.5*step(.26,sun)+.5*step(.66,sun);
     }
     src*=mix(vec3(.67,.8,.91),vec3(1.19,1.14,1.03),mix(sun,.45,wet));

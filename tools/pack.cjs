@@ -23,6 +23,6 @@ for(const [file,b64] of Object.entries(${JSON.stringify(tracks)})){
 for(const el of document.querySelectorAll('[data-asset]'))el[el.tagName==='A'?'href':'src']=offlineFiles[el.dataset.asset];
 `;
 const game=read('game.js').replace("nativePlayer.src='audio/mixed/'+key+'.mp3'","nativePlayer.src=offlineFiles['audio/mixed/'+key+'.mp3']").replace('fetch(url)','fetch(offlineFiles[url])');
-html=html.replace(/<script src="meadow.js.*?<\/script><script src="game.js.*?<\/script>/,()=>'<script>'+assets+'</script><script>'+read('meadow.js')+'\n'+read('rig.js')+'\n'+read('forest.js')+'</script><script>'+game+'</script>');
+html=html.replace(/<script src="meadow.js.*?<\/script><script src="game.js.*?<\/script>/,()=>'<script>'+assets+'</script><script>'+read('meadow.js')+'\n'+read('terrain.js')+'\n'+read('rig.js')+'\n'+read('forest.js')+'</script><script>'+game+'</script>');
 if(!html.includes('function render(now)')||/<link rel="?stylesheet|<script src=/.test(html))throw Error('Missing embedded game resources');
 fs.writeFileSync(process.argv[2]||'Magics-Trail.html',html);

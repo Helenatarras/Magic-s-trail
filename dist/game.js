@@ -31,11 +31,7 @@ function box(x,y,z,w,h,d,c){let X=w/2,Z=d/2,a=[x-X,y,z-Z],b=[x+X,y,z-Z],cc=[x+X,
 function geo(e,n){return [-e,n]}
 const HOME={x:20,z:34,heading:1.35};
 const FINISH={x:-.5,z:9,pathId:14};
-function height(x,z){
- // Gentle south-facing slope, with hand-shaped rolling woodland terrain.
- let flat=clamp((Math.hypot(x,z)-36)/70,0,1);
- return highland(x,z)+(z*.018+2.3*sin(x*.016)+2.5*sin(z*.014)+1.4*cos((x-z)*.025)+.42*sin(x*.16)*cos(z*.13))*flat;
-}
+const height=terrainY;
 function ground(x,z){return [x,height(x,z),z]}
 const pathsRaw=[
  // Toarps Backaväg: curve and farm crossing, estimated from aerial imagery.
@@ -71,7 +67,6 @@ for(let path of paths){for(let i=0;i<path.pts.length-1;i++){let a=path.pts[i],b=
 function projection(seg,x,z){let t=clamp(((x-seg.x)*seg.dx+(z-seg.z)*seg.dz)/(seg.len*seg.len),0,1),xx=seg.x+seg.dx*t,zz=seg.z+seg.dz*t;return {seg,t,x:xx,z:zz,d:Math.hypot(x-xx,z-zz)}}
 function nearestTrail(x,z,wide=false,heading=null){let list=wide?trailSegments:(trailGrid.get(cellKey(x,z))||[]),best=null,rank=Infinity;for(let seg of list){let p=projection(seg,x,z),align=heading===null?1:Math.abs(seg.tx*sin(heading)+seg.tz*cos(heading)),r=p.d+(1-align)*1.8;if(r<rank){rank=r;best=p}}return best}
 function nearPath(x,z,extra=0){for(let seg of trailGrid.get(cellKey(x,z))||[]){if(projection(seg,x,z).d<seg.path.w/2+extra+.45)return true}return false}
-function meshHeight(x,z){let xx=Math.floor(x/5)*5,zz=Math.floor(z/5)*5,u=(x-xx)/5,v=(z-zz)/5;let a=height(xx,zz),b=height(xx,zz+5),c=height(xx+5,zz+5),d=height(xx+5,zz);return v>=u?a*(1-v)+b*(v-u)+c*u:a*(1-u)+c*v+d*(u-v)}
 const courseSpecs=[
  [1,[-49,38],'stream'],[1,[-76,40],'log'],
  [2,[-179,-28],'brush'],[2,[-222,-119],'double'],[2,[-245,-183],'stone'],
@@ -86,11 +81,13 @@ for(let [pathId,g,kind] of courseSpecs){if(kind!=='stream')continue;let o=crossi
 }
 function nearWater(x,z,extra=0){for(let p of ponds)if(((x-p.x)/(p.rx+extra+.25))**2+((z-p.z)/(p.rz+extra+.25))**2<1)return true;for(let w of waterways){let o=w.o;if(Math.abs((x-o.x)*o.nx+(z-o.z)*o.nz)>21+extra)continue;for(let p of w.pts)if(Math.abs(x-p.x)<p.w+extra+.75&&Math.abs(z-p.z)<p.w+extra+.75)return true}return false}
 
+buildRelief();
+buildGround();
 const trailFaces=[];
 for(const path of paths){
  let q=path.pts,width=path.w*.5,rows=[];
  for(let i=0;i<q.length;i++){let before=q[Math.max(0,i-1)],after=q[Math.min(q.length-1,i+1)],v=norm([after[0]-before[0],0,after[1]-before[1]]),n=[v[2],-v[0]],p=q[i];rows.push({p,n})}
- const pos=(row,t)=>{let x=row.p[0]+row.n[0]*t,z=row.p[1]+row.n[1]*t;return [x,Math.max(meshHeight(x,z),height(x,z))+.16,z]};
+ const pos=(row,t)=>{let x=row.p[0]+row.n[0]*t,z=row.p[1]+row.n[1]*t;return [x,height(x,z)+.16,z]};
  for(let i=0;i<rows.length-1;i++){let a=rows[i],b=rows[i+1],base=path.road?rgba(151,149,137):rgba(153,115,75),c=col(base,.96+.045*sin(i*.27));let full=[pos(a,-width),pos(b,-width),pos(b,width),pos(a,width)];trailFaces.push({points:full,c,centre:[(a.p[0]+b.p[0])/2,(a.p[1]+b.p[1])/2]});
   // Subdividing across the width prevents the road from being buried under hills.
   for(let j=0;j<5;j++){let lo=mix(-width,width,j/5),hi=mix(-width,width,(j+1)/5);quad(pos(a,lo),pos(b,lo),pos(b,hi),pos(a,hi),c,false)}
@@ -119,9 +116,9 @@ const ARENA={x:29,z:5,rx:11.5,rz:16};
 function inArena(x,z){return ((x-ARENA.x)/ARENA.rx)**2+((z-ARENA.z)/ARENA.rz)**2<1}
 const forests=[], treeRanges=[], obstacles=[], course=[], buildings=[], fences=[];
 const groundColor=rgba(88,115,57),moss=rgba(86,106,52),grass=rgba(109,141,72),bark=rgba(94,71,44),brownbark=rgba(91,70,53),greens=[rgba(44,83,56),rgba(52,98,63),rgba(64,107,55),rgba(74,114,62),rgba(89,122,61)],beech=[rgba(103,133,61),rgba(128,142,58),rgba(80,113,49),rgba(154,137,64)];
+// Preserve the original tree and wildlife layout when changing ground resolution.
+for(let i=0;i<192*192;i++)rand();
 const groundStart=meshCount();
-for(let x=-480;x<480;x+=5)for(let z=-480;z<480;z+=5){let open=pasture(x,z)||farmyard(x,z),base=col(clearcut(x,z)?rgba(143,125,83):open?grass:moss,.86+.22*rand()+.06*sin(x*.1+z*.08));quad(ground(x,z),ground(x,z+5),ground(x+5,z+5),ground(x+5,z),base,false)}
-const groundEnd=meshCount();
 function fir(x,z,h){flareRoots(x,z,h);
  let start=meshCount(),y=height(x,z),c=greens[Math.floor(rand()*greens.length)];
  tube([x,y,z],[x,y+h*.94,z],.18+h*.009,.06,brownbark,7);
@@ -159,7 +156,7 @@ house(24,-7,11,17,4.2,rgba(231,231,211),rgba(76,80,74),-3);
 house(3,-15,10,7,2.6,rgba(213,207,181),rgba(100,104,97));
 // Terrain-following yard and oval sand riding area west of the farm.
 const surfaceFaces=[];
-function surface(ps,c){let pts=ps.map(([x,z])=>[x,Math.max(height(x,z),meshHeight(x,z))+.06,z]),centre=ps.reduce((a,p)=>[a[0]+p[0]/ps.length,a[1]+p[1]/ps.length],[0,0]);surfaceFaces.push({points:pts,c,centre});for(let i=1;i<pts.length-1;i++)tri(pts[0],pts[i],pts[i+1],c,false)}
+function surface(ps,c){let pts=ps.map(([x,z])=>[x,height(x,z)+.06,z]),centre=ps.reduce((a,p)=>[a[0]+p[0]/ps.length,a[1]+p[1]/ps.length],[0,0]);surfaceFaces.push({points:pts,c,centre});for(let i=1;i<pts.length-1;i++)tri(pts[0],pts[i],pts[i+1],c,false)}
 let gravel=rgba(151,143,121);
 for(let x=-15;x<18;x+=3)for(let z=-12;z<20;z+=3)surface([[x,z],[x+3,z],[x+3,z+3],[x,z+3]],gravel);
 for(let i=0;i<48;i++){let a=i*TAU/48,b=(i+1)*TAU/48,E=(t,r)=>[ARENA.x+cos(t)*ARENA.rx*r,ARENA.z+sin(t)*ARENA.rz*r];for(let j=0;j<4;j++){let lo=j/4,hi=(j+1)/4,c=rgba(184+(i%3)*3,161,119);surface([E(a,lo),E(a,hi),E(b,hi),E(b,lo)],c)}}
@@ -174,7 +171,7 @@ for(let i=0;i<22;i++){if(i===4||i===5||i===6)continue;let a=i*TAU/22,b=(i+1)*TAU
 // Water sits just above the local terrain mesh, with a continuous ribbon and shoreline.
 const waterFaces=[],waterSet=new Set();
 function waterFace(points,c){let centre=points.reduce((a,p)=>[a[0]+p[0]/points.length,a[1]+p[2]/points.length],[0,0]);let item={points,c,centre};waterFaces.push(item);waterSet.add(item);for(let i=1;i<points.length-1;i++)tri(points[0],points[i],points[i+1],c,false)}
-function waterPoint(x,z,h=.23){return [x,Math.max(height(x,z),meshHeight(x,z))+h,z]}
+function waterPoint(x,z,h=.23){return [x,height(x,z)+h,z]}
 for(let w of waterways){
  const rows=w.pts.map((p,i)=>{let a=w.pts[Math.max(0,i-1)],b=w.pts[Math.min(w.pts.length-1,i+1)],v=norm([b.x-a.x,0,b.z-a.z]);return {...p,ux:v[2],uz:-v[0]}});
  const P=(p,u,h=.23)=>waterPoint(p.x+p.ux*u,p.z+p.uz*u,h);
@@ -182,17 +179,17 @@ for(let w of waterways){
   for(let sign of [-1,1]){waterFace([P(a,sign*a.w,.24),P(b,sign*b.w,.24),P(b,sign*(b.w+.45),.18),P(a,sign*(a.w+.45),.18)],col(rgba(103,99,69),.90+.13*sin(i*.7)));waterFace([P(a,sign*a.w*.785,.249),P(b,sign*b.w*.785,.249),P(b,sign*b.w,.245),P(a,sign*a.w,.245)],rgba(78,117,108))}
   for(let k=0;k<4;k++){let l=mix(-1,1,k/4)*.79,r=mix(-1,1,(k+1)/4)*.79,c=col(rgba(64,127,140),.88+.20*sin(i*.25+k*1.6));waterFace([P(a,l*a.w,.25),P(b,l*b.w,.25),P(b,r*b.w,.25),P(a,r*a.w,.25)],c)}
   if(i%5===0){let l=.48*sin(i*1.7),r=l+.04;waterFace([P(a,l*a.w,.263),P(b,(l+.04)*b.w,.263),P(b,(r+.04)*b.w,.263),P(a,r*a.w,.263)],rgba(143,183,181))}
-  if(i%4===0){let sign=i%8?1:-1,x=a.x+a.ux*sign*(a.w+.32),z=a.z+a.uz*sign*(a.w+.32),y=Math.max(height(x,z),meshHeight(x,z))+.06;let c=rgba(122,126,112);waterFace([[x-.22,y,z-.18],[x+.22,y,z-.12],[x+.17,y+.20,z+.16],[x-.17,y+.12,z+.19]],c)}
+  if(i%4===0){let sign=i%8?1:-1,x=a.x+a.ux*sign*(a.w+.32),z=a.z+a.uz*sign*(a.w+.32),y=height(x,z)+.06;let c=rgba(122,126,112);waterFace([[x-.22,y,z-.18],[x+.22,y,z-.12],[x+.17,y+.20,z+.16],[x-.17,y+.12,z+.19]],c)}
  }
 }
 for(let p of ponds){
- let N=32,point=(i,r,h)=>{let a=i*TAU/N,edge=1+.09*sin(a*3+1)+.06*cos(a*5),x=p.x+p.rx*cos(a)*edge*r,z=p.z+p.rz*sin(a)*edge*r;return waterPoint(x,z,h)};
+ let N=32,point=(i,r,h)=>{let a=i*TAU/N,edge=1+.09*sin(a*3+1)+.06*cos(a*5),x=p.x+p.rx*cos(a)*edge*r,z=p.z+p.rz*sin(a)*edge*r;return [x,r>1?height(x,z)+.04:p.level+.11,z]};
  for(let i=0;i<N;i++){for(let j=0;j<4;j++){let lo=j/4,hi=(j+1)/4;waterFace([point(i,lo,.276),point(i+1,lo,.276),point(i+1,hi,.276),point(i,hi,.276)],col(rgba(64,117,126),.95+.13*sin(i*.6+j)))}waterFace([point(i,1,.277),point(i+1,1,.277),point(i+1,1.10,.17),point(i,1.10,.17)],rgba(99,114,77))}
 }
 // Woodland hunting stands with platforms, sloping roofs, railings and ladders.
 const scenicFaces=[],scenicCentres=[];
 function sceneryFace(ps,c){scenicFaces.push({points:ps,c,centre:ps.reduce((a,p)=>[a[0]+p[0]/ps.length,a[1]+p[2]/ps.length],[0,0])});for(let i=1;i<ps.length-1;i++)tri(ps[0],ps[i],ps[i+1],c,false)}
-for(let w of waterways){for(let i=2;i<w.pts.length-2;i+=2){let p=w.pts[i],a=w.pts[i-1],b=w.pts[i+1],v=norm([b.x-a.x,0,b.z-a.z]);for(let sign of [-1,1]){let off=p.w+.45+.18*sin(i*1.71+sign),x=p.x+v[2]*sign*off,z=p.z-v[0]*sign*off;if(nearPath(x,z,1.0))continue;let y=Math.max(height(x,z),meshHeight(x,z))+.06;
+for(let w of waterways){for(let i=2;i<w.pts.length-2;i+=2){let p=w.pts[i],a=w.pts[i-1],b=w.pts[i+1],v=norm([b.x-a.x,0,b.z-a.z]);for(let sign of [-1,1]){let off=p.w+.45+.18*sin(i*1.71+sign),x=p.x+v[2]*sign*off,z=p.z-v[0]*sign*off;if(nearPath(x,z,1.0))continue;let y=height(x,z)+.06;
  for(let j=0;j<4;j++){let q=j*2.39+i,h=.22+.24*(.5+.5*sin(j*2.3+i)),dx=cos(q)*.19,dz=sin(q)*.19,c=col(rgba(99,125,57),.84+j*.10);sceneryFace([[x+dx-.06,y,z+dz],[x+dx+.06,y,z+dz],[x+dx*2,y+h,z+dz*2]],c);sceneryFace([[x+dx,y,z+dz-.055],[x+dx,y,z+dz+.055],[x+dx*2,y+h,z+dz*2]],c)}
  if(i%6===0){let c=rgba(127,130,115),r=.22+.07*sin(i);sceneryFace([[x-r,y,z-r],[x+r,y,z-r*.6],[x+r*.5,y+r*.7,z+r],[x-r*.6,y+r*.25,z+r]],c)}
 }}}
@@ -216,7 +213,7 @@ function makeCourseObstacle(pathId,target,kind){
  let o={...obstacleKinds[kind],...g,kind,pathId,id:course.length+1,faces:[],done:false};
  course.push(o);
  // A common mesh is used by both the WebGL and the compatible Canvas renderer.
- const P=(u,v,h=0)=>{let xx=x+o.ux*u+o.nx*v,zz=z+o.uz*u+o.nz*v;return [xx,Math.max(height(xx,zz),meshHeight(xx,zz))+h,zz]};
+ const P=(u,v,h=0)=>{let xx=x+o.ux*u+o.nx*v,zz=z+o.uz*u+o.nz*v;return [xx,height(xx,zz)+h,zz]};
  const face=(pts,c)=>{o.faces.push([pts,c]);for(let i=1;i<pts.length-1;i++)tri(pts[0],pts[i],pts[i+1],c,false)};
  const rect=(u1,v1,u2,v2,y,c)=>face([P(u1,v1,y),P(u2,v1,y),P(u2,v2,y),P(u1,v2,y)],c);
  function cylinder(u1,u2,v,y,r,c){
@@ -598,7 +595,7 @@ function greetAtFarm(){
 }
 function wildlifeMesh(viewHeading){let visible=p=>{let dx=p.x-state.x,dz=p.z-state.z,d=dx*sin(viewHeading)+dz*cos(viewHeading),l=dx*cos(viewHeading)-dz*sin(viewHeading);return d>-12&&Math.abs(l)<Math.max(14,d*.95+5)};for(let p of nearbyWildlife())if(visible(p))animalMesh(p);for(let b of birdPoses())if(visible(b))birdMesh(b);for(let p of visitorPoses())if(visible(p))visitorMesh(p)}
 function ridingSurface(x,z){
- const groundY=Math.max(height(x,z),meshHeight(x,z));
+ const groundY=height(x,z);
  const trail=nearestTrail(x,z);
  const verge=trail?clamp((trail.seg.path.w/2+.38-trail.d)/.68,0,1):0;
  return groundY+Math.max(verge*.16,inArena(x,z)||paved(x,z)?.06:0);
@@ -617,12 +614,12 @@ function treeVisibility(tree,eye){
  if(d<Math.max(4.0,h*.23+1.4)||riderDistance<5.0||(!state.first&&lineDist<h*.23+1.6&&t<.98))return 1;
  return 2;
 }
-function drawLandscape(eye){
+function drawLandscape(eye,target){
  draw(staticBuffer,groundStart);
  gl.uniform1f(loc.terrain,2);
- draw(staticBuffer,groundEnd-groundStart,groundStart);
+ renderGround(eye,target);
  gl.uniform1f(loc.terrain,1);
- let begin=groundEnd;
+ let begin=groundStart;
  for(let t of treeRanges){let visibility=treeVisibility(t.tree,eye);if(visibility===2)continue;
    let end=visibility===1?t.trunkEnd:t.start;draw(staticBuffer,end-begin,begin);begin=t.end;
  }
@@ -951,7 +948,8 @@ function update(dt){
  let left=held.ArrowLeft||held.KeyA,right=held.ArrowRight||held.KeyD;
  let turn=clamp((left?1:0)-(right?1:0)-joyX,-1,1);
  if(Math.abs(turn)>.6&&pendingJump){pendingJump=null;timingId=null}
- state.speed=mix(state.speed,gaitSpeed[state.gait],Math.min(1,dt*(guideOn?2.7:state.gait?4.7:9)));state.speed=yieldForEncounters(state.speed);
+ const gradeFactor=1-clamp(incline(state.x,state.z,state.heading,3)*.65,-.07,.15);
+ state.speed=mix(state.speed,gaitSpeed[state.gait]*gradeFactor,Math.min(1,dt*(guideOn?2.7:state.gait?4.7:9)));state.speed=yieldForEncounters(state.speed);
  let plan=guidedPlan(dt,turn);
  if(plan){turn=plan.turn;state.speed=plan.speed;}
  let targetBend=clamp(turn*1.85,-1,1),lean=targetBend*(.028+.095*clamp(state.speed/8.5,0,1));
@@ -996,7 +994,7 @@ function drawMap(){
  mc.fillStyle='#566b40';mc.fillRect(0,0,240,240);
  for(let p of fieldPolygons)mapPoly(p,'#9aa76f');for(let p of clearingPolygons)mapPoly(p,'#a59568');
  mc.fillStyle='#344d32';for(let p of forests){let q=mapxy(p[0],p[1]);mc.beginPath();mc.arc(...q,1.1,0,TAU);mc.fill()}
- mc.lineCap='round';mc.lineJoin='round';
+ reliefMap();mc.lineCap='round';mc.lineJoin='round';
  for(let p of paths){mc.strokeStyle=p.road?'#e7d8b8':p.mapped?'#f0ce84':'#b0a384';mc.lineWidth=p.road?2.75:p.mapped?2.4:1.55;mc.beginPath();p.pts.forEach((v,i)=>{let q=mapxy(...v);if(!i)mc.moveTo(...q);else mc.lineTo(...q)});mc.stroke()}
  mapCache=document.createElement('canvas');mapCache.width=mapCache.height=480;mapCache.getContext('2d').drawImage(mc.canvas,0,0);
  }
@@ -1022,6 +1020,19 @@ function softRender(eye,target){
  const css=c=>'rgb('+c.map(v=>Math.round(clamp(v,0,1)*255)).join(',')+')';
  function fog(c,d){let t=clamp(d/365,0,.60);return c.map((v,i)=>mix(v,[.73,.78,.67][i],t))}
  function polygon(points,c,seal=false){let arr=points.map(view), clipped=[];for(let i=0;i<arr.length;i++){let a=arr[i],b=arr[(i+1)%arr.length];if(a[2]>.18)clipped.push(a);if((a[2]>.18)!==(b[2]>.18)){let t=(.18-a[2])/(b[2]-a[2]);clipped.push(a.map((x,j)=>mix(x,b[j],t)))}}if(clipped.length<3)return;let pp=clipped.map(project);if(pp.every(p=>p[0]<0)||pp.every(p=>p[0]>W)||pp.every(p=>p[1]<0)||pp.every(p=>p[1]>H))return;ctx.beginPath();pp.forEach((v,i)=>i?ctx.lineTo(...v):ctx.moveTo(...v));ctx.closePath();ctx.fillStyle=css(c);ctx.fill();if(seal){ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=1.25;ctx.stroke()}}
+ // Painter's algorithm for the nearby hills in the Canvas fallback.
+ const patches=[];
+ for(let a=Math.floor(eye[0]/4)*4-88;a<eye[0]+88;a+=4)
+ for(let b=Math.floor(eye[2]/4)*4-88;b<eye[2]+88;b+=4){
+   const v=view(ground(a+2,b+2));
+   if(v[2]<-3||Math.abs(v[0])>v[2]*W/F*.64+7)continue;
+   patches.push({a,b,d:v[2]});
+ }
+ patches.sort((a,b)=>b.d-a.d);
+ for(let {a,b,d} of patches){
+   const c=col([.39,.53,.26],groundLight(a+2,b+2));
+   polygon([ground(a,b),ground(a,b+4),ground(a+4,b+4),ground(a+4,b)],fog(c,d),true);
+ }
  // Every track is projected against the terrain rather than a flat background.
  let lines=[];for(let face of [...surfaceFaces,...trailFaces,...waterFaces]){let [x,z]=face.centre,v=view([x,height(x,z),z]);if(v[2]>-8&&v[2]<350&&Math.abs(v[0])<Math.max(10,v[2]*W/F*.67+12))lines.push({p:face.points,d:v[2],c:face.c,water:waterSet.has(face)})}lines.sort((a,b)=>b.d-a.d);for(let l of lines)if(!l.water)polygon(l.p,fog(l.c,l.d),true);for(let l of lines)if(l.water)polygon(l.p,fog(l.c,l.d),true);
  // Trees, buildings and logs share a depth-sorted natural landscape.
@@ -1118,6 +1129,11 @@ function render(now){if(mobile&&now-last<32){requestAnimationFrame(render);retur
      }
    }
  }
+ if(!state.dismounted&&!state.profile){
+   const grade=clamp(incline(state.x,state.z,camHeading,6),-.24,.24);
+   if(state.first)target[1]+=grade*12;
+   else {eye[1]-=grade*4.5;target[1]+=grade*2.4}
+ }
  if(camX===null){[camX,camY,camZ]=eye}else{let a=1-Math.exp(-dt*(state.first?28:guideOn?12:19));camX=mix(camX,eye[0],a);camY=mix(camY,eye[1],a);camZ=mix(camZ,eye[2],a)}
  eye=[camX,camY,camZ];eye[1]=Math.max(eye[1],height(eye[0],eye[2])+1.5);
  if(software){softRender(eye,target)}else{gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(loc.vp,false,matMul(perspective((portrait?70:60)*PI/180,canvas.width/canvas.height,.075,360),look(eye,target)));gl.uniform3fv(loc.eye,eye);
@@ -1128,7 +1144,7 @@ gl.uniform2f(loc.direction,sin(h),cos(h));
 gl.uniform1f(loc.terrain,1);
 gl.uniform1f(loc.wind,natureClock);
 gl.uniform2f(loc.riderXZ,state.x,state.z);
-drawLandscape(eye);
+drawLandscape(eye,target);
 meadow(eye,target);
 gl.uniform1f(loc.terrain,0);
 drawWaymarks();

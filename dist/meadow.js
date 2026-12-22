@@ -5,10 +5,6 @@ const places=[
   [-340,239,'Björkbacken'],[12,-348,'Väderkvarnen'],[-307,-243,'Ljungheden'],
   [332,-120,'Tallhöjden'],[62,351,'Utsikten']
 ];
-function highland(x,z){
- const t=clamp((Math.max(Math.abs(x),Math.abs(z))-275)/105,0,1);
- return t*t*(3-2*t)*(11+7*sin(x*.034)*cos(z*.026)+4*sin((x+z)*.06));
-}
 function outerForest(){
  let n=128;
  const roll=()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296);
@@ -114,9 +110,9 @@ function makeTile(ix,iz){
    const t=nearestTrail(x,z);
    const edge=t?t.d-t.seg.path.w/2:5;
    if(edge<-.05||inArena(x,z)||paved(x,z)||nearWater(x,z,-.12))continue;
-   const y=meshHeight(x,z)-.028,patch=sin(x*.71+sin(z))*.5+cos(z*.53+x*.3)*.5;
+   const y=height(x,z)-.028,patch=sin(x*.71+sin(z))*.5+cos(z*.53+x*.3)*.5;
    const size=(.25+r()*.24+patch*.078)*clamp(edge+.22,.18,1);
-   const colour=.52+r()*.32+patch*.19;
+   const colour=(.52+r()*.32+patch*.19)*groundLight(x,z);
    if(software){samples.push([x,y,z,size,colour]);continue}
 
    const tile=Math.floor(r()*16),theta=r()*Math.PI;

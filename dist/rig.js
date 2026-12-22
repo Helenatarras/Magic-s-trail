@@ -31,7 +31,8 @@ function sportHorse(visitor=null){
  const air=npc?0:state.air;
  const travel=moving*(1-fold);
  const stride=g===3?sin(phase):sin(phase*2);
- const pitch=(g===3?.038*sin(phase-.5):.009*sin(2*phase))*travel+.177*sin(flight*TAU);
+ const grade=clamp(incline(x,z,h,1.45),-.31,.31);
+ const pitch=grade*(1-fold)*.88+(g===3?.038*sin(phase-.5):.009*sin(2*phase))*travel+.177*sin(flight*TAU);
  const bounce=([0,2.4,6,9][g]*stride*travel)+1.2*sin(natureClock*2.7)*(1-moving);
  const lean=npc?0:state.roll*.74,curve=npc?0:state.bend*.65;
  const nod=(g===1?10*sin(phase*2-.5):g===3?13*sin(phase+.2):4*stride)*travel+2*sin(natureClock*2.4);
@@ -180,7 +181,7 @@ function sportHorse(visitor=null){
      else equine.feet.delete(id);
    }
    const surface=ridingSurface(groundPoint[0],groundPoint[2]);
-   const level=clamp((base-surface)/scale,-45,45);
+   const level=clamp((base-surface)/scale,-105,105);
    const footY=649-lift+(level+bounce+pitch*(footX-390)-lean*w)*(1-.9*recovery);
    const tuck=fore?clamp(sin(PI*Math.pow(flight,.76))*1.18,0,1):clamp(sin(PI*flight**1.29)*1.13,0,1);
    const high=tuck*tuck*(3-2*tuck);

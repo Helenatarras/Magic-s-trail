@@ -36,3 +36,11 @@ Rundan, rekorden och utmärkelserna sparas i webbläsarens lokala lagring när d
 
 - `dist/rig.js` innehåller hästens förenklade ledmodell, hovkontakter, muskelgeometri och sadel.
 - `dist/meadow.js` innehåller terräng, platser och grästuftor. Gräsatlasen och färgsättningen i `dist/forest.js` är anpassade från Medvinds meadow-turf.ts. WebGL visar tätare gräs och fler detaljer än reservläget.
+
+## Toarps höjder
+
+I `dist/terrain.js` motsvarar origo kartans mitt vid 56.29697, 12.99974. Höjdmodellen är ett utjämnat urval med 40 meters mellanrum ur [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) ([Terrarium 13/4391/2538](https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/4391/2538.png)). Europe terrain data produced using Copernicus data and information funded by the European Union – EU-DEM layers.
+
+Grundhöjderna räknas relativt gården och förstärks med 28 procent. Diken, småryggar, bäckfåror och utjämningen runt gården är spelanpassningar. Höjdkurvorna på kartan följer spelterrängen med fem meters ekvidistans. Detaljnätet med en meters steglängd beräknas lokalt utan nätanslutning.
+
+Kör `node tests/terrain.cjs` med samma inställningar som ridtestet för att kontrollera höjdvariation, lutning och fri ritt med WebGL och Canvas. Ange en packad HTML-fil som argument för att testa den versionen.
