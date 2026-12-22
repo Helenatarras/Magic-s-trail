@@ -13,6 +13,43 @@ function hinge(a,b,l1,l2,sign){
  const height=Math.sqrt(Math.max(0,l1*l1-along*along))*sign;
  return [(a[0]+b[0])*.5,a[1]+(along*dy+height*dz)/d,a[2]+(along*dz-height*dy)/d];
 }
+// The ears have independent pose channels. They follow nearby animals and
+// birds and sounds behind them, or perk forward at the rider's praise.
+const horseEarState={pitch:[.24,.24],swivel:[0,0],praiseUntil:-1,uneasyUntil:-1,nextListen:0,listen:null};
+function listenToRider(){
+ horseEarState.praiseUntil=natureClock+2.1;
+}
+function updateHorseEars(dt){
+ const e=horseEarState,t=natureClock;
+ if(t>=e.nextListen){
+  e.nextListen=t+.65;
+  let best=null,dist=26;
+  for(const a of [...encounterCache,...birdPoses()]){
+   const dx=a.x-state.x,dz=a.z-state.z,d=Math.hypot(dx,dz);
+   if(d>2&&d<dist){best={bearing:headingDiff(Math.atan2(dx,dz),state.heading),distance:d};dist=d}
+  }
+  e.listen=best;
+ }
+ const smoother=1-Math.exp(-dt*5.2);
+ for(let i=0;i<2;i++){
+  const side=i===0?-1:1;
+  let pitch=.26+.10*sin(t*.73+i*2.7),swivel=.09*sin(t*1.1+i*3.1);
+  // A brief independent flick even in quiet stretches of forest.
+  const flick=Math.max(0,sin(t*.58+i*2.8))**12;
+  pitch-=flick*.50;swivel+=side*flick*.32;
+  if(e.listen){
+   const b=e.listen.bearing,attention=clamp(1-e.listen.distance/30,.15,1);
+   const soundSide=Math.sign(b)===side;
+   if(soundSide){swivel=clamp(b,-1.7,1.7)*.7;pitch=mix(pitch,Math.abs(b)>1.65?-.76:.16,attention+.18)}
+  }
+  // An obstacle refusal/blocked route can cause a short pinned-ear reaction.
+  if(t<e.uneasyUntil){pitch=-1.05;swivel=side*.16}
+  // Friendly praise is a positive cue: both ears perk forwards together.
+  if(t<e.praiseUntil){pitch=.48;swivel=side*.035}
+  if(jumpPlan||jumpTime>=0){pitch=.36;swivel=side*.05}
+  e.pitch[i]=mix(e.pitch[i],pitch,smoother);e.swivel[i]=mix(e.swivel[i],swivel,smoother);
+ }
+}
 // Anatomical construction plane: 200 units per metre, forward, down, lateral.
 // The side outlines determine cross-sections, not camera-facing silhouettes.
 function sportHorse(visitor=null){
@@ -105,7 +142,17 @@ function sportHorse(visitor=null){
  const neck=[[426,555,383,44],[439,559,335,62],[459,565,301,59],[490,573,276,51],
  [519,589,255,44],[548,607,238,37],[573,626,228,27],[597,627,224,17],[610,617,223,3]];
  skinMesh(neck.map(([l,r,v,d])=>[...neckPoint((l+r)/2,v),(r-l)/2,d]),coat,'up');
- for(let i=2;i<neck.length-1;i++){
+ // The player's mane is a continuous crest of dark hair, not disconnected
+ // round beads. Other horses keep the existing braided competition mane.
+ if(!npc){
+   const maneRows=neck.slice(1).map(([u,,v],i)=>[...neckPoint(u-2,v,0),i===0?2:6+(i%2),i===0?4:9+i*.6]);
+   skinMesh(maneRows,mane,'bone',software?10:14);
+   if(!small)for(let i=1;i<neck.length-2;i++){
+     const [u,,v]=neck[i],a=neckPoint(u-1,v,8);
+     const z=5+sin(natureClock*1.4+i)*1.8;
+     skinMesh([[...a,5,4],[a[0]-7,a[1]+13,a[2]+z,4,3],[a[0]-9,a[1]+25,a[2]+z+5,1,1]],col(mane,.9),'bone',5);
+   }
+ }else for(let i=2;i<neck.length-1;i++){
    const [u,,v]=neck[i],[u2,,v2]=neck[i+1];
    for(let j=0;j<2;j++){
      let a=neckPoint(mix(u,u2,j*.5),mix(v,v2,j*.5));
@@ -130,10 +177,21 @@ function sportHorse(visitor=null){
  },'up');
  for(const side of [-1,1]){
    const H=(u,v,d)=>head(u,v,side*d);
-   const ear=side*10+2*sin(natureClock*2+side);
-   skinMesh([[620,248,17,11,8],[622,232,20,10,7],[625+ear,218,23,7,5],[629+ear,205,27,1,1]]
-     .map(([u,v,w,r,d])=>[...H(u,v,w),r,d]),ink,'bone',8);
-   tri(H(623,231,26),H(627+ear,211,28),H(630,232,25),rgba(83,58,51),false);
+   const i=side<0?0:1,ep=npc?.23+.17*sin(natureClock*.9+side):horseEarState.pitch[i],ey=npc?.13*sin(natureClock+side):horseEarState.swivel[i];
+   // Rotate the shaft from the base, then swivel its shell about its own axis.
+   // Positive pitch is forward; negative pitch folds it towards the rider.
+   const earPoint=(u,v,w)=>{
+     const du=u-620,dv=v-248,dw=(w-17)*side;
+     const a=du*cos(ey)-dw*sin(ey),b=du*sin(ey)+dw*cos(ey);
+     return head(620+a*cos(ep)-dv*sin(ep),248+a*sin(ep)+dv*cos(ep),side*17+b-dv*.105*side);
+   };
+   const rows=[[620,248,17,9,7],[622,237,17,11,8],[624,225,17,9,6],[626,213,17,5.5,4],[627,204,17,.8,1]];
+   skinMesh(rows.map(([u,v,w,r,d])=>[...earPoint(u,v,w),r,d]),(j)=>col(j>2?dark:coat,j===4?.66:.92),'bone',npc?8:12);
+   // Inner cup faces the direction the ear is listening. In the saddle view
+   // it comes into view naturally when the ear turns backwards.
+   const c=rgba(101,62,52);
+   const lo=earPoint(630,240,17),a=earPoint(634,227,12),b=earPoint(634,227,22),tip=earPoint(630,211,17);
+   tri(lo,a,tip,col(c,.86),false);tri(lo,tip,b,c,false);
    ell(...H(635,291,32),8,5.1,3.8,ink,0,9,5);
    bead(H(638,289,35),1.6,1.5,ivory);
    ell(...H(664,369,21),6.4,8.1,3.4,ink,0,8,4);
@@ -279,6 +337,7 @@ function sportHorse(visitor=null){
    }
    bead(face(427,130),3.7,4.2,skin);
  }
+ const reinEnds=[];
  for(let s of [-1,1]){
    const S=(u,v,w)=>[u,v,s*w];
    const knee=S(421+22*fold,352-23*fold,91);
@@ -293,15 +352,43 @@ function sportHorse(visitor=null){
      cord([S(392,325,94),shoe(14,-22,14)],2.3,leather);
      cord([shoe(14,-21,14),shoe(10,9,16),shoe(10,9,-14),shoe(14,-21,-14),shoe(14,-21,14)],1.9,steel);
    }
-   const shoulder=R(386,181,s*39),elbow=R(395,249,s*47);
-   const hand=S(456+fold*91+nod*.24,284+nod*.55-46*fold,firstPerson?54:48);
-   skinMesh([[...shoulder,12,13],segment(shoulder,elbow,.19,18,17),segment(shoulder,elbow,.72,14,14),[...elbow,15,14],segment(elbow,hand,.32,13,12),segment(elbow,hand,.86,9,9),[...hand,8,8]],jacket,'bone',10);
-   bead(hand,10,12,ink);
-   const bit=head(627,352,s*24),middle=blend(hand,bit,.5);
-   middle[2]=s*71;middle[1]+=4;
-   const nearHand=blend(hand,middle,.42);nearHand[2]=s*68;
-   const tip=blend(middle,bit,.62);tip[2]=s*44;
-   cord([hand,nearHand,middle,tip,bit],1.95,ink);
+   // A proper closed rein grip: the hands are carried above the withers,
+   // wrists in line with the forearms, thumbs up and fingers curled around
+   // the reins. In first person the visible sleeves enter from below.
+   const shoulder=R(386,181,s*39),elbow=firstPerson?S(411+fold*28,305-22*fold,54):R(395,249,s*47);
+   const hand=firstPerson?S(491+fold*61+nod*.30,245+nod*.45-19*fold,43):S(456+fold*91+nod*.24,284+nod*.55-46*fold,49);
+   const wrist=[hand[0]-13,hand[1]+4,hand[2]+s*2];
+   const sleeve=firstPerson?[[...elbow,13,12],segment(elbow,wrist,.3,12,11),segment(elbow,wrist,.75,10,9),[...wrist,8,7.5]]:
+     [[...shoulder,12,13],segment(shoulder,elbow,.19,18,17),segment(shoulder,elbow,.72,14,14),[...elbow,15,14],segment(elbow,wrist,.32,13,12),segment(elbow,wrist,.86,9,9),[...wrist,8,8]];
+   skinMesh(sleeve,jacket,'bone',12);
+   const glove=rgba(66,48,41),seam=rgba(91,67,54);
+   const G=(u,v,w)=>[hand[0]+u,hand[1]+v,hand[2]+s*w];
+   ell(...G(-2,0,1),11,10.5,7,glove,0,12,7);
+   // Four curled fingers, the knuckles forming a gentle arc.
+   for(let k=0;k<4;k++){
+     const v=-6+k*4.1,off=1.3*Math.abs(k-1.5);
+     const a=G(3-off,v,3),b=G(10-off,v,-1),c=G(7-off,v,-7),d=G(1-off,v+1,-7);
+     tube(a,b,3.1,2.9,seam,7);tube(b,c,2.9,2.7,glove,7);tube(c,d,2.7,2.1,glove,6);
+   }
+   // The thumb lies over the rein, rather than a separate floating ball.
+   tube(G(-5,-6,-2),G(3,-11,-4),4.1,3.5,glove,8);
+   tube(G(3,-11,-4),G(10,-9,-5),3.5,2.6,seam,7);
+   const grip=G(8,4,-6),bit=head(627,352,s*24);
+   const nearHand=blend(grip,bit,.22),middle=blend(grip,bit,.55),tip=blend(grip,bit,.83);
+   if(firstPerson){
+     nearHand[1]=grip[1]+1;nearHand[2]=s*48;
+     middle[1]=grip[1]+15;middle[2]=s*48;tip[1]-=13;tip[2]=s*44;
+   }else{nearHand[2]=s*58;middle[2]=s*63;middle[1]+=4;tip[2]=s*43}
+   cord([grip,nearHand,middle,tip,bit],firstPerson?2.0:1.75,rgba(43,31,26),7);
+   // The short excess comes out under the thumb and rests against the neck.
+   const end=G(0,-8,-6);reinEnds.push(end);
+ }
+ // The reins are joined behind the hands, with their bight lying against
+ // the withers rather than dangling as two separate cut ends.
+ const [leftEnd,rightEnd]=reinEnds;
+ if(leftEnd&&rightEnd){
+   const u=leftEnd[0]-26,v=leftEnd[1]+35;
+   cord([leftEnd,[u+16,v-19,leftEnd[2]+1],[u+8,v-10,-33],[u,v,-17],[u-3,v+4,0],[u-4,v+5,10],[u,v+4,29],[u+16,v-14,rightEnd[2]-1],rightEnd],1.7,leather,7);
  }
  transform=null;
 }
