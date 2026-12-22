@@ -59,7 +59,7 @@ const pathsRaw=[
  {w:3.2,pts:[[-260,208],[-267,191],[-264,165],[-248,140],[-219,116],[-189,98],[-154,71],[-120,38]]},
  {w:3.2,pts:[[264,57],[268,80],[266,105],[255,130],[240,155]]},
  // A quiet approach from the road to the stable yard and finish.
- {w:3.1,pts:[[32,15],[25,11],[18,6],[8,5],[3,8],[.5,9]]}
+ {w:3.1,yard:true,pts:[[32,15],[25,11],[18,6],[8,5],[3,8],[.5,9]]}
 ].map(p=>({...p,pts:p.pts.map(v=>geo(...v))}));
 function sample(pts){let out=[];for(let i=0;i<pts.length-1;i++){let p0=pts[Math.max(0,i-1)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(pts.length-1,i+2)],n=Math.ceil(Math.hypot(p2[0]-p1[0],p2[1]-p1[1])/1.65);for(let j=0;j<n;j++){let t=j/n;out.push([0,1].map(k=>.5*((2*p1[k])+(-p0[k]+p2[k])*t+(2*p0[k]-5*p1[k]+4*p2[k]-p3[k])*t*t+(-p0[k]+3*p1[k]-3*p2[k]+p3[k])*t*t*t)))}}out.push(pts[pts.length-1]);return out}
 const paths=pathsRaw.map((p,id)=>{let pts=sample(p.pts),lengths=[0];for(let i=1;i<pts.length;i++)lengths.push(lengths[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));return {...p,id,pts,lengths,len:lengths[lengths.length-1]}});
@@ -84,12 +84,13 @@ for(let [pathId,g,kind] of courseSpecs){if(kind!=='stream')continue;let o=crossi
  waterways.push({pts,o});for(let e of [pts[0],pts[pts.length-1]])ponds.push({x:e.x,z:e.z,rx:i===0?6.6:4.7,rz:i===0?5.1:4.0});
 }
 function nearWater(x,z,extra=0){for(let p of ponds)if(((x-p.x)/(p.rx+extra+.25))**2+((z-p.z)/(p.rz+extra+.25))**2<1)return true;for(let w of waterways){let o=w.o;if(Math.abs((x-o.x)*o.nx+(z-o.z)*o.nz)>21+extra)continue;for(let p of w.pts)if(Math.abs(x-p.x)<p.w+extra+.75&&Math.abs(z-p.z)<p.w+extra+.75)return true}return false}
-const trailFaces=[];
+// Shared pink-grey gravel for the courtyard and its approach.
+const yardGravel=rgba(158,149,143),trailFaces=[];
 for(const path of paths){
  let q=path.pts,width=path.w*.5,rows=[];
  for(let i=0;i<q.length;i++){let before=q[Math.max(0,i-1)],after=q[Math.min(q.length-1,i+1)],v=norm([after[0]-before[0],0,after[1]-before[1]]),n=[v[2],-v[0]],p=q[i];rows.push({p,n})}
  const pos=(row,t)=>{let x=row.p[0]+row.n[0]*t,z=row.p[1]+row.n[1]*t;return [x,Math.max(meshHeight(x,z),height(x,z))+.16,z]};
- for(let i=0;i<rows.length-1;i++){let a=rows[i],b=rows[i+1],base=path.road?rgba(151,149,137):rgba(153,115,75),c=col(base,.96+.045*sin(i*.27));let full=[pos(a,-width),pos(b,-width),pos(b,width),pos(a,width)];trailFaces.push({points:full,c,centre:[(a.p[0]+b.p[0])/2,(a.p[1]+b.p[1])/2]});
+ for(let i=0;i<rows.length-1;i++){let a=rows[i],b=rows[i+1],base=path.road?rgba(151,149,137):path.yard?yardGravel:rgba(153,115,75),c=col(base,.96+.045*sin(i*.27));let full=[pos(a,-width),pos(b,-width),pos(b,width),pos(a,width)];trailFaces.push({points:full,c,centre:[(a.p[0]+b.p[0])/2,(a.p[1]+b.p[1])/2]});
   // Subdividing across the width prevents the road from being buried under hills.
   for(let j=0;j<5;j++){let lo=mix(-width,width,j/5),hi=mix(-width,width,(j+1)/5);quad(pos(a,lo),pos(b,lo),pos(b,hi),pos(a,hi),c,false)}
  }
@@ -140,33 +141,88 @@ for(let p of paths.slice(1)){for(let i=4;i<p.pts.length;i+=9){if(rand()<.3)conti
 // Wild grasses and small stones, clusters at trail edges.
 for(let i=0;i<4600;i++){let x=rand()*540-270,z=rand()*540-270;if(nearPath(x,z,-.75)||farmyard(x,z)||inArena(x,z)||nearWater(x,z))continue;let y=height(x,z),c=col(pasture(x,z)?grass:greens[2],.85+rand()*.55),h=.15+rand()*.31;for(let j=0;j<2;j++){let v=rand()*TAU;tri([x-.08,y,z],[x+.08,y,z],[x+cos(v)*.23,y+h,z+sin(v)*.23],c);tri([x,y,z-.10],[x,y,z+.10],[x+sin(v)*.15,y+h*.8,z+cos(v)*.15],c)}}
 for(let i=0;i<95;i++){let p=paths[1+Math.floor(rand()*(paths.length-1))],q=p.pts[Math.floor(rand()*p.pts.length)],x=q[0]+(rand()>.5?1:-1)*(2.3+rand()*1.7),z=q[1]+(rand()-.5)*5;if(nearPath(x,z,-.5))continue;let r=.24+rand()*.6;ell(x,height(x,z)+r*.15,z,r,r*.53,r*.85,rgba(112,114,99),0,7,4)}
+// Mature trees around the house garden, visible in the aerial and summer photos.
+// Preserve the procedural seed so these additions do not alter the rest of the ride.
+{let landscapeSeed=seed;for(let [x,z,h] of [[-40,1,9],[-42,-24,10],[-30,-33,9]])leafTree(x,z,h);seed=landscapeSeed}
 // Farm buildings based on the reference photographs and aerial view. Dimensions remain estimates.
 function buildingFaces(b){
- let {x,z,w,d,h,wall,roof,doorX,kind}=b,rot=d>w,L=Math.max(w,d),D=Math.min(w,d),Y=h+D*.38,base=height(x,z),P=(u,y,v)=>rot?[x-v,base+y,z+u]:[x+u,base+y,z+v],X=L/2,Z=D/2;
+ let {x,z,w,d,h,wall,roof,doorX,kind,angle=0}=b,rot=d>w,L=Math.max(w,d),D=Math.min(w,d),Y=h+D*.38,base=height(x,z),P=(u,y,v)=>{let dx=rot?-v:u,dz=rot?u:v;return [x+dx*cos(angle)-dz*sin(angle),base+y,z+dx*sin(angle)+dz*cos(angle)]},X=L/2,Z=D/2;
  let a=P(-X,0,-Z),bb=P(X,0,-Z),c=P(X,0,Z),e=P(-X,0,Z),A=P(-X,h,-Z),B=P(X,h,-Z),C=P(X,h,Z),E=P(-X,h,Z),f=P(-X,Y,0),g=P(X,Y,0);
- let faces=[[[a,bb,B,A],wall],[[bb,c,C,B],col(wall,.79)],[[c,e,E,C],wall],[[e,a,A,E],col(wall,.86)],[[A,B,g,f],roof],[[C,E,f,g],col(roof,.83)],[[A,E,f],wall],[[B,C,g],wall]];
+ let faces=[[[bb,c,C,B],col(wall,.79)],[[e,a,A,E],col(wall,.86)],[[A,E,f],wall],[[B,C,g],wall]];
+ // Short wall sections give the software renderer a local depth for roses and
+ // other objects in front of long facades, instead of sorting the entire wall.
+ let sections=Math.ceil(L/1.5);for(let i=0;i<sections;i++){let u0=-X+L*i/sections,u1=-X+L*(i+1)/sections;
+  faces.push([[P(u0,0,-Z),P(u1,0,-Z),P(u1,h,-Z),P(u0,h,-Z)],wall]);
+  faces.push([[P(u1,0,Z),P(u0,0,Z),P(u0,h,Z),P(u1,h,Z)],wall]);
+  faces.push([[P(u0,h,-Z),P(u1,h,-Z),P(u1,Y,0),P(u0,Y,0)],roof]);
+  faces.push([[P(u1,h,Z),P(u0,h,Z),P(u0,Y,0),P(u1,Y,0)],col(roof,.83)]);
+ }
  let trim=kind==='stable'?rgba(65,67,61):rgba(230,229,211),glass=rgba(39,48,44);
- for(let side of [-1,1])for(let u=-X+2;u<X-1;u+=kind==='stable'?5.4:4.2){let v=side*(Z+.035),bottom=kind==='stable'?h*.42:h*.31,top=kind==='stable'?h*.66:h*.67,half=kind==='stable'?.55:.66;
+ for(let side of [-1,1])for(let u=-X+2;u<X-1;u+=kind==='stable'?5.4:kind==='red'?6.1:4.2){let v=side*(Z+.035),bottom=kind==='stable'?h*.42:h*.31,top=kind==='stable'?h*.66:h*.67,half=kind==='stable'?.55:kind==='red'?1.35:.66;
+  // Leave the doorway clear rather than drawing a window behind it.
+  let doorSide=kind==='red'?-1:1;if(side===doorSide&&Math.abs(u-clamp(doorX,-X+1,X-1))<half+.9)continue;
   faces.push([[P(u-half-.12,bottom-.12,v),P(u+half+.12,bottom-.12,v),P(u+half+.12,top+.12,v),P(u-half-.12,top+.12,v)],trim]);
   v=side*(Z+.05);faces.push([[P(u-half,bottom,v),P(u+half,bottom,v),P(u+half,top,v),P(u-half,top,v)],glass]);
   if(kind!=='stable')faces.push([[P(u-.035,bottom,v+side*.01),P(u+.035,bottom,v+side*.01),P(u+.035,top,v+side*.01),P(u-.035,top,v+side*.01)],trim]);
  }
- let u=clamp(doorX,-X+1,X-1),v=Z+.07,door=kind==='stable'?rgba(42,44,40):kind==='red'?rgba(153,187,172):rgba(71,58,47);faces.push([[P(u-.70,.02,v),P(u+.70,.02,v),P(u+.70,h*.78,v),P(u-.70,h*.78,v)],door]);
+ let u=clamp(doorX,-X+1,X-1),doorSide=kind==='red'?-1:1,v=doorSide*(Z+.07),door=kind==='stable'?rgba(42,44,40):kind==='red'?rgba(153,187,172):rgba(71,58,47);
+ if(kind==='stable'){
+  // The stable entrance has a gently arched top in the reference photographs.
+  const arch=(v,width,top,bottom)=>{let spring=top-width,ps=[P(u-width,bottom,v),P(u+width,bottom,v)];for(let i=0;i<=8;i++){let t=PI*i/8;ps.push(P(u+width*cos(t),spring+width*sin(t),v))}return ps};
+  faces.push([arch(v,.78,h*.8,0),trim]);v=doorSide*(Z+.085);faces.push([arch(v,.70,h*.78,.02),door]);
+ }else{
+  faces.push([[P(u-.78,0,v),P(u+.78,0,v),P(u+.78,h*.8,v),P(u-.78,h*.8,v)],trim]);
+  v=doorSide*(Z+.085);faces.push([[P(u-.70,.02,v),P(u+.70,.02,v),P(u+.70,h*.78,v),P(u-.70,h*.78,v)],door]);
+ }
+ if(kind==='red'){v=doorSide*(Z+.10);for(let dx of [-.35,.35])faces.push([[P(u+dx-.24,h*.51,v),P(u+dx+.24,h*.51,v),P(u+dx+.24,h*.68,v),P(u+dx-.24,h*.68,v)],glass])}
+ // Red vertical timber cladding and the two framed windows on the outer gable.
+ if(kind==='red'){
+  let boards=col(wall,.83);
+  for(let side of [-1,1])for(let u=-X+.3;u<X;u+=.34){let v=side*(Z+.012);faces.push([[P(u,.03,v),P(u+.025,.03,v),P(u+.025,h-.02,v),P(u,h-.02,v)],boards])}
+  for(let v of [-D*.23,D*.23]){
+   let u=-X-.04,lo=h*.32,hi=h*.68,half=.55;
+   faces.push([[P(u,lo-.12,v-half-.12),P(u,lo-.12,v+half+.12),P(u,hi+.12,v+half+.12),P(u,hi+.12,v-half-.12)],trim]);
+   u=-X-.055;faces.push([[P(u,lo,v-half),P(u,lo,v+half),P(u,hi,v+half),P(u,hi,v-half)],glass]);
+   u=-X-.065;faces.push([[P(u,lo,v-.03),P(u,lo,v+.03),P(u,hi,v+.03),P(u,hi,v-.03)],trim]);
+  }
+ }
+ // Thin seams evoke the corrugated grey metal roofs in the photographs.
+ if(kind==='stable'||kind==='red')for(let u=-X+.3;u<X;u+=.48)for(let side of [-1,1]){
+  let a=P(u,h+.025,side*Z),b=P(u,Y+.025,0),c=P(u+.045,Y+.025,0),d=P(u+.045,h+.025,side*Z);faces.push([[a,b,c,d],col(roof,1.14)]);
+ }
+ // White cross-gabled dormer with the pair of dark garden-facing windows.
+ // Its proportions are estimated from the photographs; the aerial image has no scale.
+ if(kind==='home'&&rot){
+  let half=1.9,front=Z+.08,back=Z-2.2,eave=h+1.2,peak=h+2.2,white=wall,dark=rgba(44,43,38),pane=rgba(53,66,63);
+  faces.push([[P(-half,h-.05,front),P(half,h-.05,front),P(half,eave,front),P(-half,eave,front)],white]);
+  faces.push([[P(-half,eave,front),P(half,eave,front),P(0,peak,front)],white]);
+  for(let side of [-1,1])faces.push([[P(side*half,h-.05,front),P(side*half,h-.05,back),P(side*half,eave,back),P(side*half,eave,front)],col(white,.90)]);
+  faces.push([[P(-half,eave,front),P(-half,eave,back),P(0,peak,back),P(0,peak,front)],roof]);
+  faces.push([[P(half,eave,back),P(half,eave,front),P(0,peak,front),P(0,peak,back)],col(roof,.83)]);
+  for(let u of [-.87,.87]){let v=front+.025,lo=h+.15,hi=h+1.02;
+   faces.push([[P(u-.48,lo-.08,v),P(u+.48,lo-.08,v),P(u+.48,hi+.08,v),P(u-.48,hi+.08,v)],dark]);
+   v+=.015;faces.push([[P(u-.38,lo,v),P(u+.38,lo,v),P(u+.38,hi,v),P(u-.38,hi,v)],pane]);
+   v+=.01;faces.push([[P(u-.035,lo,v),P(u+.035,lo,v),P(u+.035,hi,v),P(u-.035,hi,v)],dark]);
+  }
+ }
  // The photographed house has dark timber in its upper gables.
- if(kind==='home')for(let t of [-X,X]){let off=t<0?-.04:.04;faces.push([[P(t+off,h, -Z),P(t+off,h,Z),P(t+off,Y,0)],rgba(47,43,38)])}
+ if(kind==='home'||kind==='outbuilding')for(let t of [-X,X]){let off=t<0?-.04:.04;faces.push([[P(t+off,h, -Z),P(t+off,h,Z),P(t+off,Y,0)],rgba(47,43,38)])}
  return faces;
 }
-function house(e,n,w,d,h,wall,roof,doorX=0,kind='generic'){let [x,z]=geo(e,n),b={x,z,w,d,h,wall,roof,doorX,kind};buildings.push(b);for(let [ps,c] of buildingFaces(b))for(let i=1;i<ps.length-1;i++)tri(ps[0],ps[i],ps[i+1],c,false);obstacles.push({x,z,rx:w/2+.6,rz:d/2+.6})}
+function house(e,n,w,d,h,wall,roof,doorX=0,kind='generic',angle=0){let [x,z]=geo(e,n),b={x,z,w,d,h,wall,roof,doorX,kind,angle};b.faces=buildingFaces(b);buildings.push(b);for(let [ps,c] of b.faces)for(let i=1;i<ps.length-1;i++)tri(ps[0],ps[i],ps[i+1],c,false);obstacles.push({x,z,rx:w/2+.6,rz:d/2+.6,angle})}
 // White stable wing, red timber wing and separate white dwelling.
 house(-7,6,9,28,3.7,rgba(226,224,208),rgba(112,117,112),3,'stable');
 house(3,15,20,8,3.7,rgba(151,57,45),rgba(112,117,112),4,'red');
-house(24,-7,11,17,4.2,rgba(231,231,211),rgba(65,62,56),-3,'home');
-house(3,-15,10,7,2.6,rgba(213,207,181),rgba(100,104,97));
+house(24,-7,11,17,4.2,rgba(231,231,211),rgba(65,62,56),-3,'home',.42);
+// The aerial view and garden photographs show a lower adjoining wing on the dwelling.
+house(28,-16,10,6,2.7,rgba(231,231,211),rgba(65,62,56),0,'home',.20);
+house(3,-15,10,7,2.6,rgba(226,224,208),rgba(100,104,97),0,'outbuilding');
 // Terrain-following yard and oval sand riding area west of the farm.
 const surfaceFaces=[];
 function surface(ps,c){let pts=ps.map(([x,z])=>[x,Math.max(height(x,z),meshHeight(x,z))+.06,z]),centre=ps.reduce((a,p)=>[a[0]+p[0]/ps.length,a[1]+p[1]/ps.length],[0,0]);surfaceFaces.push({points:pts,c,centre});for(let i=1;i<pts.length-1;i++)tri(pts[0],pts[i],pts[i+1],c,false)}
-let gravel=rgba(151,143,121);
-for(let x=-15;x<18;x+=3)for(let z=-12;z<20;z+=3)surface([[x,z],[x+3,z],[x+3,z+3],[x,z+3]],gravel);
+let gravel=yardGravel;
+// Gravel is concentrated in the open courtyard, leaving the house garden green.
+for(let x=-15;x<3;x+=3)for(let z=-7;z<11;z+=3)surface([[x,z],[x+3,z],[x+3,z+3],[x,z+3]],col(gravel,.97+.035*sin(x*2+z)));
 for(let i=0;i<48;i++){let a=i*TAU/48,b=(i+1)*TAU/48,E=(t,r)=>[ARENA.x+cos(t)*ARENA.rx*r,ARENA.z+sin(t)*ARENA.rz*r];for(let j=0;j<4;j++){let lo=j/4,hi=(j+1)/4,c=rgba(184+(i%3)*3,161,119);surface([E(a,lo),E(a,hi),E(b,hi),E(b,lo)],c)}}
 function fence(x1,z1,x2,z2){fences.push([x1,z1,x2,z2]);let n=Math.ceil(Math.hypot(x2-x1,z2-z1)/4);for(let i=0;i<=n;i++){let t=i/n,x=mix(x1,x2,t),z=mix(z1,z2,t),y=height(x,z);box(x,y,z,.16,1.23,.16,rgba(119,100,67));if(i<n){let t2=(i+1)/n,xx=mix(x1,x2,t2),zz=mix(z1,z2,t2),yy=height(xx,zz);for(let h of [.45,.93])tube([x,y+h,z],[xx,yy+h,zz],.045,.045,rgba(134,117,77),5)}}}
 // Fence the central pasture while leaving gates and game paths open.
@@ -197,12 +253,71 @@ for(let p of ponds){
 const waterEnd=meshCount();
 // Woodland hunting stands with platforms, sloping roofs, railings and ladders.
 const scenicFaces=[],scenicCentres=[];
-function sceneryFace(ps,c){scenicFaces.push({points:ps,c,centre:ps.reduce((a,p)=>[a[0]+p[0]/ps.length,a[1]+p[2]/ps.length],[0,0])});for(let i=1;i<ps.length-1;i++)tri(ps[0],ps[i],ps[i+1],c,false)}
+function sceneryFace(ps,c){scenicFaces.push({points:ps,c,centre:ps.reduce((a,p)=>[a[0]+p[0]/ps.length,a[1]+p[2]/ps.length],[0,0]),elevation:ps.reduce((sum,p)=>sum+p[1],0)/ps.length});for(let i=1;i<ps.length-1;i++)tri(ps[0],ps[i],ps[i+1],c,false)}
 for(let w of waterways){for(let i=2;i<w.pts.length-2;i+=2){let p=w.pts[i],a=w.pts[i-1],b=w.pts[i+1],v=norm([b.x-a.x,0,b.z-a.z]);for(let sign of [-1,1]){let off=p.w+.45+.18*sin(i*1.71+sign),x=p.x+v[2]*sign*off,z=p.z-v[0]*sign*off;if(nearPath(x,z,1.0))continue;let y=Math.max(height(x,z),meshHeight(x,z))+.06;
  for(let j=0;j<4;j++){let q=j*2.39+i,h=.22+.24*(.5+.5*sin(j*2.3+i)),dx=cos(q)*.19,dz=sin(q)*.19,c=col(rgba(99,125,57),.84+j*.10);sceneryFace([[x+dx-.06,y,z+dz],[x+dx+.06,y,z+dz],[x+dx*2,y+h,z+dz*2]],c);sceneryFace([[x+dx,y,z+dz-.055],[x+dx,y,z+dz+.055],[x+dx*2,y+h,z+dz*2]],c)}
  if(i%6===0){let c=rgba(127,130,115),r=.22+.07*sin(i);sceneryFace([[x-r,y,z-r],[x+r,y,z-r*.6],[x+r*.5,y+r*.7,z+r],[x-r*.6,y+r*.25,z+r]],c)}
 }}}
 function sceneryBox(x,y,z,w,h,d,c){let a=[x-w/2,y,z-d/2],b=[x+w/2,y,z-d/2],cc=[x+w/2,y,z+d/2],dd=[x-w/2,y,z+d/2],A=add(a,[0,h,0]),B=add(b,[0,h,0]),C=add(cc,[0,h,0]),D=add(dd,[0,h,0]);sceneryFace([a,b,B,A],c);sceneryFace([b,cc,C,B],col(c,.8));sceneryFace([cc,dd,D,C],c);sceneryFace([dd,a,A,D],col(c,.9));sceneryFace([A,B,C,D],col(c,1.1))}
+// Summer garden details, arranged from the aerial image and family photographs.
+// These are visual features only, leaving the riding route and collisions unchanged.
+function gardenBush(x,z,r,flowers=false){
+ let y=height(x,z),green=rgba(66,111,57);
+ for(let j=0;j<7;j++){let a=j*TAU/7,dx=cos(a)*r*.62,dz=sin(a)*r*.62,h=.45+r*(.55+.18*sin(j*4+x));
+  sceneryFace([[x+dx-r*.45,y,z+dz],[x+dx+r*.45,y,z+dz],[x+dx,y+h,z+dz]],col(green,.85+(j%3)*.1));
+  sceneryFace([[x+dx,y,z+dz-r*.45],[x+dx,y,z+dz+r*.45],[x+dx,y+h,z+dz]],col(green,.92));
+  if(flowers)for(let k=0;k<3;k++){let q=j*2.7+k*2.1,fx=x+dx+cos(q)*r*.20,fz=z+dz+sin(q)*r*.20,fy=y+h*(.62+k*.10),c=rgba(239,235,216);sceneryFace([[fx-.12,fy,fz],[fx+.12,fy,fz],[fx,fy+.18,fz]],c);sceneryFace([[fx,fy,fz-.12],[fx,fy,fz+.12],[fx,fy+.18,fz]],c)}
+ }
+}
+// Open-sided shelter at the courtyard end of the white stable. The photographs
+// show a dark timber frame, a pale back wall and a grey corrugated lean-to roof.
+{
+ let left=-7,right=2,front=-6,back=-11,y=height(0,0),wood=rgba(57,53,46),roof=rgba(113,119,115);
+ let high=y+3.45,low=y+2.9;
+ sceneryFace([[left,low,front],[right,low,front],[right,high,back],[left,high,back]],roof);
+ sceneryFace([[left,low-.14,front],[right,low-.14,front],[right,high-.14,back],[left,high-.14,back]],rgba(57,58,51));
+ for(let x of [left,-2.5,right]){sceneryBox(x,y,front,.18,2.9,.18,wood);obstacles.push({x,z:front,r:.23})}
+ sceneryBox((left+right)/2,y+2.73,front,right-left,.18,.18,wood);
+ for(let x=left+.3;x<right;x+=.5)sceneryFace([[x,low+.02,front],[x+.04,low+.02,front],[x+.04,high+.02,back],[x,high+.02,back]],col(roof,1.14));
+}
+// Low dark hitching rail in front of the white stable, as seen in the yard photos.
+{
+ let x=1.25,z=2.2,y=height(x,z),iron=rgba(46,45,40);
+ for(let dz of [-2,2])sceneryBox(x,y,z+dz,.12,1.35,.12,iron);
+ sceneryBox(x,y+1.12,z,.10,.10,4.2,iron);
+ obstacles.push({x,z,rx:.32,rz:2.2});
+}
+// White climbing roses and shrub islands on the gravel side of the red wing.
+for(let x of [-11,-7.2,-3.5])gardenBush(x,10.45,1.25,true);
+for(let p of [[-12,7],[-8,4],[-1,-3],[-15,-8],[-32,-11],[-34,-16],[-16,-19],[-21,-22],[-37,-4]])gardenBush(p[0],p[1],.9,false);
+// Wooden bench beneath the roses and a simple table in the courtyard.
+let gardenWood=rgba(109,91,67);
+for(let [x,z,w,d] of [[-7,8.8,4,.42],[-12,2,2.4,.85]]){let y=height(x,z);sceneryBox(x,y+.67,z,w,.12,d,gardenWood);for(let dx of [-w*.4,w*.4])sceneryBox(x+dx,y,z,.12,.67,.12,gardenWood)}
+// Flagpole and raised planting in the middle of the photographed courtyard.
+{
+ let x=-11,z=1,y=height(x,z);sceneryBox(x,y,z,.11,7.2,.11,rgba(233,231,214));
+ for(let i=0;i<9;i++){let a=i*TAU/9,b=(i+1)*TAU/9,r=1.15;sceneryFace([[x,y+.09,z],[x+cos(a)*r,y+.09,z+sin(a)*r],[x+cos(b)*r,y+.09,z+sin(b)*r]],rgba(96,94,71))}
+ gardenBush(x+.38,z+.25,.65,false);
+}
+// The aerial view shows a light, rectangular greenhouse adjoining the lower wing.
+// Its scale is estimated because the supplied map has no scale bar.
+{
+ let x=-3,z=-21,y=height(x,z),w=7,d=5,h=2.1,peak=3.1,glass=rgba(164,189,180),frame=rgba(223,226,210);
+ let a=[x-w/2,y,z-d/2],b=[x+w/2,y,z-d/2],c=[x+w/2,y,z+d/2],e=[x-w/2,y,z+d/2];
+ let A=add(a,[0,h,0]),B=add(b,[0,h,0]),C=add(c,[0,h,0]),E=add(e,[0,h,0]),p=[x,y+peak,z-d/2],q=[x,y+peak,z+d/2];
+ for(let face of [[a,b,B,A],[b,c,C,B],[c,e,E,C],[e,a,A,E],[A,B,p],[E,C,q],[A,E,q,p],[B,C,q,p]])sceneryFace(face,glass);
+ for(let dx of [-w/2,-w/4,0,w/4,w/2])for(let dz of [-d/2,d/2])sceneryBox(x+dx,y,z+dz,.09,h,.09,frame);
+ for(let dz of [-d/2,-d/4,0,d/4,d/2])for(let dx of [-w/2,w/2])sceneryBox(x+dx,y,z+dz,.09,h,.09,frame);
+ for(let dz of [-d/2,d/2]){sceneryBox(x,y+h,z+dz,w,.09,.09,frame);sceneryFace([[x-w/2,y+h,z+dz],[x-w/2+.1,y+h,z+dz],[x,y+peak+.08,z+dz],[x,y+peak,z+dz]],frame);sceneryFace([[x+w/2,y+h,z+dz],[x+w/2-.1,y+h,z+dz],[x,y+peak+.08,z+dz],[x,y+peak,z+dz]],frame)}
+ sceneryBox(x,y+peak,z,.09,.09,d,frame);obstacles.push({x,z,rx:w/2+.35,rz:d/2+.35});
+}
+// Lawn-side pergola, the light canopy and the small timber bridge through the border.
+{
+ let x=-37,z=-20,y=height(x,z),post=rgba(68,73,65),cloth=rgba(230,225,205);
+ for(let dx of [-2,2])for(let dz of [-1.6,1.6])sceneryBox(x+dx,y,z+dz,.09,2.45,.09,post);
+ let p=[x,y+3.1,z];for(let [a,b] of [[[-2.2,-1.8],[2.2,-1.8]],[[2.2,-1.8],[2.2,1.8]],[[2.2,1.8],[-2.2,1.8]],[[-2.2,1.8],[-2.2,-1.8]]])sceneryFace([[x+a[0],y+2.45,z+a[1]],[x+b[0],y+2.45,z+b[1]],p],cloth);
+ for(let i=0;i<7;i++)sceneryBox(-29,y+.13,-18+i*.27,2,.08,.23,gardenWood);
+}
 // Small natural wooden finish flags by the stable entrance.
 for(let [x,z] of [[-2.25,10],[-.65,7]]){let y=height(x,z);sceneryBox(x,y,z,.095,2.1,.095,rgba(101,77,51));for(let i=0;i<3;i++)for(let j=0;j<2;j++){let a=x+i*.22,b=y+1.6+j*.22;sceneryFace([[a,b,z],[a+.22,b,z],[a+.22,b+.22,z],[a,b+.22,z]],(i+j)%2?rgba(55,78,43):rgba(240,219,168))}}
 for(let [x,z] of [[69,48],[117,89],[145,-67],[-94,48],[-174,-110],[202,163]]){let y=height(x,z),wood=rgba(103,86,59);scenicCentres.push({x,z});for(let a of [-1,1])for(let b of [-1,1])sceneryBox(x+a*.8,y,z+b*.8,.16,3.8,.16,wood);sceneryBox(x,y+3.6,z,2.1,.17,2.1,wood);for(let a of [-1,1]){sceneryBox(x+a*.99,y+3.78,z,.12,.87,2.1,wood);sceneryBox(x+a*.99,y+4.4,z,.12,1.1,.12,wood)}sceneryBox(x,y+3.78,z+.99,2.1,.87,.12,wood);sceneryBox(x,y+5.45,z,2.45,.14,2.40,rgba(74,76,61));for(let a of [-1,1])sceneryBox(x+a*.31,y,z-1.10,.11,3.65,.11,wood);for(let h=.32;h<3.6;h+=.38)sceneryBox(x,y+h,z-1.10,.72,.10,.10,wood)}
@@ -413,7 +528,32 @@ const BIRD_TYPES=[
  ['ormvråk',2.8,[103,81,61]],['sparvhök',1.65,[102,105,100]],['glada',3.2,[145,96,68]],['tornfalk',1.75,[151,103,71]],['korp',2.8,[34,35,38]]
 ];
 function birdPoses(){let out=[];for(let j=0;j<birdHomes.length;j++){let home=birdHomes[j];if(Math.hypot(state.x-home[0],state.z-home[1])>115)continue;for(let i=0;i<5;i++){let type=BIRD_TYPES[j*5+i],t=natureClock*(type[1]>2?.075:.15)+j*2+i*1.25,x=home[0]+sin(t)*(12+i*4),z=home[1]+cos(t)*(11+i*3),y=height(x,z)+(type[1]>2?23:8+i*1.5)+.85*sin(t*.8+i);out.push({x,y,z,type,h:Math.atan2(cos(t),-sin(t)),flap:sin(natureClock*(type[1]>2?3:7)+i*2)})}}return out}
-function birdMesh(b){let {x,y,z,h,flap,type}=b,cp=cos(h),sp=sin(h),size=type[1],scale=1.6*size;transform=p=>[x+(p[0]*cp+p[2]*sp)*scale,y+p[1]*scale,z+(-p[0]*sp+p[2]*cp)*scale];let c=rgba(...type[2]),belly=col(c,1.22);ell(0,0,0,.07,.065,.15,c,0,6,4);ell(0,.055,.12,.052,.05,.06,c,0,6,4);ell(0,-.025,.01,.055,.035,.11,belly,0,6,4);for(let s of [-1,1]){let a=[s*.04,0,.06],m=[s*.21,.09*flap,.015],tip=[s*.39,.18*flap,-.07],tail=[s*.10,0,-.11];tri(a,m,tail,c,false);tri(m,tip,tail,col(c,.8),false)}tri([-.045,0,-.10],[.045,0,-.10],[0,0,-.25],c,false);tri([-.018,.04,.16],[.018,.04,.16],[0,.02,.22],rgba(174,151,104),false);transform=null}
+function birdMesh(b){
+ let {x,y,z,h,flap,type}=b,cp=cos(h),sp=sin(h),name=type[0],scale=1.6*type[1];
+ transform=p=>[x+(p[0]*cp+p[2]*sp)*scale,y+p[1]*scale,z+(-p[0]*sp+p[2]*cp)*scale];
+ const c=rgba(...type[2]),dark=col(c,.58),white=rgba(222,218,194),black=rgba(25,27,25),yellow=rgba(229,192,65),orange=rgba(198,100,54),blue=rgba(72,134,170);
+ const raptor=['ormvråk','sparvhök','glada','tornfalk'].includes(name),woodpecker=name.includes('hackspett'),tit=name==='talgoxe'||name==='blåmes';
+ const breast=name==='rödhake'?orange:tit?yellow:name==='svartvit flugsnappare'?white:name==='ringduva'?rgba(174,151,152):col(c,1.25);
+ const head=tit?(name==='blåmes'?blue:black):name==='svarthätta'?black:c;
+ ell(0,0,0,.072,.07,.15,c,0,8,5);ell(0,-.025,.035,.058,.045,.112,breast,0,8,5);ell(0,.058,.125,.052,.051,.060,head,0,8,5);
+ if(tit){ell(0,.049,.16,.052,.026,.018,white,0,7,4);ell(0,.08,.14,.05,.025,.04,head,0,7,4)}
+ if(name==='rödhake')ell(0,.05,.17,.041,.039,.012,orange,0,7,4);
+ if(woodpecker)ell(0,.105,.115,.035,.013,.038,rgba(190,43,38),0,7,4);
+ if(name==='brandkronad kungsfågel')ell(0,.105,.12,.023,.01,.038,orange,0,7,4);
+ for(let side of [-1,1]){
+  ell(side*.045,.067,.153,.008,.009,.009,black,0,5,3);
+  let span=raptor?.49:.38,tip=[side*span,.19*flap,-.065],mid=[side*.20,.09*flap,.02],root=[side*.04,0,.065],back=[side*.10,0,-.12];
+  tri(root,mid,back,c,false);tri(mid,tip,back,dark,false);
+  for(let n=0;n<3;n++){let f=n/3,outer=[side*(span-.035*n),.19*flap*(1-f*.2),-.08-.025*n];tri(mid,outer,[side*(.14+.025*n),.025*flap,-.12-.025*n],n%2?c:dark,false)}
+  if(woodpecker||tit||name==='bofink'||name==='svartvit flugsnappare'||name==='skata')tri([side*.12,.04*flap,.025],[side*.20,.08*flap,.01],[side*.15,.04*flap,-.025],white,false);
+  if(name==='nötskrika')tri([side*.12,.04*flap,.02],[side*.24,.1*flap,-.01],[side*.16,.04*flap,-.055],blue,false);
+ }
+ let tail=name==='glada'?.34:name==='skata'?.38:.23;
+ if(name==='glada'){tri([-.05,0,-.10],[0,0,-.19],[-.08,0,-tail],c,false);tri([.05,0,-.10],[0,0,-.19],[.08,0,-tail],c,false)}else tri([-.05,0,-.10],[.05,0,-.10],[0,0,-tail],dark,false);
+ const beak=name==='koltrast'||tit?yellow:raptor?rgba(181,150,83):rgba(166,142,99),beakLength=woodpecker?.12:raptor?.075:.055;
+ tri([-.022,.05,.17],[.022,.05,.17],[0,.035,.17+beakLength],beak,false);
+ transform=null;
+}
 function nearbyWildlife(){return wildlife.map(animalPose).filter(p=>Math.hypot(p.x-state.x,p.z-state.z)<(mobile?62:85))}
 const visitors=[{path:1,start:23,span:6,side:-3.1,type:'walker',coat:rgba(60,102,121)},{path:2,start:100,span:25,side:2.9,type:'rider',coat:rgba(157,111,70)},{path:5,start:160,span:18,side:2.8,type:'rider',coat:rgba(81,112,86)},{path:3,start:24,span:20,side:-2.7,type:'walker',coat:rgba(139,87,68)},{path:6,start:22,span:19,side:2.8,type:'walker',coat:rgba(64,93,105)},{path:4,start:38,span:24,side:-2.8,type:'rider',coat:rgba(87,99,128)}];
 function visitorPoses(all=false,base=false){
@@ -790,7 +930,7 @@ function setDismounted(on){
 function leaveFinish(){ $('#finished').classList.add('hidden');state.paused=false;selectGait(0);updateStableButton();showHint('Rid vidare precis som du vill',2400); }
 
 let ht;function showHint(msg,ms=2500){let el=$('#hint');el.textContent=msg;el.style.opacity=1;clearTimeout(ht);ht=setTimeout(()=>el.style.opacity=0,ms)}
-function allowed(x,z){if(Math.abs(x)>274||Math.abs(z)>274)return false;for(let o of obstacles){if(o.r){if(Math.abs(x-o.x)<o.r+.32&&Math.abs(z-o.z)<o.r+.32&&Math.hypot(x-o.x,z-o.z)<o.r+.32)return false}else if(Math.abs(x-o.x)<o.rx&&Math.abs(z-o.z)<o.rz)return false}return true}
+function allowed(x,z){if(Math.abs(x)>274||Math.abs(z)>274)return false;for(let o of obstacles){if(o.r){if(Math.abs(x-o.x)<o.r+.32&&Math.abs(z-o.z)<o.r+.32&&Math.hypot(x-o.x,z-o.z)<o.r+.32)return false}else{let dx=x-o.x,dz=z-o.z,a=o.angle||0,localX=dx*cos(a)+dz*sin(a),localZ=-dx*sin(a)+dz*cos(a);if(Math.abs(localX)<o.rx&&Math.abs(localZ)<o.rz)return false}}return true}
 // Position along a trail is measured by arc length. With stighjälp on,
 // Maggie moves along the selected trail instead of extrapolating a straight line.
 function pathPoint(path,s,dir){
@@ -1032,7 +1172,7 @@ function drawMap(){
  if(shownRoute.length>1){mc.beginPath();shownRoute.forEach((v,i)=>{const q=mapxy(v.x,v.z);i?mc.lineTo(...q):mc.moveTo(...q)});mc.strokeStyle='#4a452d';mc.lineWidth=4.5;mc.stroke();mc.strokeStyle='#ffe18a';mc.lineWidth=2.7;mc.stroke()}
  for(let w of waterways){mc.strokeStyle='#71a6ac';mc.lineWidth=1.5;mc.beginPath();w.pts.forEach((p,i)=>{let q=mapxy(p.x,p.z);if(i)mc.lineTo(...q);else mc.moveTo(...q)});mc.stroke()}for(let p of ponds){let q=mapxy(p.x,p.z);mc.fillStyle='#78a9ad';mc.beginPath();mc.ellipse(...q,p.rx*mapScale,p.rz*mapScale,0,0,TAU);mc.fill()}
  let h=mapxy(ARENA.x,ARENA.z);mc.fillStyle='#d5bc8b';mc.beginPath();mc.ellipse(...h,ARENA.rx*mapScale,ARENA.rz*mapScale,0,0,TAU);mc.fill();
- for(let b of buildings){let q=mapxy(b.x,b.z);mc.fillStyle='#d2bf98';mc.fillRect(q[0]-b.w*mapScale/2,q[1]-b.d*mapScale/2,b.w*mapScale,b.d*mapScale)}
+ for(let b of buildings){let q=mapxy(b.x,b.z);mc.save();mc.translate(...q);mc.rotate(b.angle||0);mc.fillStyle=b.kind==='red'?'#9b5143':b.kind==='home'?'#514c44':'#999c90';mc.fillRect(-b.w*mapScale/2,-b.d*mapScale/2,b.w*mapScale,b.d*mapScale);mc.restore()}
  for(let o of course){let q=mapxy(o.x,o.z);mc.beginPath();mc.arc(...q,4.6,0,TAU);mc.fillStyle=o.done?'#a2d59b':'#f1cb73';mc.strokeStyle='#263a29';mc.lineWidth=1.2;mc.fill();mc.stroke();if(o.done){mc.strokeStyle='#233f28';mc.beginPath();mc.moveTo(q[0]-1.7,q[1]-.3);mc.lineTo(q[0]-.2,q[1]+1.5);mc.lineTo(q[0]+2,q[1]-1.7);mc.stroke()}}
  mc.font='bold 11px system-ui';mc.fillStyle='#fff0c8';mc.textAlign='center';mc.fillText('Gården',132,134);
  let goal=mapxy(FINISH.x,FINISH.z);mc.save();mc.fillStyle='#f6e1ab';mc.strokeStyle='#25382a';mc.lineWidth=1.5;mc.beginPath();mc.arc(...goal,5.7,0,TAU);mc.fill();mc.stroke();mc.fillStyle='#25382a';mc.fillRect(goal[0]-2,goal[1]-3,1,6);for(let i=0;i<2;i++)for(let j=0;j<2;j++)if((i+j)%2===0)mc.fillRect(goal[0]-1+2*i,goal[1]-3+2*j,2,2);mc.font='bold 10px system-ui';mc.textAlign='left';mc.strokeStyle='#25382a';mc.lineWidth=3;mc.strokeText('Mål',goal[0]+8,goal[1]+3);mc.fillStyle='#f8efd5';mc.fillText('Mål',goal[0]+8,goal[1]+3);mc.restore();
@@ -1040,6 +1180,8 @@ function drawMap(){
  let p=mapxy(state.x,state.z);mc.save();mc.translate(...p);mc.rotate(-state.heading);mc.fillStyle='#fff4c8';mc.strokeStyle='#152a21';mc.lineWidth=2;mc.beginPath();mc.moveTo(0,-8);mc.lineTo(5,5);mc.lineTo(0,2.5);mc.lineTo(-5,5);mc.closePath();mc.stroke();mc.fill();mc.restore();
  mc.fillStyle='#f0ead3';mc.font='bold 10px system-ui';mc.fillText('N',222,14);mc.beginPath();mc.moveTo(222,20);mc.lineTo(222,31);mc.strokeStyle='#e3dfbf';mc.stroke();
 }
+// Painter depth uses the full 3D face, including its height above the ground.
+function faceDepth(points,view){return points.reduce((sum,p)=>sum+view(p)[2],0)/points.length}
 function softRender(eye,target){
  const W=canvas.width,H=canvas.height,forward=norm(sub(target,eye)),right=norm(cross(forward,[0,1,0])),up=cross(right,forward);
  const F=H/(2*Math.tan((canvas.clientWidth<canvas.clientHeight?70:60)*PI/360));
@@ -1056,12 +1198,12 @@ function softRender(eye,target){
  // Trees, buildings and logs share a depth-sorted natural landscape.
  const scenery=[];
  for(let tree of forests){let [x,z,h,type]=tree,b=view([x,height(x,z),z]),visibility=treeVisibility(tree,eye);if(visibility&&b[2]>.4&&b[2]<330&&Math.abs(b[0])<b[2]*W/F*.68+h)scenery.push({d:b[2],tree,b,visibility})}
- for(let b of buildings){let d=view([b.x,0,b.z])[2];if(d>-8)scenery.push({d,house:b})}
+ for(let b of buildings){let d=view([b.x,height(b.x,b.z),b.z])[2];if(d>-8)for(let face of b.faces)scenery.push({d:faceDepth(face[0],view),buildingFace:face})}
  for(let o of course){let d=view([o.x,height(o.x,o.z),o.z])[2];if(d>-6&&d<220)scenery.push({d,obstacle:o})}
  for(let a of nearbyWildlife()){let d=view([a.x,a.y,a.z])[2];if(d>.3&&d<105&&Math.abs(view([a.x,a.y,a.z])[0])<d*W/F*.65+3)scenery.push({d,animal:a})}
  for(let p of visitorPoses()){let d=view([p.x,p.y,p.z])[2];if(d>.3&&d<105)scenery.push({d,visitor:p})}
  let janneDepth=view([JANNE.x,height(JANNE.x,JANNE.z),JANNE.z])[2];if(janneDepth>.2&&janneDepth<65)scenery.push({d:janneDepth,janne:true});
- for(let f of scenicFaces){let d=view([f.centre[0],height(...f.centre),f.centre[1]])[2];if(d>0&&d<160&&Math.abs(view([f.centre[0],height(...f.centre),f.centre[1]])[0])<d*W/F*.7+4)scenery.push({d,scenic:f})}
+ for(let f of scenicFaces){let v=view([f.centre[0],f.elevation,f.centre[1]]),d=v[2];if(d>0&&d<160&&Math.abs(v[0])<d*W/F*.7+4)scenery.push({d,scenic:f})}
  for(let b of birdPoses()){let d=view([b.x,b.y,b.z])[2];if(d>1&&d<140&&Math.abs(view([b.x,b.y,b.z])[0])<d*W/F*.65+3)scenery.push({d,bird:b})}
  scenery.sort((a,b)=>b.d-a.d);
  function ellipse(x,y,rx,ry,c){if(rx<=0||ry<=0)return;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,TAU);ctx.fillStyle=c;ctx.fill()}
@@ -1073,7 +1215,7 @@ function softRender(eye,target){
  if(item.visibility===1)continue;
  if(type===0){for(let j=0;j<6;j++){let q=j/6,yy=t+hh*(.22+.42*q),peak=t+hh*q*.49,r=w*(.28+q*.9);ctx.beginPath();ctx.moveTo(px,peak);ctx.lineTo(px-r,yy);ctx.lineTo(px-r*.45,yy-hh*.025);ctx.lineTo(px-r*.65,yy+hh*.03);ctx.lineTo(px,yy+hh*.018);ctx.lineTo(px+r*.79,yy+hh*.04);ctx.lineTo(px+r*.46,yy-hh*.025);ctx.lineTo(px+r,yy);ctx.closePath();ctx.fillStyle=css(fog([.14+variation*.09+j*.009,.28+variation*.12+j*.009,.17+variation*.07],b[2]));ctx.fill();ctx.beginPath();ctx.moveTo(px,peak);ctx.lineTo(px+r,yy);ctx.lineTo(px,yy+hh*.018);ctx.closePath();ctx.fillStyle=css(fog([.12+variation*.06,.24+variation*.07,.14+variation*.05],b[2]));ctx.fill()}}
  else{for(let j=0;j<8;j++){let angle=j*2.39,xoff=cos(angle)*w*.67,yoff=sin(angle)*hh*.16,r=w*(.75+j%3*.08);ellipse(px+xoff,t+hh*.23+yoff,r,hh*.15,css(fog([.29+variation*.18+j*.009,.42+variation*.12+j*.007,.18+variation*.07],b[2])))}}
- }else if(item.house){let faces=buildingFaces(item.house);faces.sort((a,b)=>b[0].reduce((s,p)=>s+view(p)[2],0)/b[0].length-a[0].reduce((s,p)=>s+view(p)[2],0)/a[0].length);for(let fc of faces)polygon(fc[0],fog(fc[1],item.d));
+ }else if(item.buildingFace){let [points,color]=item.buildingFace;polygon(points,fog(color,item.d));
  }else if(item.scenic){polygon(item.scenic.points,fog(item.scenic.c,item.d));
  }else if(item.animal||item.bird||item.visitor||item.janne){data=[];if(item.janne)janneMesh();else if(item.animal)animalMesh(item.animal);else if(item.visitor)visitorMesh(item.visitor);else birdMesh(item.bird);paintMesh(data);
  }else if(item.obstacle){let faces=item.obstacle.faces.slice().sort((a,b)=>b[0].reduce((s,p)=>s+view(p)[2],0)/b[0].length-a[0].reduce((s,p)=>s+view(p)[2],0)/a[0].length);for(let [p,c] of faces)polygon(p,fog(c,item.d))}
@@ -1096,7 +1238,7 @@ function render(now){if(mobile&&now-last<32){requestAnimationFrame(render);retur
  eye=[camX,camY,camZ];eye[1]=Math.max(eye[1],height(eye[0],eye[2])+1.5);
  paintSky(eye,target,portrait);if(software){softRender(eye,target)}else{gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(loc.vp,false,matMul(perspective((portrait?70:60)*PI/180,canvas.width/canvas.height,.075,360),look(eye,target)));gl.uniform3fv(loc.eye,eye);gl.uniform3fv(loc.fogColor,atmosphere.fog);gl.uniform3fv(loc.lightColor,atmosphere.light);gl.uniform1f(loc.waterTime,natureClock);drawLandscape(eye);data=[];wildlifeMesh();if(Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<65)janneMesh();horse();gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/6)}paintRain(now);renderTrailSigns(eye,target);if(frames++%(mobile?9:5)===0)drawMap();requestAnimationFrame(render)}
 // Field recordings are mixed at their native tempo, with independently adjustable ambience.
-const soundFiles={walk:'audio/skritt.wav',trot:'audio/trav.wav',canter:'audio/galopp.wav',forest:'audio/forest.mp3',leaves:'audio/leaves.mp3',rain:'audio/rain.mp3',land:'audio/landning.wav'};
+const soundFiles={walk:'audio/mixkit-walk.mp3',trot:'audio/mixkit-trot.mp3',canter:'audio/mixkit-canter.mp3',forest:'audio/forest.mp3',leaves:'audio/leaves.mp3',rain:'audio/rain.mp3',land:'audio/mixkit-land.mp3',horse1:'audio/mixkit-snort.mp3',horse2:'audio/mixkit-breath.mp3',horse3:'audio/mixkit-neigh.mp3'};
 const gaitTracks=['','walk','trot','canter'];
 let audio=null,soundOn=false,master=null,audioLoadStarted=false,voiceBlob=null,praiseUtterance=null,speechPrepared=false,weatherMode='auto',rainAmount=0,hoofVolume=.80,natureVolume=1;
 const soundBuffers={},layers={};
@@ -1133,7 +1275,7 @@ function startNative(gesture=false){
  // A single, already-unlocked player is reused for every gait and both weather types.
  if(key!==nativeKey){
    nativeKey=key;nativeLastSwitch=performance.now();nativePlaying=false;nativeBlocked=false;nativePending=false;nativeError='';
-   nativePlayer.src='audio/mixed/'+key+'.mp3';
+   nativePlayer.src='audio/mixed/'+(key.startsWith('halt-')?'':'mixkit-')+key+'.mp3';
  }else if(!nativePlayer.paused&&!nativePlayer.ended&&!nativeBlocked){return}
  else if(nativePending&&!gesture){return}
  const request=++nativeAttempt;nativeBlocked=false;nativePending=true;nativeError='';
@@ -1175,7 +1317,7 @@ function ensureAudio(){
  try{
   if(!audio){let C=window.AudioContext||window.webkitAudioContext;if(!C)return false;audio=new C();master=audio.createGain();master.gain.value=0;let limiter=audio.createDynamicsCompressor();limiter.threshold.value=-12;limiter.ratio.value=3;master.connect(limiter);limiter.connect(audio.destination)}
   if(audio.state==='suspended'||audio.state==='interrupted')audio.resume().catch(()=>{if(audioMode==='layered')useNativeMode(false)});
-  if(!audioLoadStarted){audioLoadStarted=true;for(let [name,url] of Object.entries(soundFiles))fetch(url).then(r=>{if(!r.ok)throw Error('Ljudfil saknas');return r.arrayBuffer()}).then(b=>audio.decodeAudioData(b)).then(b=>{soundBuffers[name]=b;if(name!=='land')startLayer(name)}).catch(e=>{console.warn('Ljud:',name,e);if(name==='forest'||name==='walk'){if(audioMode==='layered')useNativeMode(false);$('#sound').title='Tryck på ljudknappen om du inte hör något.'}})}
+  if(!audioLoadStarted){audioLoadStarted=true;for(let [name,url] of Object.entries(soundFiles))fetch(url).then(r=>{if(!r.ok)throw Error('Ljudfil saknas');return r.arrayBuffer()}).then(b=>audio.decodeAudioData(b)).then(b=>{soundBuffers[name]=b;if(name!=='land'&&!name.startsWith('horse'))startLayer(name)}).catch(e=>{console.warn('Ljud:',name,e);if(name==='forest'||name==='walk'){if(audioMode==='layered')useNativeMode(false);$('#sound').title='Tryck på ljudknappen om du inte hör något.'}})}
   return true;
  }catch(e){console.warn(e);return false}
 }
@@ -1207,6 +1349,7 @@ function layerGain(name,value){
  let l=layers[name];if(l)l.gain.gain.setTargetAtTime(value,audio.currentTime,gaitTracks.includes(name)?.18:1.2);
 }
 function syncHoofMedia(gesture=false){
+ if(soundOn&&state.started&&!document.hidden&&!state.paused&&!state.dismounted&&state.air<.06)occasionalHorseSound();
  if(audioMode==='native'){startNative(gesture);return}
  if(!audio)return;
  const active=soundOn&&state.started&&!document.hidden;
@@ -1223,6 +1366,19 @@ function syncHoofMedia(gesture=false){
  layerGain('forest',n*(1-.63*rainAmount)*1.12);
  layerGain('leaves',n*(.42+.13*sin(natureClock*.12)+.14*clamp(state.speed/8,0,1))*(1-.2*rainAmount));
  layerGain('rain',n*rainAmount*.88);
+}
+let nextHorseSound=24,nativeHorse=null;
+function occasionalHorseSound(){
+ if(natureClock<nextHorseSound)return;
+ const name=Math.random()<.12?'horse3':(Math.random()<.5?'horse1':'horse2');
+ if(audioMode==='native'){
+  nextHorseSound=natureClock+48+Math.random()*65;
+  nativeHorse=new Audio(soundFiles[name]);nativeHorse.volume=.42;nativeHorse.play().catch(()=>{});return;
+ }
+ if(!audio||audio.state!=='running'||!soundBuffers[name])return;
+ nextHorseSound=natureClock+48+Math.random()*65;
+ const buffer=soundBuffers[name],src=audio.createBufferSource(),gain=soundGain(0),now=audio.currentTime;
+ src.buffer=buffer;src.connect(gain);gain.gain.setValueAtTime(0,now);gain.gain.linearRampToValueAtTime(.42*hoofVolume,now+.12);gain.gain.setValueAtTime(.42*hoofVolume,now+Math.max(.12,buffer.duration-.22));gain.gain.linearRampToValueAtTime(0,now+buffer.duration);src.start(now);src.onended=()=>{src.disconnect();gain.disconnect()};
 }
 function ambience(){weather()}
 function hoofSound(){} // Recorded gait loops are paced by actual speed in syncHoofMedia.
@@ -1262,7 +1418,7 @@ function setSound(on){
    if(audioMode==='native'){nativeBlocked=false;startNative(true)}
    else {if(!ensureAudio()){useNativeMode(true)}else{prepareSpeech();syncHoofMedia(true)}}
  }else{
-   nativeAttempt++;nativePlayer.pause();nativeVoice.pause();nativePlaying=false;nativePending=false;nativeBlocked=false;
+   nativeAttempt++;nativePlayer.pause();nativeVoice.pause();if(nativeHorse)nativeHorse.pause();nativePlaying=false;nativePending=false;nativeBlocked=false;
    if(window.speechSynthesis){window.speechSynthesis.cancel();praiseUtterance=null}
    if(master&&audio)master.gain.setTargetAtTime(0,audio.currentTime,.045);
  }

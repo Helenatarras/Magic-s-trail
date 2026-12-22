@@ -64,3 +64,29 @@
 .audio-settings select{min-width:0;max-width:65%;font-size:13px}
 
 #sky{width:100%;height:100%;pointer-events:none}
+
+/* A quieter riding view, with reachable controls on portrait phones. */
+.pause-trail{width:100%;min-height:44px;padding:10px 12px;margin:0 0 10px;text-align:left}
+.pause-trail[aria-pressed=true]{color:#f2d89e;border-color:#e5cc98}
+@media (max-width:600px) and (orientation:portrait){
+ header{top:max(10px,env(safe-area-inset-top));left:auto;right:10px;z-index:2}
+ .brand{display:none}.tools{gap:5px}
+ .tools button,.tools #camera{width:44px;height:44px;min-width:44px;padding:0;font-size:19px;border-radius:14px;background:#172e25dc}
+ .tools #camera span,.tools span{display:none}
+ .course-hud{top:max(10px,env(safe-area-inset-top));left:10px;max-width:calc(100% - 164px);gap:5px}
+ .course-score{min-height:44px;padding:7px 10px;gap:6px;border-radius:14px}
+ .course-score strong{font-size:18px}.course-score>span{font-size:11px}.course-score #courseCount{padding-left:6px}
+ .course-next,.course-notice{font-size:12px;max-width:190px;padding:6px 9px;border-radius:10px}
+ .trail-actions button{min-height:44px}
+ .map{right:10px;top:max(64px,calc(env(safe-area-inset-top) + 54px));width:94px;padding:4px;border-radius:12px}
+ .map>div{display:none}.map.expanded{width:min(300px,calc(100% - 20px))}.map.expanded>div{display:flex}.map-expand{font-size:14px}
+ #hint{top:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 183px);max-width:75%;font-size:12px;padding:7px 12px}
+ .controls{bottom:max(12px,env(safe-area-inset-bottom));width:calc(100% - 24px);gap:8px}
+ .gaits{max-width:340px;padding:3px;border-radius:14px}.gaits button{height:44px;font-size:12px}
+ .joystick{width:112px;height:112px;background:#172e25b8}.steer{min-width:112px}.joy-knob{width:48px;height:48px}.joy-mark{font-size:21px}
+ .actions{gap:6px;margin-bottom:0}.actions button{height:54px;min-width:48px;border-radius:15px}.actions .jump{min-width:76px}
+}
+@media (max-width:340px) and (orientation:portrait){
+ .course-score>span:first-child{display:none}.course-hud{max-width:calc(100% - 160px)}
+ .joystick{width:100px;height:100px}.steer{min-width:100px}
+}
