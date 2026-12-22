@@ -147,7 +147,15 @@ for(let i=0;i<95;i++){let p=paths[1+Math.floor(rand()*(paths.length-1))],q=p.pts
 function buildingFaces(b){
  let {x,z,w,d,h,wall,roof,doorX,kind,angle=0}=b,rot=d>w,L=Math.max(w,d),D=Math.min(w,d),Y=h+D*.38,base=height(x,z),P=(u,y,v)=>{let dx=rot?-v:u,dz=rot?u:v;return [x+dx*cos(angle)-dz*sin(angle),base+y,z+dx*sin(angle)+dz*cos(angle)]},X=L/2,Z=D/2;
  let a=P(-X,0,-Z),bb=P(X,0,-Z),c=P(X,0,Z),e=P(-X,0,Z),A=P(-X,h,-Z),B=P(X,h,-Z),C=P(X,h,Z),E=P(-X,h,Z),f=P(-X,Y,0),g=P(X,Y,0);
- let faces=[[[a,bb,B,A],wall],[[bb,c,C,B],col(wall,.79)],[[c,e,E,C],wall],[[e,a,A,E],col(wall,.86)],[[A,B,g,f],roof],[[C,E,f,g],col(roof,.83)],[[A,E,f],wall],[[B,C,g],wall]];
+ let faces=[[[bb,c,C,B],col(wall,.79)],[[e,a,A,E],col(wall,.86)],[[A,E,f],wall],[[B,C,g],wall]];
+ // Short wall sections give the software renderer a local depth for roses and
+ // other objects in front of long facades, instead of sorting the entire wall.
+ let sections=Math.ceil(L/1.5);for(let i=0;i<sections;i++){let u0=-X+L*i/sections,u1=-X+L*(i+1)/sections;
+  faces.push([[P(u0,0,-Z),P(u1,0,-Z),P(u1,h,-Z),P(u0,h,-Z)],wall]);
+  faces.push([[P(u1,0,Z),P(u0,0,Z),P(u0,h,Z),P(u1,h,Z)],wall]);
+  faces.push([[P(u0,h,-Z),P(u1,h,-Z),P(u1,Y,0),P(u0,Y,0)],roof]);
+  faces.push([[P(u1,h,Z),P(u0,h,Z),P(u0,Y,0),P(u1,Y,0)],col(roof,.83)]);
+ }
  let trim=kind==='stable'?rgba(65,67,61):rgba(230,229,211),glass=rgba(39,48,44);
  for(let side of [-1,1])for(let u=-X+2;u<X-1;u+=kind==='stable'?5.4:kind==='red'?6.1:4.2){let v=side*(Z+.035),bottom=kind==='stable'?h*.42:h*.31,top=kind==='stable'?h*.66:h*.67,half=kind==='stable'?.55:kind==='red'?1.35:.66;
   // Leave the doorway clear rather than drawing a window behind it.
@@ -222,7 +230,7 @@ for(let p of ponds){
 }
 // Woodland hunting stands with platforms, sloping roofs, railings and ladders.
 const scenicFaces=[],scenicCentres=[];
-function sceneryFace(ps,c){scenicFaces.push({points:ps,c,centre:ps.reduce((a,p)=>[a[0]+p[0]/ps.length,a[1]+p[2]/ps.length],[0,0])});for(let i=1;i<ps.length-1;i++)tri(ps[0],ps[i],ps[i+1],c,false)}
+function sceneryFace(ps,c){scenicFaces.push({points:ps,c,centre:ps.reduce((a,p)=>[a[0]+p[0]/ps.length,a[1]+p[2]/ps.length],[0,0]),elevation:ps.reduce((sum,p)=>sum+p[1],0)/ps.length});for(let i=1;i<ps.length-1;i++)tri(ps[0],ps[i],ps[i+1],c,false)}
 for(let w of waterways){for(let i=2;i<w.pts.length-2;i+=2){let p=w.pts[i],a=w.pts[i-1],b=w.pts[i+1],v=norm([b.x-a.x,0,b.z-a.z]);for(let sign of [-1,1]){let off=p.w+.45+.18*sin(i*1.71+sign),x=p.x+v[2]*sign*off,z=p.z-v[0]*sign*off;if(nearPath(x,z,1.0))continue;let y=Math.max(height(x,z),meshHeight(x,z))+.06;
  for(let j=0;j<4;j++){let q=j*2.39+i,h=.22+.24*(.5+.5*sin(j*2.3+i)),dx=cos(q)*.19,dz=sin(q)*.19,c=col(rgba(99,125,57),.84+j*.10);sceneryFace([[x+dx-.06,y,z+dz],[x+dx+.06,y,z+dz],[x+dx*2,y+h,z+dz*2]],c);sceneryFace([[x+dx,y,z+dz-.055],[x+dx,y,z+dz+.055],[x+dx*2,y+h,z+dz*2]],c)}
  if(i%6===0){let c=rgba(127,130,115),r=.22+.07*sin(i);sceneryFace([[x-r,y,z-r],[x+r,y,z-r*.6],[x+r*.5,y+r*.7,z+r],[x-r*.6,y+r*.25,z+r]],c)}
@@ -1108,6 +1116,8 @@ function drawMap(){
  let p=mapxy(state.x,state.z);mc.save();mc.translate(...p);mc.rotate(-state.heading);mc.fillStyle='#fff4c8';mc.strokeStyle='#152a21';mc.lineWidth=2;mc.beginPath();mc.moveTo(0,-8);mc.lineTo(5,5);mc.lineTo(0,2.5);mc.lineTo(-5,5);mc.closePath();mc.stroke();mc.fill();mc.restore();
  mc.fillStyle='#f0ead3';mc.font='bold 10px system-ui';mc.fillText('N',222,14);mc.beginPath();mc.moveTo(222,20);mc.lineTo(222,31);mc.strokeStyle='#e3dfbf';mc.stroke();
 }
+// Painter depth uses the full 3D face, including its height above the ground.
+function faceDepth(points,view){return points.reduce((sum,p)=>sum+view(p)[2],0)/points.length}
 function softRender(eye,target){
  const W=canvas.width,H=canvas.height,forward=norm(sub(target,eye)),right=norm(cross(forward,[0,1,0])),up=cross(right,forward);
  const F=H/(2*Math.tan((canvas.clientWidth<canvas.clientHeight?70:60)*PI/360));
@@ -1124,12 +1134,12 @@ function softRender(eye,target){
  // Trees, buildings and logs share a depth-sorted natural landscape.
  const scenery=[];
  for(let tree of forests){let [x,z,h,type]=tree,b=view([x,height(x,z),z]),visibility=treeVisibility(tree,eye);if(visibility&&b[2]>.4&&b[2]<330&&Math.abs(b[0])<b[2]*W/F*.68+h)scenery.push({d:b[2],tree,b,visibility})}
- for(let b of buildings){let d=view([b.x,0,b.z])[2];if(d>-8)scenery.push({d,house:b})}
+ for(let b of buildings){let d=view([b.x,height(b.x,b.z),b.z])[2];if(d>-8)for(let face of b.faces)scenery.push({d:faceDepth(face[0],view),buildingFace:face})}
  for(let o of course){let d=view([o.x,height(o.x,o.z),o.z])[2];if(d>-6&&d<220)scenery.push({d,obstacle:o})}
  for(let a of nearbyWildlife()){let d=view([a.x,a.y,a.z])[2];if(d>.3&&d<105&&Math.abs(view([a.x,a.y,a.z])[0])<d*W/F*.65+3)scenery.push({d,animal:a})}
  for(let p of visitorPoses()){let d=view([p.x,p.y,p.z])[2];if(d>.3&&d<105)scenery.push({d,visitor:p})}
  let janneDepth=view([JANNE.x,height(JANNE.x,JANNE.z),JANNE.z])[2];if(janneDepth>.2&&janneDepth<65)scenery.push({d:janneDepth,janne:true});
- for(let f of scenicFaces){let d=view([f.centre[0],height(...f.centre),f.centre[1]])[2];if(d>0&&d<160&&Math.abs(view([f.centre[0],height(...f.centre),f.centre[1]])[0])<d*W/F*.7+4)scenery.push({d,scenic:f})}
+ for(let f of scenicFaces){let v=view([f.centre[0],f.elevation,f.centre[1]]),d=v[2];if(d>0&&d<160&&Math.abs(v[0])<d*W/F*.7+4)scenery.push({d,scenic:f})}
  for(let b of birdPoses()){let d=view([b.x,b.y,b.z])[2];if(d>1&&d<140&&Math.abs(view([b.x,b.y,b.z])[0])<d*W/F*.65+3)scenery.push({d,bird:b})}
  scenery.sort((a,b)=>b.d-a.d);
  function ellipse(x,y,rx,ry,c){if(rx<=0||ry<=0)return;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,TAU);ctx.fillStyle=c;ctx.fill()}
@@ -1141,7 +1151,7 @@ function softRender(eye,target){
  if(item.visibility===1)continue;
  if(type===0){for(let j=0;j<6;j++){let q=j/6,yy=t+hh*(.22+.42*q),peak=t+hh*q*.49,r=w*(.28+q*.9);ctx.beginPath();ctx.moveTo(px,peak);ctx.lineTo(px-r,yy);ctx.lineTo(px-r*.45,yy-hh*.025);ctx.lineTo(px-r*.65,yy+hh*.03);ctx.lineTo(px,yy+hh*.018);ctx.lineTo(px+r*.79,yy+hh*.04);ctx.lineTo(px+r*.46,yy-hh*.025);ctx.lineTo(px+r,yy);ctx.closePath();ctx.fillStyle=css(fog([.14+variation*.09+j*.009,.28+variation*.12+j*.009,.17+variation*.07],b[2]));ctx.fill();ctx.beginPath();ctx.moveTo(px,peak);ctx.lineTo(px+r,yy);ctx.lineTo(px,yy+hh*.018);ctx.closePath();ctx.fillStyle=css(fog([.12+variation*.06,.24+variation*.07,.14+variation*.05],b[2]));ctx.fill()}}
  else{for(let j=0;j<8;j++){let angle=j*2.39,xoff=cos(angle)*w*.67,yoff=sin(angle)*hh*.16,r=w*(.75+j%3*.08);ellipse(px+xoff,t+hh*.23+yoff,r,hh*.15,css(fog([.29+variation*.18+j*.009,.42+variation*.12+j*.007,.18+variation*.07],b[2])))}}
- }else if(item.house){let faces=item.house.faces.slice();faces.sort((a,b)=>b[0].reduce((s,p)=>s+view(p)[2],0)/b[0].length-a[0].reduce((s,p)=>s+view(p)[2],0)/a[0].length);for(let fc of faces)polygon(fc[0],fog(fc[1],item.d));
+ }else if(item.buildingFace){let [points,color]=item.buildingFace;polygon(points,fog(color,item.d));
  }else if(item.scenic){polygon(item.scenic.points,fog(item.scenic.c,item.d));
  }else if(item.animal||item.bird||item.visitor||item.janne){data=[];if(item.janne)janneMesh();else if(item.animal)animalMesh(item.animal);else if(item.visitor)visitorMesh(item.visitor);else birdMesh(item.bird);paintMesh(data);
  }else if(item.obstacle){let faces=item.obstacle.faces.slice().sort((a,b)=>b[0].reduce((s,p)=>s+view(p)[2],0)/b[0].length-a[0].reduce((s,p)=>s+view(p)[2],0)/a[0].length);for(let [p,c] of faces)polygon(p,fog(c,item.d))}
