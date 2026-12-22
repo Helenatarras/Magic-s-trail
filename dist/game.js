@@ -409,10 +409,11 @@ function visitorMesh(p){let {a,x,y,z,h,moving}=p,cp=cos(h),sp=sin(h);transform=q
  else {let coat=rgba(111,95,80),mane=rgba(55,50,45);ell(0,1.26,-.1,.37,.45,.82,coat,0,10,6);ell(0,1.66,.58,.21,.53,.27,coat,.53,9,5);ell(0,1.99,.92,.17,.22,.32,coat,.16,9,5);for(let k of [-1,1])for(let f of [-1,1]){let b=.16*sin(moving+k+f);tube([k*.25,1.14,f*.56],[k*.25,.55,f*.56+b],.095,.055,coat,6);tube([k*.25,.55,f*.56+b],[k*.25,.03,f*.56+b*.65],.055,.045,mane,6)}tube([0,1.40,-.79],[0,.58,-1.03],.09,.042,mane,6);ell(0,1.61,-.04,.42,.12,.37,mane,0,8,4);human(0,1.01,-.05,true)}
  transform=null;
 }
-const JANNE={x:3.2,z:7.7};
-let leftFarm=false,welcomed=false;
+// The previous coordinates put Janne inside the eastern stable building.
+const JANNE={x:-1.0,z:4.4};
+let leftFarm=false,welcomed=false,janneLookUntil=0,janneFocus=false;
 function janneMesh(){
- let x=JANNE.x,z=JANNE.z,y=height(x,z),dx=state.x-x,dz=state.z-z,dist=Math.hypot(dx,dz),h=dist<35?Math.atan2(dx,dz):-1.9,cp=cos(h),sp=sin(h);
+ let x=JANNE.x,z=JANNE.z,y=height(x,z),dx=state.x-x,dz=state.z-z,dist=Math.hypot(dx,dz),h=janneFocus?-PI/2:dist<35?Math.atan2(dx,dz):-1.9,cp=cos(h),sp=sin(h);
  transform=q=>[x+q[0]*cp+q[2]*sp,y+q[1],z-q[0]*sp+q[2]*cp];
  const skin=rgba(218,173,140),shirt=rgba(232,230,218),pants=rgba(55,60,62),shoe=rgba(48,42,38),hairColor=rgba(102,95,84),frame=rgba(116,110,104);
  ell(0,1.10,0,.225,.32,.14,shirt,0,10,7);ell(0,.84,0,.19,.13,.115,pants);
@@ -431,7 +432,7 @@ function janneMesh(){
  tube([-.007,1.637,.121],[.007,1.637,.121],.007,.007,frame,5);
  ell(0,1.595,.117,.020,.029,.035,skin,0,8,5);
  tube([-.04,1.548,.104],[0,1.535,.116],.006,.006,rgba(134,78,67),5);tube([0,1.535,.116],[.04,1.548,.104],.006,.006,rgba(134,78,67),5);
- const wave=dist<20&&leftFarm,wiggle=wave?sin(natureClock*5)*.11:0;
+ const wave=dist<20,wiggle=wave?sin(natureClock*5)*.11:0;
  for(let k of [-1,1]){
   let shoulder=[k*.205,1.30,0],elbow=k===1&&wave?[.36,1.39,.015]:[k*.25,1.08,.012],wrist=k===1&&wave?[.42+wiggle,1.68,.04]:[k*.23,.87,.04];
   tube(shoulder,elbow,.072,.053,shirt,8);tube(elbow,wrist,.055,.039,shirt,8);
@@ -493,10 +494,15 @@ function yieldForEncounters(speed){
 }
 let lastEncounterHint=-10;
 
-function greetAtFarm(){
- let d=Math.hypot(state.x-FINISH.x,state.z-FINISH.z);
- if(d>45){leftFarm=true;welcomed=false}
- if(leftFarm&&!welcomed&&d<12){welcomed=true;notice('Janne: Välkomna hem!');speakLine('Välkomna hem!')}
+function greetAtFarm(gesture=false){
+ const d=Math.hypot(state.x-FINISH.x,state.z-FINISH.z);
+ if(d>28){leftFarm=true;welcomed=false}
+ if(!welcomed&&d<13&&state.started){welcomed=true;janneLookUntil=performance.now()+14000;notice('Janne: Välkomna hem!');speakJanne(gesture)}
+}
+function lookAtJanne(){selectGait(0);state.speed=0;held={};resetJoystick();janneLookUntil=performance.now()+14000;camX=null;}
+function returnToJanne(gesture=true){
+ reset();Object.assign(state,{x:-3.2,z:8.5,heading:Math.atan2(JANNE.x+3.2,JANNE.z-8.5),gait:0,speed:0});
+ camX=null;camHeading=state.heading;updateCourseHUD();updateStableButton();greetAtFarm(gesture);saveRide();
 }
 function wildlifeMesh(){let visible=p=>{let dx=p.x-state.x,dz=p.z-state.z,d=dx*sin(state.heading)+dz*cos(state.heading),l=dx*cos(state.heading)-dz*sin(state.heading);return d>-12&&Math.abs(l)<Math.max(14,d*.95+5)};for(let p of nearbyWildlife())if(visible(p))animalMesh(p);for(let b of birdPoses())if(visible(b))birdMesh(b);for(let p of visitorPoses())if(visible(p))visitorMesh(p)}
 // Bend the horse's spine into the actual turn, rather than rotating a rigid model.
@@ -661,9 +667,9 @@ function drawLandscape(eye){
 }
 let guideOn=true,manualTrail=0,trailChoice=null,trailDir=1,trailSwitchAt=-Infinity,manualRouteUntil=-Infinity;
 let held={},joyX=0,joyPointer=null,joyLastGait=null,jumpTime=-1,jumpRun=null,pendingJump=null,jumpPlan=null,score=0,courseMessageTimer=null,last=performance.now(),camHeading=state.heading,camX=null,camY=null,camZ=null,frames=0;
-function reset(){routeVisualAt=-Infinity;shownRoute=[];routeSigns=[];leftFarm=false;welcomed=false;setDismounted(false);resetJoystick();trailChoice=null;trailDir=1;trailSwitchAt=-Infinity;manualRouteUntil=-Infinity;manualTrail=0;Object.assign(state,{...HOME,gait:0,speed:0,distance:0,phase:0,air:0,bend:0,roll:0,turnRate:0});jumpTime=-1;jumpRun=null;pendingJump=null;jumpPlan=null;camX=null;camHeading=state.heading;selectGait(0);updateCourseHUD();showHint('Tillbaka vid gården')}
-function selectGait(g){if(state.dismounted&&g>0)return;state.gait=clamp(g,0,3);if(state.gait===0&&!jumpPlan)pendingJump=null;document.querySelectorAll('[data-gait]').forEach(b=>b.classList.toggle('selected',+b.dataset.gait===state.gait));$('#gaitLabel').textContent=gaitNames[state.gait];if(state.gait)showHint(gaitNames[state.gait]+' · följ stigen eller rid fritt',1500)}
-function turnCamera(){if(state.dismounted)return;state.first=!state.first;camX=null;updateCameraButton();showHint(state.first?'Ur sadeln':'Se '+horseName()+' och dig',1500)}
+function reset(){janneLookUntil=0;routeVisualAt=-Infinity;shownRoute=[];routeSigns=[];leftFarm=false;welcomed=false;setDismounted(false);resetJoystick();trailChoice=null;trailDir=1;trailSwitchAt=-Infinity;manualRouteUntil=-Infinity;manualTrail=0;Object.assign(state,{...HOME,gait:0,speed:0,distance:0,phase:0,air:0,bend:0,roll:0,turnRate:0});jumpTime=-1;jumpRun=null;pendingJump=null;jumpPlan=null;camX=null;camHeading=state.heading;selectGait(0);updateCourseHUD();showHint('Tillbaka vid gården')}
+function selectGait(g){if(state.dismounted&&g>0)return;if(g>0)janneLookUntil=0;state.gait=clamp(g,0,3);if(state.gait===0&&!jumpPlan)pendingJump=null;document.querySelectorAll('[data-gait]').forEach(b=>b.classList.toggle('selected',+b.dataset.gait===state.gait));$('#gaitLabel').textContent=gaitNames[state.gait];if(state.gait)showHint(gaitNames[state.gait]+' · följ stigen eller rid fritt',1500)}
+function turnCamera(){if(state.dismounted)return;janneLookUntil=0;state.first=!state.first;camX=null;updateCameraButton();showHint(state.first?'Ur sadeln':'Se '+horseName()+' och dig',1500)}
 function updateCameraButton(){let b=$('#camera');b.setAttribute('aria-pressed',String(state.first));b.setAttribute('aria-label',state.first?'Sadelvy – byt till vy utifrån':'Vy utifrån – byt till sadelvy');b.title=state.first?'Byt till vy utifrån':'Byt till sadelvy';b.innerHTML='◉ <span>'+(state.first?'Sadel':'Utifrån')+'</span>'}
 // Signed position relative to an obstacle's crossing plane and lateral span.
 const longitudinal=(o,x,z)=>(x-o.x)*o.nx+(z-o.z)*o.nz;
@@ -877,8 +883,21 @@ const signLayer=$('#trailSigns'),signElements=Array.from({length:6},()=>{
  let e=document.createElement('div');e.className='trail-sign hidden';let board=document.createElement('span');board.className='trail-board';let arrow=document.createElement('b'),label=document.createElement('span');board.append(arrow,label);e.append(board);signLayer.append(e);
  return {e,arrow,label};
 });
+function renderJanneUI(eye,target){
+ const tag=$('#janneTag'),panel=$('#janneGreeting'),near=state.started&&Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<20;
+ const finishOpen=!$('#finished').classList.contains('hidden'),pauseOpen=!$('#paused').classList.contains('hidden');
+ panel.classList.toggle('hidden',!near||!welcomed||state.dismounted||finishOpen||pauseOpen);
+ if(!near||finishOpen||pauseOpen){tag.classList.add('hidden');return}
+ const forward=norm(sub(target,eye)),right=norm(cross(forward,[0,1,0])),up=cross(right,forward);
+ const W=canvas.clientWidth,H=canvas.clientHeight,F=H/(2*Math.tan((W<H?70:60)*PI/360));
+ const v=sub([JANNE.x,height(JANNE.x,JANNE.z)+2.02,JANNE.z],eye),d=dot(v,forward);
+ if(d<1.1){tag.classList.add('hidden');return}
+ const x=W/2+dot(v,right)*F/d,y=H/2-dot(v,up)*F/d;
+ if(x<22||x>W-22||y<62||y>H-85){tag.classList.add('hidden');return}
+ tag.classList.remove('hidden');tag.style.left=x+'px';tag.style.top=y+'px';
+}
 function renderTrailSigns(eye,target){
- if(!state.started||state.paused||state.dismounted){for(let s of signElements)s.e.classList.add('hidden');return}
+ if(!state.started||state.paused||state.dismounted||janneFocus){for(let s of signElements)s.e.classList.add('hidden');return}
  refreshRouteVisual();
  const forward=norm(sub(target,eye)),right=norm(cross(forward,[0,1,0])),up=cross(right,forward);
  const W=canvas.clientWidth,H=canvas.clientHeight,F=H/(2*Math.tan((W<H?70:60)*PI/360));let visible=[];
@@ -1056,15 +1075,15 @@ function softRender(eye,target){
  else{for(let j=0;j<8;j++){let angle=j*2.39,xoff=cos(angle)*w*.67,yoff=sin(angle)*hh*.16,r=w*(.75+j%3*.08);ellipse(px+xoff,t+hh*.23+yoff,r,hh*.15,css(fog([.29+variation*.18+j*.009,.42+variation*.12+j*.007,.18+variation*.07],b[2])))}}
  }else if(item.house){let faces=buildingFaces(item.house);faces.sort((a,b)=>b[0].reduce((s,p)=>s+view(p)[2],0)/b[0].length-a[0].reduce((s,p)=>s+view(p)[2],0)/a[0].length);for(let fc of faces)polygon(fc[0],fog(fc[1],item.d));
  }else if(item.scenic){polygon(item.scenic.points,fog(item.scenic.c,item.d));
- }else if(item.animal||item.bird||item.visitor||item.janne){data=[];if(item.janne)janneMesh();else if(item.animal)animalMesh(item.animal);else if(item.visitor)visitorMesh(item.visitor);else birdMesh(item.bird);paintMesh(data);
+ }else if(item.animal||item.bird||item.visitor||item.janne){data=[];if(item.janne){if(janneFocus)continue;janneMesh()}else if(item.animal)animalMesh(item.animal);else if(item.visitor)visitorMesh(item.visitor);else birdMesh(item.bird);paintMesh(data);
  }else if(item.obstacle){let faces=item.obstacle.faces.slice().sort((a,b)=>b[0].reduce((s,p)=>s+view(p)[2],0)/b[0].length-a[0].reduce((s,p)=>s+view(p)[2],0)/a[0].length);for(let [p,c] of faces)polygon(p,fog(c,item.d))}
  }
  for(let [x1,z1,x2,z2] of fences){let n=Math.ceil(Math.hypot(x2-x1,z2-z1)/4);for(let i=0;i<n;i++){let t=i/n,t2=(i+1)/n,x=mix(x1,x2,t),z=mix(z1,z2,t),xx=mix(x1,x2,t2),zz=mix(z1,z2,t2),y=height(x,z),yy=height(xx,zz);if(view([x,y,z])[2]<.2)continue;polygon([[x-.07,y,z],[x+.07,y,z],[x+.07,y+1.2,z],[x-.07,y+1.2,z]],[.39,.31,.19]);for(let k of [.43,.91])polygon([[x,y+k,z],[xx,yy+k,zz],[xx,yy+k+.1,zz],[x,y+k+.1,z]],[.45,.36,.23])}}
  // Nearby tufts and leaf litter mark the motion under the hooves.
  for(let gx=Math.floor((state.x-32)/3)*3;gx<state.x+32;gx+=3)for(let gz=Math.floor((state.z-32)/3)*3;gz<state.z+32;gz+=3){let x=gx+.8*sin(gx*12+gz*19),z=gz+.9*cos(gx*7+gz*17),v=view([x,height(x,z),z]);if(v[2]<1.4||v[2]>35||Math.abs(v[0])>v[2]*W/F*.7||nearPath(x,z,-.75)||inArena(x,z)||farmyard(x,z)||nearWater(x,z))continue;let p=project(v),hh=F/v[2]*.15,ww=hh*.4;ctx.fillStyle='rgba(56,83,36,.48)';ctx.beginPath();ctx.moveTo(p[0]-ww,p[1]);ctx.lineTo(p[0]-ww*.8,p[1]-hh);ctx.lineTo(p[0],p[1]-hh*.40);ctx.lineTo(p[0]+ww*.8,p[1]-hh*.88);ctx.lineTo(p[0]+ww,p[1]);ctx.fill()}
- if(!state.first){let p=project(view([state.x,height(state.x,state.z),state.z])),scale=F/Math.max(1,view([state.x,0,state.z])[2]);ellipse(p[0],p[1],scale*.60,scale*.21,'rgba(24,38,19,.25)')}
+ if(!state.first&&!janneFocus){let p=project(view([state.x,height(state.x,state.z),state.z])),scale=F/Math.max(1,view([state.x,0,state.z])[2]);ellipse(p[0],p[1],scale*.60,scale*.21,'rgba(24,38,19,.25)')}
  // Render the actual articulated horse mesh with the same camera and geometry as WebGL.
- data=[];horse();paintMesh(data);
+ data=[];if(janneFocus){janneMesh();paintMesh(data)}else{horse();paintMesh(data)}
  function paintMesh(vertices){let polys=[];for(let i=0;i<vertices.length;i+=18){let a=vertices.slice(i,i+3),b=vertices.slice(i+6,i+9),c=vertices.slice(i+12,i+15),av=view(a),bv=view(b),cv=view(c);if(av[2]<.18||bv[2]<.18||cv[2]<.18)continue;let ap=project(av),bp=project(bv),cp=project(cv);if(Math.abs((bp[0]-ap[0])*(cp[1]-ap[1])-(bp[1]-ap[1])*(cp[0]-ap[0]))<.16)continue;if([ap,bp,cp].every(p=>p[0]<0)||[ap,bp,cp].every(p=>p[0]>W)||[ap,bp,cp].every(p=>p[1]<0)||[ap,bp,cp].every(p=>p[1]>H))continue;polys.push({p:[ap,bp,cp],d:(av[2]+bv[2]+cv[2])/3,c:vertices.slice(i+3,i+6)})}
  polys.sort((a,b)=>b.d-a.d);for(let {p,c} of polys){ctx.beginPath();ctx.moveTo(...p[0]);ctx.lineTo(...p[1]);ctx.lineTo(...p[2]);ctx.closePath();ctx.fillStyle=css(c);ctx.fill();ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=.25;ctx.stroke()}}
 
@@ -1075,7 +1094,14 @@ function render(now){if(mobile&&now-last<32){requestAnimationFrame(render);retur
  else if(state.first){let moving=state.speed>.2,step=moving?Math.abs(sin(state.phase*(state.gait===3?.5:1)))*[0,.045,.095,.15][state.gait]:0,sway=(moving?.016*sin(state.phase):0)+state.roll*.85,chin=.014*sin(state.phase)*clamp(state.speed,0,1),back=-.45;eye=[state.x+f[0]*back+side[0]*sway,y+3.19*currentHorse().scale+step+chin,state.z+f[2]*back+side[2]*sway];target=[state.x+f[0]*18+side[0]*state.bend*.38,y+1.45*currentHorse().scale+step,state.z+f[2]*18+side[2]*state.bend*.38]}else{let back=portrait?8.2:7.3;eye=[state.x-f[0]*back+side[0]*-3.5,y+4.0,state.z-f[2]*back+side[2]*-3.5];target=[state.x+f[0]*2.8,y+1.65,state.z+f[2]*2.8]}
  if(camX===null){[camX,camY,camZ]=eye}else{let a=Math.min(dt*(state.first?16:9),1);camX=mix(camX,eye[0],a);camY=mix(camY,eye[1],a);camZ=mix(camZ,eye[2],a)}
  eye=[camX,camY,camZ];eye[1]=Math.max(eye[1],height(eye[0],eye[2])+1.5);
- if(software){softRender(eye,target)}else{gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(loc.vp,false,matMul(perspective((portrait?70:60)*PI/180,canvas.width/canvas.height,.075,360),look(eye,target)));gl.uniform3fv(loc.eye,eye);drawLandscape(eye);data=[];wildlifeMesh();if(Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<65)janneMesh();horse();gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/6)}paintRain(now);renderTrailSigns(eye,target);if(frames++%(mobile?9:5)===0)drawMap();requestAnimationFrame(render)}
+ janneFocus=state.started&&now<janneLookUntil&&(state.speed<.45||state.dismounted||state.paused)&&Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<18;
+ if(janneFocus){
+   // Cut to a clear ground-level view of the greeter, not through the horse's ears.
+   let cx=JANNE.x-4.1,cz=JANNE.z+.25;
+   eye=[cx,height(cx,cz)+1.75,cz];
+   target=[JANNE.x,height(JANNE.x,JANNE.z)+.98,JANNE.z];
+ }
+ if(software){softRender(eye,target)}else{gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(loc.vp,false,matMul(perspective((portrait?70:60)*PI/180,canvas.width/canvas.height,.075,360),look(eye,target)));gl.uniform3fv(loc.eye,eye);drawLandscape(eye);data=[];wildlifeMesh();if(Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<65)janneMesh();if(!janneFocus)horse();gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/6)}paintRain(now);renderTrailSigns(eye,target);renderJanneUI(eye,target);if(frames++%(mobile?9:5)===0)drawMap();requestAnimationFrame(render)}
 // Field recordings are mixed at their native tempo, with independently adjustable ambience.
 const soundFiles={walk:'audio/skritt.wav',trot:'audio/trav.wav',canter:'audio/galopp.wav',forest:'audio/forest.mp3',leaves:'audio/leaves.mp3',rain:'audio/rain.mp3',land:'audio/landning.wav'};
 const gaitTracks=['','walk','trot','canter'];
@@ -1085,7 +1111,87 @@ const soundBuffers={},layers={};
 // suspended by the operating system or an embedded browser. Each loop has a
 // complete recording mix (hoofsteps + birds + wind; rain when appropriate).
 const nativePlayer=$('#rideAudio');
-const nativeVoice=$('#ownVoiceAudio');
+const nativeVoice=$('#ownVoiceAudio'),nativeJanne=$('#janneAudio');
+const JANNE_VOICE_KEY='magic-trail-janne-voice-v1';
+let janneVoiceData='',janneAudioUnlocked=false,janneAudioRequest=0;
+try{janneVoiceData=localStorage.getItem(JANNE_VOICE_KEY)||''}catch(_){}
+function showJanneAudioStatus(message){
+ $('#janneAudioStatus').textContent=message;
+ if(state.dismounted&&message)$('#stableActionStatus').textContent=message;
+ if(message&&$('#paused').classList.contains('hidden')===false)$('#janneVoiceStatus').textContent=message;
+}
+function updateJanneRecording(){
+ $('#janneVoiceRemove').classList.toggle('hidden',!janneVoiceData);
+ $('#janneVoiceStatus').textContent=janneVoiceData?'Jannes inspelade hälsning används på den här enheten.':'Utan inspelning används en svensk enhetsröst.';
+}
+function unlockJanneAudio(){
+ if(janneAudioUnlocked||!janneVoiceData)return;
+ const request=++janneAudioRequest;
+ try{
+  nativeJanne.src='audio/tyst.wav';nativeJanne.muted=true;
+  const p=nativeJanne.play();
+  if(p&&typeof p.then==='function')p.then(()=>{if(request!==janneAudioRequest)return;janneAudioUnlocked=true;nativeJanne.pause();nativeJanne.muted=false;nativeJanne.src=janneVoiceData}).catch(()=>{nativeJanne.muted=false});
+ }catch(_){nativeJanne.muted=false}
+}
+function speakJanne(gesture=false){
+ showJanneAudioStatus('');
+ if(!soundOn){if(!gesture){showJanneAudioStatus('Ljudet är av. Tryck Lyssna igen.');return}setSound(true)}
+ if(janneVoiceData){
+  ++janneAudioRequest;nativeJanne.muted=false;nativeJanne.pause();
+  if(nativeJanne.getAttribute('src')!==janneVoiceData)nativeJanne.src=janneVoiceData;
+  try{nativeJanne.currentTime=0;nativeJanne.play().then(()=>{janneAudioUnlocked=true}).catch(()=>showJanneAudioStatus('Tryck Lyssna igen för att spela hälsningen.'))}catch(_){showJanneAudioStatus('Tryck Lyssna igen för att spela hälsningen.')}
+  return;
+ }
+ if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){showJanneAudioStatus('Enheten saknar talsyntes. Du kan lägga in Jannes inspelning i Ljud och väder.');return}
+ try{
+  const synth=window.speechSynthesis,sv=synth.getVoices().filter(v=>v.lang.toLowerCase().replace('_','-').startsWith('sv'));
+  const voice=sv.find(v=>/oskar|erik|sven|lars|johan|male|manlig|adam/i.test(v.name))||sv[0];
+  const line=new SpeechSynthesisUtterance('Välkomna hem!');
+  line.lang='sv-SE';if(voice)line.voice=voice;line.rate=.94;line.pitch=.92;line.volume=1;
+  if(synth.speaking||synth.pending)synth.cancel();
+  praiseUtterance=line;line.onend=()=>{if(praiseUtterance===line)praiseUtterance=null};
+  line.onerror=e=>{if(praiseUtterance===line)praiseUtterance=null;if(e.error!=='interrupted'&&e.error!=='canceled')showJanneAudioStatus('Rösten kunde inte spelas. Tryck Lyssna igen eller välj en inspelning under Ljud och väder.')};
+  synth.resume();synth.speak(line);
+ }catch(_){showJanneAudioStatus('Rösten kunde inte spelas. Lägg gärna in Jannes egen hälsning i Ljud och väder.')}
+}
+updateJanneRecording();
+function saveJanneVoice(file){
+ if(!file||!file.size){$('#janneVoiceStatus').textContent='Inget ljud spelades in. Försök igen eller välj en ljudfil.';return}
+ if(file.size>2*1024*1024){$('#janneVoiceStatus').textContent='Välj ett kort ljudklipp, högst 2 MB.';return}
+ const reader=new FileReader();reader.onload=()=>{
+   janneVoiceData=String(reader.result);janneAudioUnlocked=false;
+   try{localStorage.setItem(JANNE_VOICE_KEY,janneVoiceData);updateJanneRecording()}catch(_){updateJanneRecording();$('#janneVoiceStatus').textContent='Inspelningen används under ridturen, men enheten kunde inte spara den.'}
+   nativeJanne.src=janneVoiceData;
+ };reader.onerror=()=>{$('#janneVoiceStatus').textContent='Ljudfilen kunde inte läsas.'};reader.readAsDataURL(file);
+}
+$('#janneVoiceFile').onchange=e=>saveJanneVoice(e.target.files[0]);
+let janneRecorder=null,janneMicStream=null,janneRecordingTimer=null;
+function stopJanneRecording(){
+ clearTimeout(janneRecordingTimer);
+ if(janneRecorder&&janneRecorder.state!=='inactive')janneRecorder.stop();
+}
+$('#janneRecord').onclick=async()=>{
+ if(janneRecorder&&janneRecorder.state==='recording'){stopJanneRecording();return}
+ if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){$('#janneVoiceStatus').textContent='Spela in i Röstmemon och välj ljudfilen här.';return}
+ const button=$('#janneRecord');button.disabled=true;
+ try{
+   janneMicStream=await navigator.mediaDevices.getUserMedia({audio:true});
+   const recorder=new MediaRecorder(janneMicStream),chunks=[];
+   janneRecorder=recorder;recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+   recorder.onstop=()=>{clearTimeout(janneRecordingTimer);janneMicStream?.getTracks().forEach(t=>t.stop());janneMicStream=null;janneRecorder=null;button.textContent='Spela in Janne';saveJanneVoice(new Blob(chunks,{type:recorder.mimeType||chunks[0]?.type||'audio/mp4'}))};
+   recorder.start();button.textContent='Stoppa inspelning';$('#janneVoiceStatus').textContent='Spelar in… Be Janne säga ”Välkomna hem!”';
+   janneRecordingTimer=setTimeout(stopJanneRecording,10000);
+ }catch(_){janneMicStream?.getTracks().forEach(t=>t.stop());janneMicStream=null;janneRecorder=null;$('#janneVoiceStatus').textContent='Mikrofonen kunde inte öppnas. Spela in i Röstmemon och välj ljudfilen här.'}
+ finally{button.disabled=false}
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopJanneRecording()});
+
+$('#janneVoiceRemove').onclick=()=>{nativeJanne.pause();janneVoiceData='';janneAudioUnlocked=false;$('#janneVoiceFile').value='';try{localStorage.removeItem(JANNE_VOICE_KEY)}catch(_){}updateJanneRecording()};
+$('#janneVoiceTest').onclick=()=>speakJanne(true);
+$('#janneReplay').onclick=()=>speakJanne(true);
+$('#janneLook').onclick=()=>lookAtJanne();
+$('#stableJanne').onclick=()=>{lookAtJanne();speakJanne(true)};
+$('#finishJanne').onclick=()=>{leaveFinish();lookAtJanne();speakJanne(true)};
 const nativeTracks=['halt','skritt','trav','galopp'];
 let audioMode='native',nativeKey='halt-dry',nativeAttempt=0,nativePending=false,nativeBlocked=false,nativeLastSwitch=-Infinity,nativeError='',nativePlaying=false,voiceObjectURL=null;
 function paintSoundState(){
@@ -1205,7 +1311,6 @@ function landingSound(){
  src.onended=()=>{src.disconnect();gain.disconnect()}
 }
 function prepareSpeech(){
- if(audioMode==='native')return;
  if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
  try{const synth=window.speechSynthesis;synth.getVoices();synth.resume();if(!speechPrepared){speechPrepared=true;const u=new SpeechSynthesisUtterance('Bra');u.lang='sv-SE';u.volume=0;synth.speak(u)}}catch(e){}
 }
@@ -1231,10 +1336,10 @@ function speakLine(message){
 }
 function setSound(on){
  soundOn=!!on;if(soundOn){
-   if(audioMode==='native'){nativeBlocked=false;startNative(true)}
+   if(audioMode==='native'){nativeBlocked=false;startNative(true);prepareSpeech();unlockJanneAudio()}
    else {if(!ensureAudio()){useNativeMode(true)}else{prepareSpeech();syncHoofMedia(true)}}
  }else{
-   nativeAttempt++;nativePlayer.pause();nativeVoice.pause();nativePlaying=false;nativePending=false;nativeBlocked=false;
+   nativeAttempt++;nativePlayer.pause();nativeVoice.pause();nativeJanne.pause();nativePlaying=false;nativePending=false;nativeBlocked=false;
    if(window.speechSynthesis){window.speechSynthesis.cancel();praiseUtterance=null}
    if(master&&audio)master.gain.setTargetAtTime(0,audio.currentTime,.045);
  }
@@ -1242,7 +1347,7 @@ function setSound(on){
 }
 function resumeGameSound(){
  if(!soundOn||!state.started)return;
- if(audioMode==='native'){startNative(true);return}
+ if(audioMode==='native'){startNative(true);prepareSpeech();unlockJanneAudio();return}
  if(ensureAudio()){prepareSpeech();syncHoofMedia(true)}else useNativeMode(true);
 }
 $('#audioMode').onchange=e=>{if(e.target.value==='native')useNativeMode(true);else useLayeredMode()};
@@ -1263,7 +1368,7 @@ $('#voiceFile').onchange=async e=>{
 $('#sound').onclick=()=>{if(soundOn&&audioMode==='native'&&nativeBlocked){nativeBlocked=false;nativeKey='';startNative(true)}else setSound(!soundOn)};
 useNativeMode(false);
 $('#mapToggle').onclick=()=>{let big=$('.map').classList.toggle('expanded');$('#mapToggle').setAttribute('aria-expanded',String(big));$('#mapToggle').setAttribute('aria-label',big?'Förminska kartan':'Förstora kartan')};
-function pause(){if(!state.started||state.dismounted||!$('#finished').classList.contains('hidden'))return;state.paused=!state.paused;held={};resetJoystick();$('#pauseActionStatus').textContent='';$('#paused').classList.toggle('hidden',!state.paused)}
+function pause(){if(!state.started||state.dismounted||!$('#finished').classList.contains('hidden'))return;state.paused=!state.paused;if(!state.paused)stopJanneRecording();held={};resetJoystick();$('#pauseActionStatus').textContent='';$('#paused').classList.toggle('hidden',!state.paused)}
 const RIDE_KEY='magic-trail-ride-v11';
 function saveRide(){if(!state.started||jumpPlan||state.air>.05)return false;try{localStorage.setItem(RIDE_KEY,JSON.stringify({horse:horseKey,x:state.x,z:state.z,heading:state.heading,first:state.first,finished:state.finished,dismounted:state.dismounted,done:course.filter(o=>o.done).map(o=>o.id)}));return true}catch(e){return false}}
 function saveAndExit(statusSelector){
@@ -1277,7 +1382,7 @@ function switchHorseAtStable(){
  if(jumpPlan||state.air>.05){status.textContent='Landa först och pausa sedan igen för att byta häst.';return}
  // Return to the stable without resetting the completed obstacles or points.
  reset();Object.assign(state,{x:FINISH.x,z:FINISH.z,gait:0,speed:0});camX=null;camHeading=state.heading;
- setDismounted(true);updateCourseHUD();saveRide();
+ setDismounted(true);greetAtFarm(true);updateCourseHUD();saveRide();
  $('#stableActionStatus').textContent='Välj häst och tryck på Sitt upp igen.';
  $('#stableHorse').focus({preventScroll:true});
 }
@@ -1296,7 +1401,7 @@ document.querySelectorAll('input[name="horse-start"]').forEach(r=>r.addEventList
 }));
 $('#stableHorse').onchange=()=>{if(state.dismounted){setHorse($('#stableHorse').value);saveRide();showHint('Du valde '+horseName())}};
 $('#startHome').onclick=()=>{savedRide=null;try{localStorage.removeItem(RIDE_KEY)}catch(e){}$('#start').click()};
-$('#start').onclick=()=>{if(savedRide&&horseKey!==(savedRide.horse||'maggie')){savedRide=null;leftFarm=false;welcomed=false;try{localStorage.removeItem(RIDE_KEY)}catch(e){}}restoreRide();state.started=true;$('#place').textContent=horseName()+' · Vid gården';$('#welcome').classList.add('hidden');setSound(true);updateCourseHUD();if(!state.dismounted)showHint(state.finished?'Rid vidare när du vill':'Dra joysticken uppåt eller välj skritt',3500);updateStableButton()};
+$('#start').onclick=()=>{if(savedRide&&horseKey!==(savedRide.horse||'maggie')){savedRide=null;leftFarm=false;welcomed=false;try{localStorage.removeItem(RIDE_KEY)}catch(e){}}restoreRide();state.started=true;$('#place').textContent=horseName()+' · Vid gården';$('#welcome').classList.add('hidden');setSound(true);greetAtFarm(true);updateCourseHUD();if(!state.dismounted)showHint(state.finished?'Rid vidare när du vill':'Dra joysticken uppåt eller välj skritt',3500);updateStableButton()};
 $('#trailToggle').onclick=()=>{guideOn=!guideOn;manualTrail=0;trailChoice=null;trailSwitchAt=-Infinity;refreshTrailUI();showHint(guideOn?'Stighjälp på — styr vid korsningarna':'Fri ridning')};$('#findTrail').onclick=findTrail;
 $('#finishContinue').onclick=leaveFinish;
 $('#finishDismount').onclick=()=>setDismounted(true);
@@ -1308,7 +1413,7 @@ $('#saveExit').onclick=()=>saveAndExit('#pauseActionStatus');
 $('#finishSaveExit').onclick=()=>saveAndExit('#finishActionStatus');
 $('#stableSaveExit').onclick=()=>saveAndExit('#stableActionStatus');
 $('#switchHorse').onclick=switchHorseAtStable;
-$('#restartCourse').onclick=()=>{resetCourse();$('#paused').classList.add('hidden');state.paused=false};$('#resume').onclick=()=>{pause();resumeGameSound()};$('#menu').onclick=pause;$('#reset').onclick=()=>{reset();pause()};$('#home').onclick=reset;$('#jump').onclick=()=>{resumeGameSound();jump()};$('#camera').onclick=turnCamera;updateCameraButton();
+$('#restartCourse').onclick=()=>{resetCourse();$('#paused').classList.add('hidden');state.paused=false};$('#resume').onclick=()=>{pause();resumeGameSound()};$('#menu').onclick=pause;$('#reset').onclick=()=>{returnToJanne(true);pause()};$('#home').onclick=()=>returnToJanne(true);$('#jump').onclick=()=>{resumeGameSound();jump()};$('#camera').onclick=turnCamera;updateCameraButton();
 document.querySelectorAll('[data-gait]').forEach(b=>b.onclick=()=>{selectGait(+b.dataset.gait);resumeGameSound()});
 const joystick=$('#joystick'),joyKnob=$('#joyKnob');
 function resetJoystick(){
@@ -1335,6 +1440,6 @@ joystick.addEventListener('pointerdown',e=>{if(joyPointer!==null||!state.started
 joystick.addEventListener('pointermove',e=>{if(e.pointerId===joyPointer){e.preventDefault();moveJoystick(e)}});
 for(let event of ['pointerup','pointercancel','lostpointercapture'])joystick.addEventListener(event,e=>{if(e.pointerId===joyPointer)resetJoystick()});
 const codes=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyS','KeyA','KeyD','Digit0','Digit1','Digit2','Digit3','Space','KeyC','Escape','KeyH'];
-window.addEventListener('keydown',e=>{if(!codes.includes(e.code)||!state.started)return;e.preventDefault();held[e.code]=true;if(e.repeat)return;if(e.code==='Escape'){pause();return}if(state.paused)return;if(['ArrowUp','KeyW'].includes(e.code))selectGait(state.gait+1);if(['ArrowDown','KeyS'].includes(e.code))selectGait(state.gait-1);if(e.code.startsWith('Digit'))selectGait(+e.code.slice(-1));if(e.code==='Space')jump();if(e.code==='KeyC')turnCamera();if(e.code==='KeyH')reset();resumeGameSound()});
+window.addEventListener('keydown',e=>{if(!codes.includes(e.code)||!state.started)return;e.preventDefault();held[e.code]=true;if(e.repeat)return;if(e.code==='Escape'){pause();return}if(state.paused)return;if(['ArrowUp','KeyW'].includes(e.code))selectGait(state.gait+1);if(['ArrowDown','KeyS'].includes(e.code))selectGait(state.gait-1);if(e.code.startsWith('Digit'))selectGait(+e.code.slice(-1));if(e.code==='Space')jump();if(e.code==='KeyC')turnCamera();if(e.code==='KeyH')returnToJanne(true);resumeGameSound()});
 window.addEventListener('keyup',e=>held[e.code]=false);window.addEventListener('blur',()=>{held={};resetJoystick()});
 updateCourseHUD();refreshTrailUI();requestAnimationFrame(render);
