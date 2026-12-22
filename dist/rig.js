@@ -41,7 +41,7 @@ function sportHorse(visitor=null){
  const mane=grey?rgba(134,127,116):rgba(26,23,27);
  const ink=rgba(26,24,29),leather=rgba(48,36,32),steel=rgba(188,187,172),ivory=rgba(240,237,226);
  const navy=rgba(34,43,64),skin=rgba(224,167,128),gold=rgba(202,167,100);
- const near=npc||software,segments=near?8:mobile?14:18;
+ const near=npc||software,segments=npc?8:software?14:mobile?18:22;
  const blend=(a,b,t)=>[mix(a[0],b[0],t),mix(a[1],b[1],t),mix(a[2],b[2],t)];
  const pt=(u,v,w=0)=>[u,v,w];
  const segment=(a,b,t,r,d=r)=>[...blend(a,b,t),r,d];
@@ -123,8 +123,9 @@ function sportHorse(visitor=null){
  [630,296,39,33],[633,311,36,31],[638,325,31,27],[644,339,26,23],[649,357,24,22],
  [652,369,24,23],[653,382,22,22],[653,391,16,16],[653,394,5,6]];
  skinMesh(skull.map(([u,v,r,d])=>[...head(u,v),r,d]),(i,s,c)=>{
-   if(i>=10)return grey?rgba(100,96,98):rgba(52,42,42);
-   if(b.blaze&&s<-.91&&i>=4&&i<10)return ivory;
+   if(i>=10){if(b.blaze&&s<-.72)return rgba(187,151,145);return grey?rgba(100,96,98):rgba(52,42,42);}
+   // Maggie's recognisable broad blaze, tapering to her pale muzzle.
+   if(b.blaze&&s<-(i<5?.58:i<8?.72:.78)&&i>=2)return ivory;
    return i===9?dark:coat;
  },'up');
  for(const side of [-1,1]){
@@ -215,12 +216,12 @@ function sportHorse(visitor=null){
      [254+dx*.102,421,side*40,60,34],[elbow[0]-27,elbow[1],side*43,42,29],
      segment(elbow,knee,.36,28+flex*6,24),segment(elbow,knee,.65,21,17),segment(elbow,knee,.91,15,13),[...knee,14,14]
    ];
-   skinMesh(thigh,(i,s,c)=>col(blend(coat,dark,clamp((i-thigh.length+4)/3,0,1)),1+.07*c*side),fore?'bone':'haunch',near?7:14);
-   const socks=(b.stockings&&!fore&&side===-1)||(grey&&side===1);
+   skinMesh(thigh,(i,s,c)=>col(blend(coat,dark,clamp((i-thigh.length+4)/3,0,1)),1+.07*c*side),fore?'bone':'haunch',npc?7:software?11:16);
+   const socks=(b.stockings&&((fore&&side===1)||(!fore&&side===-1)))||(grey&&side===1);
    bead(knee,13.4,14,col(dark,.75));bead(ankle,10,11,socks?ivory:ink);
    skinMesh([[...knee,14,13],segment(knee,ankle,.18,10,9),segment(knee,ankle,.67,8,7.5),
      segment(knee,ankle,.91,10,9),[...ankle,12,11],segment(ankle,foot,.58,9,10),[...foot,10,10]],
-     i=>socks&&i>=3?ivory:grey?dark:ink,'bone',near?6:10);
+     i=>socks&&i>=3?ivory:grey?dark:ink,'bone',npc?6:software?9:12);
    const angle=fore?high*1.32:-high*.68;
    const hoofPoint=(u,v)=>[foot[0]+cos(angle)*u+sin(angle)*v,foot[1]+cos(angle)*v-sin(angle)*u,w];
    skinMesh([[...hoofPoint(-2,-9),10,10],[...hoofPoint(0,-5),13,12],[...hoofPoint(4,9),18,14],[...hoofPoint(4,11),16,13],[...hoofPoint(4,12),1,1]],
