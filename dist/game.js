@@ -7,10 +7,10 @@ const gl=originalGL||new Proxy({}, {get:(_,key)=>key==='getShaderParameter'||key
 if(software&&!ctx){$('#welcome').classList.add('hidden');$('#error').classList.remove('hidden');throw Error('Grafik saknas')}
 const shader=(type,src)=>{let o=gl.createShader(type);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));return o};
 const prog=gl.createProgram();
-gl.attachShader(prog,shader(gl.VERTEX_SHADER,'attribute vec3 p;attribute vec3 c;uniform mat4 vp;uniform vec3 eye;varying vec3 col;varying float fog; void main(){gl_Position=vp*vec4(p,1.);col=c;fog=1.-exp(-length(p-eye)*0.0040);}'));
-gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,'precision mediump float;varying vec3 col;varying float fog;void main(){gl_FragColor=vec4(mix(col,vec3(.76,.80,.69),clamp(fog,0.,.92)),1.);}'));
+gl.attachShader(prog,shader(gl.VERTEX_SHADER,'attribute vec3 p;attribute vec3 c;uniform mat4 vp;uniform vec3 eye;varying vec3 col;varying float fog;uniform float waterMode;uniform float waterTime; void main(){gl_Position=vp*vec4(p,1.);float ripple=sin(p.x*.65+p.z*.8+waterTime*1.3)*sin(p.x*.25-p.z*.7-waterTime*.8);col=c+waterMode*vec3(.055,.075,.075)*max(0.,ripple);fog=1.-exp(-length(p-eye)*0.0040);}'));
+gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,'precision mediump float;varying vec3 col;varying float fog;uniform vec3 fogColor;uniform vec3 lightColor;void main(){gl_FragColor=vec4(mix(col*lightColor,fogColor,clamp(fog,0.,.92)),1.);}'));
 gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));gl.useProgram(prog);
-const loc={p:gl.getAttribLocation(prog,'p'),c:gl.getAttribLocation(prog,'c'),vp:gl.getUniformLocation(prog,'vp'),eye:gl.getUniformLocation(prog,'eye')};gl.enableVertexAttribArray(loc.p);gl.enableVertexAttribArray(loc.c);gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);
+const loc={p:gl.getAttribLocation(prog,'p'),c:gl.getAttribLocation(prog,'c'),vp:gl.getUniformLocation(prog,'vp'),eye:gl.getUniformLocation(prog,'eye'),fogColor:gl.getUniformLocation(prog,'fogColor'),lightColor:gl.getUniformLocation(prog,'lightColor'),waterMode:gl.getUniformLocation(prog,'waterMode'),waterTime:gl.getUniformLocation(prog,'waterTime')};gl.enableVertexAttribArray(loc.p);gl.enableVertexAttribArray(loc.c);gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);
 const PI=Math.PI,TAU=2*PI,sin=Math.sin,cos=Math.cos,clamp=(v,a,b)=>Math.max(a,Math.min(v,b)),mix=(a,b,t)=>a+(b-a)*t;
 let seed=5721;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
 const rgba=(r,g,b)=>[r/255,g/255,b/255],col=(c,f)=>c.map(x=>Math.min(1,x*f));
@@ -140,18 +140,27 @@ for(let p of paths.slice(1)){for(let i=4;i<p.pts.length;i+=9){if(rand()<.3)conti
 // Wild grasses and small stones, clusters at trail edges.
 for(let i=0;i<4600;i++){let x=rand()*540-270,z=rand()*540-270;if(nearPath(x,z,-.75)||farmyard(x,z)||inArena(x,z)||nearWater(x,z))continue;let y=height(x,z),c=col(pasture(x,z)?grass:greens[2],.85+rand()*.55),h=.15+rand()*.31;for(let j=0;j<2;j++){let v=rand()*TAU;tri([x-.08,y,z],[x+.08,y,z],[x+cos(v)*.23,y+h,z+sin(v)*.23],c);tri([x,y,z-.10],[x,y,z+.10],[x+sin(v)*.15,y+h*.8,z+cos(v)*.15],c)}}
 for(let i=0;i<95;i++){let p=paths[1+Math.floor(rand()*(paths.length-1))],q=p.pts[Math.floor(rand()*p.pts.length)],x=q[0]+(rand()>.5?1:-1)*(2.3+rand()*1.7),z=q[1]+(rand()-.5)*5;if(nearPath(x,z,-.5))continue;let r=.24+rand()*.6;ell(x,height(x,z)+r*.15,z,r,r*.53,r*.85,rgba(112,114,99),0,7,4)}
-// Farm buildings: approximate footprint and arrangement, inspired by the uploaded photos.
+// Farm buildings based on the reference photographs and aerial view. Dimensions remain estimates.
 function buildingFaces(b){
- let {x,z,w,d,h,wall,roof,doorX}=b,rot=d>w,L=Math.max(w,d),D=Math.min(w,d),Y=h+D*.38,base=height(x,z),P=(u,y,v)=>rot?[x-v,base+y,z+u]:[x+u,base+y,z+v],X=L/2,Z=D/2;
+ let {x,z,w,d,h,wall,roof,doorX,kind}=b,rot=d>w,L=Math.max(w,d),D=Math.min(w,d),Y=h+D*.38,base=height(x,z),P=(u,y,v)=>rot?[x-v,base+y,z+u]:[x+u,base+y,z+v],X=L/2,Z=D/2;
  let a=P(-X,0,-Z),bb=P(X,0,-Z),c=P(X,0,Z),e=P(-X,0,Z),A=P(-X,h,-Z),B=P(X,h,-Z),C=P(X,h,Z),E=P(-X,h,Z),f=P(-X,Y,0),g=P(X,Y,0);
  let faces=[[[a,bb,B,A],wall],[[bb,c,C,B],col(wall,.79)],[[c,e,E,C],wall],[[e,a,A,E],col(wall,.86)],[[A,B,g,f],roof],[[C,E,f,g],col(roof,.83)],[[A,E,f],wall],[[B,C,g],wall]];
- for(let side of [-1,1])for(let u=-X+2;u<X-1.0;u+=4.2){let v=side*(Z+.035);faces.push([[P(u-.58,h*.31,v),P(u+.58,h*.31,v),P(u+.58,h*.66,v),P(u-.58,h*.66,v)],rgba(34,45,41)])}
- let u=clamp(doorX,-X+1,X-1),v=Z+.055;faces.push([[P(u-.70,.02,v),P(u+.70,.02,v),P(u+.70,h*.78,v),P(u-.70,h*.78,v)],rgba(64,46,35)]);return faces;
+ let trim=kind==='stable'?rgba(65,67,61):rgba(230,229,211),glass=rgba(39,48,44);
+ for(let side of [-1,1])for(let u=-X+2;u<X-1;u+=kind==='stable'?5.4:4.2){let v=side*(Z+.035),bottom=kind==='stable'?h*.42:h*.31,top=kind==='stable'?h*.66:h*.67,half=kind==='stable'?.55:.66;
+  faces.push([[P(u-half-.12,bottom-.12,v),P(u+half+.12,bottom-.12,v),P(u+half+.12,top+.12,v),P(u-half-.12,top+.12,v)],trim]);
+  v=side*(Z+.05);faces.push([[P(u-half,bottom,v),P(u+half,bottom,v),P(u+half,top,v),P(u-half,top,v)],glass]);
+  if(kind!=='stable')faces.push([[P(u-.035,bottom,v+side*.01),P(u+.035,bottom,v+side*.01),P(u+.035,top,v+side*.01),P(u-.035,top,v+side*.01)],trim]);
+ }
+ let u=clamp(doorX,-X+1,X-1),v=Z+.07,door=kind==='stable'?rgba(42,44,40):kind==='red'?rgba(153,187,172):rgba(71,58,47);faces.push([[P(u-.70,.02,v),P(u+.70,.02,v),P(u+.70,h*.78,v),P(u-.70,h*.78,v)],door]);
+ // The photographed house has dark timber in its upper gables.
+ if(kind==='home')for(let t of [-X,X]){let off=t<0?-.04:.04;faces.push([[P(t+off,h, -Z),P(t+off,h,Z),P(t+off,Y,0)],rgba(47,43,38)])}
+ return faces;
 }
-function house(e,n,w,d,h,wall,roof,doorX=0){let [x,z]=geo(e,n),b={x,z,w,d,h,wall,roof,doorX};buildings.push(b);for(let [ps,c] of buildingFaces(b))for(let i=1;i<ps.length-1;i++)tri(ps[0],ps[i],ps[i+1],c,false);obstacles.push({x,z,rx:w/2+.6,rz:d/2+.6})}
-house(-7,6,9,28,3.7,rgba(160,63,45),rgba(92,96,92),3);
-house(3,15,20,8,3.7,rgba(160,63,45),rgba(92,96,92),4);
-house(24,-7,11,17,4.2,rgba(231,231,211),rgba(76,80,74),-3);
+function house(e,n,w,d,h,wall,roof,doorX=0,kind='generic'){let [x,z]=geo(e,n),b={x,z,w,d,h,wall,roof,doorX,kind};buildings.push(b);for(let [ps,c] of buildingFaces(b))for(let i=1;i<ps.length-1;i++)tri(ps[0],ps[i],ps[i+1],c,false);obstacles.push({x,z,rx:w/2+.6,rz:d/2+.6})}
+// White stable wing, red timber wing and separate white dwelling.
+house(-7,6,9,28,3.7,rgba(226,224,208),rgba(112,117,112),3,'stable');
+house(3,15,20,8,3.7,rgba(151,57,45),rgba(112,117,112),4,'red');
+house(24,-7,11,17,4.2,rgba(231,231,211),rgba(65,62,56),-3,'home');
 house(3,-15,10,7,2.6,rgba(213,207,181),rgba(100,104,97));
 // Terrain-following yard and oval sand riding area west of the farm.
 const surfaceFaces=[];
@@ -168,7 +177,7 @@ for(let i=0;i<22;i++){if(i===4||i===5||i===6)continue;let a=i*TAU/22,b=(i+1)*TAU
 // A dozen cross-country obstacles, laid perpendicular to existing riding tracks.
 // Streams flow along irregular banks through the forest into woodland pools.
 // Water sits just above the local terrain mesh, with a continuous ribbon and shoreline.
-const waterFaces=[],waterSet=new Set();
+const waterStart=meshCount(),waterFaces=[],waterSet=new Set();
 function waterFace(points,c){let centre=points.reduce((a,p)=>[a[0]+p[0]/points.length,a[1]+p[2]/points.length],[0,0]);let item={points,c,centre};waterFaces.push(item);waterSet.add(item);for(let i=1;i<points.length-1;i++)tri(points[0],points[i],points[i+1],c,false)}
 function waterPoint(x,z,h=.23){return [x,Math.max(height(x,z),meshHeight(x,z))+h,z]}
 for(let w of waterways){
@@ -185,6 +194,7 @@ for(let p of ponds){
  let N=32,point=(i,r,h)=>{let a=i*TAU/N,edge=1+.09*sin(a*3+1)+.06*cos(a*5),x=p.x+p.rx*cos(a)*edge*r,z=p.z+p.rz*sin(a)*edge*r;return waterPoint(x,z,h)};
  for(let i=0;i<N;i++){for(let j=0;j<4;j++){let lo=j/4,hi=(j+1)/4;waterFace([point(i,lo,.276),point(i+1,lo,.276),point(i+1,hi,.276),point(i,hi,.276)],col(rgba(64,117,126),.95+.13*sin(i*.6+j)))}waterFace([point(i,1,.277),point(i+1,1,.277),point(i+1,1.10,.17),point(i,1.10,.17)],rgba(99,114,77))}
 }
+const waterEnd=meshCount();
 // Woodland hunting stands with platforms, sloping roofs, railings and ladders.
 const scenicFaces=[],scenicCentres=[];
 function sceneryFace(ps,c){scenicFaces.push({points:ps,c,centre:ps.reduce((a,p)=>[a[0]+p[0]/ps.length,a[1]+p[2]/ps.length],[0,0])});for(let i=1;i<ps.length-1;i++)tri(ps[0],ps[i],ps[i+1],c,false)}
@@ -393,8 +403,17 @@ function animalMesh(p){
  transform=null;
 }
 const birdHomes=[[58,50],[188,-78],[10,-196],[-212,183],[10,230],[196,204]];
-function birdPoses(){let out=[];for(let j=0;j<birdHomes.length;j++){let home=birdHomes[j];if(Math.hypot(state.x-home[0],state.z-home[1])>115)continue;for(let i=0;i<5;i++){let t=natureClock*.20+j*2+i*.18,x=home[0]+sin(t)*15+i*.9,z=home[1]+cos(t)*13+i*.8,y=height(x,z)+(j%2===0?8:11)+.85*sin(t*.8+i);out.push({x,y,z,h:Math.atan2(cos(t),-sin(t)),flap:sin(natureClock*7+i*2)})}}return out}
-function birdMesh(b){let {x,y,z,h,flap}=b,cp=cos(h),sp=sin(h);transform=p=>[x+(p[0]*cp+p[2]*sp)*1.6,y+p[1]*1.6,z+(-p[0]*sp+p[2]*cp)*1.6];let c=rgba(43,48,42);ell(0,0,0,.05,.045,.13,c,0,6,4);for(let s of [-1,1]){let a=[s*.035,0,.04],m=[s*.18,.095*flap,.015],tip=[s*.34,.20*flap,-.07],tail=[s*.11,0,-.10];tri(a,m,tail,c,false);tri(m,tip,tail,col(c,.90),false)}tri([-.04,0,-.07],[.04,0,-.07],[0,0,-.22],c,false);transform=null}
+// Varied woodland and open-country birds, sized relative to one another.
+const BIRD_TYPES=[
+ ['bofink',.8,[128,90,75]],['lövsångare',.65,[116,132,79]],['grönsångare',.7,[131,150,84]],['svarthätta',.72,[91,91,83]],['gärdsmyg',.58,[115,79,51]],
+ ['rödhake',.7,[161,98,61]],['svartvit flugsnappare',.68,[54,55,50]],['talgoxe',.72,[91,115,53]],['blåmes',.6,[75,115,135]],['koltrast',1.05,[45,42,38]],
+ ['stenknäck',.85,[143,106,77]],['skogsduva',1.55,[101,108,119]],['nötkråka',1.55,[86,65,57]],['mindre hackspett',.75,[63,57,51]],['mindre flugsnappare',.62,[127,105,82]],
+ ['brandkronad kungsfågel',.5,[119,134,76]],['nötväcka',.75,[94,121,133]],['trädkrypare',.62,[108,88,69]],['större hackspett',1.1,[47,48,44]],['nötskrika',1.4,[150,110,91]],
+ ['ringduva',1.8,[128,131,136]],['björktrast',1.2,[122,112,98]],['kråka',2,[65,67,65]],['kaja',1.45,[60,62,63]],['skata',1.65,[41,45,46]],
+ ['ormvråk',2.8,[103,81,61]],['sparvhök',1.65,[102,105,100]],['glada',3.2,[145,96,68]],['tornfalk',1.75,[151,103,71]],['korp',2.8,[34,35,38]]
+];
+function birdPoses(){let out=[];for(let j=0;j<birdHomes.length;j++){let home=birdHomes[j];if(Math.hypot(state.x-home[0],state.z-home[1])>115)continue;for(let i=0;i<5;i++){let type=BIRD_TYPES[j*5+i],t=natureClock*(type[1]>2?.075:.15)+j*2+i*1.25,x=home[0]+sin(t)*(12+i*4),z=home[1]+cos(t)*(11+i*3),y=height(x,z)+(type[1]>2?23:8+i*1.5)+.85*sin(t*.8+i);out.push({x,y,z,type,h:Math.atan2(cos(t),-sin(t)),flap:sin(natureClock*(type[1]>2?3:7)+i*2)})}}return out}
+function birdMesh(b){let {x,y,z,h,flap,type}=b,cp=cos(h),sp=sin(h),size=type[1],scale=1.6*size;transform=p=>[x+(p[0]*cp+p[2]*sp)*scale,y+p[1]*scale,z+(-p[0]*sp+p[2]*cp)*scale];let c=rgba(...type[2]),belly=col(c,1.22);ell(0,0,0,.07,.065,.15,c,0,6,4);ell(0,.055,.12,.052,.05,.06,c,0,6,4);ell(0,-.025,.01,.055,.035,.11,belly,0,6,4);for(let s of [-1,1]){let a=[s*.04,0,.06],m=[s*.21,.09*flap,.015],tip=[s*.39,.18*flap,-.07],tail=[s*.10,0,-.11];tri(a,m,tail,c,false);tri(m,tip,tail,col(c,.8),false)}tri([-.045,0,-.10],[.045,0,-.10],[0,0,-.25],c,false);tri([-.018,.04,.16],[.018,.04,.16],[0,.02,.22],rgba(174,151,104),false);transform=null}
 function nearbyWildlife(){return wildlife.map(animalPose).filter(p=>Math.hypot(p.x-state.x,p.z-state.z)<(mobile?62:85))}
 const visitors=[{path:1,start:23,span:6,side:-3.1,type:'walker',coat:rgba(60,102,121)},{path:2,start:100,span:25,side:2.9,type:'rider',coat:rgba(157,111,70)},{path:5,start:160,span:18,side:2.8,type:'rider',coat:rgba(81,112,86)},{path:3,start:24,span:20,side:-2.7,type:'walker',coat:rgba(139,87,68)},{path:6,start:22,span:19,side:2.8,type:'walker',coat:rgba(64,93,105)},{path:4,start:38,span:24,side:-2.8,type:'rider',coat:rgba(87,99,128)}];
 function visitorPoses(all=false,base=false){
@@ -642,7 +661,7 @@ function horse(){
 function matMul(a,b){let r=new Float32Array(16);for(let c=0;c<4;c++)for(let i=0;i<4;i++)r[c*4+i]=a[i]*b[c*4]+a[4+i]*b[c*4+1]+a[8+i]*b[c*4+2]+a[12+i]*b[c*4+3];return r}
 function perspective(fov,aspect,near,far){let f=1/Math.tan(fov/2),nf=1/(near-far);return new Float32Array([f/aspect,0,0,0,0,f,0,0,0,0,(far+near)*nf,-1,0,0,2*far*near*nf,0])}
 function look(eye,target){let z=norm(sub(eye,target)),x=norm(cross([0,1,0],z)),y=cross(z,x);return new Float32Array([x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-dot(x,eye),-dot(y,eye),-dot(z,eye),1])}
-function draw(buffer,n,first=0){if(n<=0)return;gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.vertexAttribPointer(loc.p,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(loc.c,3,gl.FLOAT,false,24,12);gl.drawArrays(gl.TRIANGLES,first,n)}
+function draw(buffer,n,first=0){if(n<=0)return;gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.vertexAttribPointer(loc.p,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(loc.c,3,gl.FLOAT,false,24,12);if(buffer===staticBuffer&&first<waterEnd&&first+n>waterStart){let end=first+n,a=Math.max(first,waterStart),b=Math.min(end,waterEnd);gl.uniform1f(loc.waterMode,0);if(a>first)gl.drawArrays(gl.TRIANGLES,first,a-first);gl.uniform1f(loc.waterMode,1);gl.drawArrays(gl.TRIANGLES,a,b-a);gl.uniform1f(loc.waterMode,0);if(end>b)gl.drawArrays(gl.TRIANGLES,b,end-b)}else{gl.uniform1f(loc.waterMode,0);gl.drawArrays(gl.TRIANGLES,first,n)}}
 // 0 = hide a tree between the chase camera and rider; 1 = leave trunk only;
 // 2 = normal tree. In the saddle view trunks ahead stay visible to avoid invisible collisions.
 function treeVisibility(tree,eye){
@@ -999,7 +1018,7 @@ function update(dt){
  }
  greetAtFarm();finishRide();updateStableButton();
  let place=inArena(state.x,state.z)?'Ridbanan':Math.hypot(state.x-FINISH.x,state.z-FINISH.z)<5?'Vid stallet':Math.hypot(state.x,state.z)<48?'Vid gården':clearcut(state.x,state.z)?'Hygget':pasture(state.x,state.z)?'Öppna hagar':state.x>0?'Skogen västerut':'Skogen österut';$('#place').textContent=horseName()+' · '+place;$('#speed').textContent=Math.round(state.speed*3.6)+' km/h';if(state.speed>.5&&state.air<.06)hoofSound();
- weather();if(frames%8===0){updateCourseHUD();refreshTrailUI()}
+ weather(dt);if(frames%8===0){updateCourseHUD();refreshTrailUI()}
 }
 function resize(){let ratio=Math.min(devicePixelRatio||1,mobile?1:software?1.1:1.6,mobile?Math.sqrt(650000/Math.max(1,canvas.clientWidth*canvas.clientHeight)):2),w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h)}}
 const mc=$('#map').getContext('2d'),mapScale=.425,mapxy=(x,z)=>[120-x*mapScale,120-z*mapScale];
@@ -1027,10 +1046,10 @@ function softRender(eye,target){
  const view=p=>{let v=sub(p,eye);return [dot(v,right),dot(v,up),dot(v,forward)]};
  const project=p=>[W/2+p[0]*F/p[2],H/2-p[1]*F/p[2]];
  const horizon=H/2+F*forward[1]/Math.max(.4,Math.hypot(forward[0],forward[2]));
- let sky=ctx.createLinearGradient(0,0,0,Math.max(1,horizon));sky.addColorStop(0,'#83adc5');sky.addColorStop(1,'#dbe2c8');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ ctx.drawImage(skyCanvas,0,0,W,H);
  let gr=ctx.createLinearGradient(0,clamp(horizon,0,H-1),0,H);gr.addColorStop(0,'#98a778');gr.addColorStop(.4,'#748e4d');gr.addColorStop(1,'#516e37');ctx.fillStyle=gr;ctx.fillRect(0,Math.max(0,horizon),W,H);
  const css=c=>'rgb('+c.map(v=>Math.round(clamp(v,0,1)*255)).join(',')+')';
- function fog(c,d){let t=clamp(d/365,0,.60);return c.map((v,i)=>mix(v,[.73,.78,.67][i],t))}
+ function fog(c,d){let t=clamp(d/365,0,.60);return c.map((v,i)=>mix(v*atmosphere.light[i],atmosphere.fog[i],t))}
  function polygon(points,c,seal=false){let arr=points.map(view), clipped=[];for(let i=0;i<arr.length;i++){let a=arr[i],b=arr[(i+1)%arr.length];if(a[2]>.18)clipped.push(a);if((a[2]>.18)!==(b[2]>.18)){let t=(.18-a[2])/(b[2]-a[2]);clipped.push(a.map((x,j)=>mix(x,b[j],t)))}}if(clipped.length<3)return;let pp=clipped.map(project);if(pp.every(p=>p[0]<0)||pp.every(p=>p[0]>W)||pp.every(p=>p[1]<0)||pp.every(p=>p[1]>H))return;ctx.beginPath();pp.forEach((v,i)=>i?ctx.lineTo(...v):ctx.moveTo(...v));ctx.closePath();ctx.fillStyle=css(c);ctx.fill();if(seal){ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=1.25;ctx.stroke()}}
  // Every track is projected against the terrain rather than a flat background.
  let lines=[];for(let face of [...surfaceFaces,...trailFaces,...waterFaces]){let [x,z]=face.centre,v=view([x,height(x,z),z]);if(v[2]>-8&&v[2]<350&&Math.abs(v[0])<Math.max(10,v[2]*W/F*.67+12))lines.push({p:face.points,d:v[2],c:face.c,water:waterSet.has(face)})}lines.sort((a,b)=>b.d-a.d);for(let l of lines)if(!l.water)polygon(l.p,fog(l.c,l.d),true);for(let l of lines)if(l.water)polygon(l.p,fog(l.c,l.d),true);
@@ -1075,7 +1094,7 @@ function render(now){if(mobile&&now-last<32){requestAnimationFrame(render);retur
  else if(state.first){let moving=state.speed>.2,step=moving?Math.abs(sin(state.phase*(state.gait===3?.5:1)))*[0,.045,.095,.15][state.gait]:0,sway=(moving?.016*sin(state.phase):0)+state.roll*.85,chin=.014*sin(state.phase)*clamp(state.speed,0,1),back=-.45;eye=[state.x+f[0]*back+side[0]*sway,y+3.19*currentHorse().scale+step+chin,state.z+f[2]*back+side[2]*sway];target=[state.x+f[0]*18+side[0]*state.bend*.38,y+1.45*currentHorse().scale+step,state.z+f[2]*18+side[2]*state.bend*.38]}else{let back=portrait?8.2:7.3;eye=[state.x-f[0]*back+side[0]*-3.5,y+4.0,state.z-f[2]*back+side[2]*-3.5];target=[state.x+f[0]*2.8,y+1.65,state.z+f[2]*2.8]}
  if(camX===null){[camX,camY,camZ]=eye}else{let a=Math.min(dt*(state.first?16:9),1);camX=mix(camX,eye[0],a);camY=mix(camY,eye[1],a);camZ=mix(camZ,eye[2],a)}
  eye=[camX,camY,camZ];eye[1]=Math.max(eye[1],height(eye[0],eye[2])+1.5);
- if(software){softRender(eye,target)}else{gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(loc.vp,false,matMul(perspective((portrait?70:60)*PI/180,canvas.width/canvas.height,.075,360),look(eye,target)));gl.uniform3fv(loc.eye,eye);drawLandscape(eye);data=[];wildlifeMesh();if(Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<65)janneMesh();horse();gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/6)}paintRain(now);renderTrailSigns(eye,target);if(frames++%(mobile?9:5)===0)drawMap();requestAnimationFrame(render)}
+ paintSky(eye,target,portrait);if(software){softRender(eye,target)}else{gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(loc.vp,false,matMul(perspective((portrait?70:60)*PI/180,canvas.width/canvas.height,.075,360),look(eye,target)));gl.uniform3fv(loc.eye,eye);gl.uniform3fv(loc.fogColor,atmosphere.fog);gl.uniform3fv(loc.lightColor,atmosphere.light);gl.uniform1f(loc.waterTime,natureClock);drawLandscape(eye);data=[];wildlifeMesh();if(Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<65)janneMesh();horse();gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/6)}paintRain(now);renderTrailSigns(eye,target);if(frames++%(mobile?9:5)===0)drawMap();requestAnimationFrame(render)}
 // Field recordings are mixed at their native tempo, with independently adjustable ambience.
 const soundFiles={walk:'audio/skritt.wav',trot:'audio/trav.wav',canter:'audio/galopp.wav',forest:'audio/forest.mp3',leaves:'audio/leaves.mp3',rain:'audio/rain.mp3',land:'audio/landning.wav'};
 const gaitTracks=['','walk','trot','canter'];
@@ -1162,12 +1181,21 @@ function ensureAudio(){
 }
 function startLayer(name){
  if(layers[name]||!soundBuffers[name]||!audio)return;
- const src=audio.createBufferSource(),gain=soundGain(0);src.buffer=soundBuffers[name];src.loop=true;src.connect(gain);src.start();layers[name]={src,gain};
+ const src=audio.createBufferSource(),gain=soundGain(0);src.buffer=seamlessLoop(soundBuffers[name],gaitTracks.includes(name)?.045:Math.min(3,soundBuffers[name].duration*.2));src.loop=true;src.connect(gain);src.start();layers[name]={src,gain};
 }
-function weather(){
- const goal=weatherMode==='rain'?1:weatherMode==='dry'?0:(natureClock%220>95&&natureClock%220<157?1:0);
- rainAmount=mix(rainAmount,goal,.024);$('#rainEffect').style.opacity=rainAmount;$('#game').classList.toggle('rainy',rainAmount>.35);
+// Crossfade the end into the beginning once, without playback timers.
+function seamlessLoop(input,seconds){
+ const overlap=Math.min(Math.floor(seconds*input.sampleRate),Math.floor(input.length/3));
+ if(overlap<2)return input;
+ const length=input.length-overlap,output=audio.createBuffer(input.numberOfChannels,length,input.sampleRate);
+ for(let c=0;c<input.numberOfChannels;c++){
+  const from=input.getChannelData(c),to=output.getChannelData(c);
+  for(let i=0;i<overlap;i++){const t=i/(overlap-1);to[i]=from[length+i]*(1-t)+from[i]*t}
+  to.set(from.subarray(overlap,length),overlap);
+ }
+ return output;
 }
+function weather(dt=0){let phase=(natureClock+35)%540,shower=clamp(Math.min((phase-205)/65,(410-phase)/100),0,1),goal=weatherMode==='rain'?1:weatherMode==='dry'?0:shower;rainAmount=mix(rainAmount,goal,1-Math.exp(-dt/12));$('#rainEffect').style.opacity=rainAmount;$('#game').classList.toggle('rainy',rainAmount>.35)}
 const rainCanvas=$('#rainEffect'),rainCtx=rainCanvas.getContext('2d');
 const drops=Array.from({length:115},(_,i)=>({x:(sin(i*41.7)*43758.5453)%1,y:(cos(i*13.2)*26245.25)%1,rate:.64+(i%7)*.09,len:9+i%13}));
 function paintRain(now){
@@ -1176,7 +1204,7 @@ function paintRain(now){
  for(let i=0;i<drops.length*rainAmount;i++){let p=drops[i],u=((p.x-now*.00010*p.rate)%1+1)%1,v=((p.y+now*.00060*p.rate)%1+1)%1,x=u*W,y=v*H;rainCtx.moveTo(x,y);rainCtx.lineTo(x-p.len*.17,y+p.len)}rainCtx.stroke();
 }
 function layerGain(name,value){
- let l=layers[name];if(l)l.gain.gain.setTargetAtTime(value,audio.currentTime,.12);
+ let l=layers[name];if(l)l.gain.gain.setTargetAtTime(value,audio.currentTime,gaitTracks.includes(name)?.18:1.2);
 }
 function syncHoofMedia(gesture=false){
  if(audioMode==='native'){startNative(gesture);return}
@@ -1246,7 +1274,7 @@ function resumeGameSound(){
  if(ensureAudio()){prepareSpeech();syncHoofMedia(true)}else useNativeMode(true);
 }
 $('#audioMode').onchange=e=>{if(e.target.value==='native')useNativeMode(true);else useLayeredMode()};
-$('#weather').onchange=e=>{weatherMode=e.target.value;if(weatherMode!=='auto')rainAmount=weatherMode==='rain'?1:0;weather();syncHoofMedia(true)};
+$('#weather').onchange=e=>{weatherMode=e.target.value;weather();syncHoofMedia(true)};
 $('#hoofVolume').oninput=e=>{hoofVolume=+e.target.value/100;syncHoofMedia()};
 $('#natureVolume').oninput=e=>{natureVolume=+e.target.value/100;syncHoofMedia()};
 $('#testAudio').onclick=()=>{if(!soundOn)setSound(true);else resumeGameSound();paintSoundState()};
@@ -1261,7 +1289,7 @@ $('#voiceFile').onchange=async e=>{
  }catch(err){status.textContent='Kunde inte läsa filen. Välj ett kort MP3-, M4A- eller WAV-klipp.'}
 };
 $('#sound').onclick=()=>{if(soundOn&&audioMode==='native'&&nativeBlocked){nativeBlocked=false;nativeKey='';startNative(true)}else setSound(!soundOn)};
-useNativeMode(false);
+useLayeredMode();
 $('#mapToggle').onclick=()=>{let big=$('.map').classList.toggle('expanded');$('#mapToggle').setAttribute('aria-expanded',String(big));$('#mapToggle').setAttribute('aria-label',big?'Förminska kartan':'Förstora kartan')};
 function pause(){if(!state.started||state.dismounted||!$('#finished').classList.contains('hidden'))return;state.paused=!state.paused;held={};resetJoystick();$('#paused').classList.toggle('hidden',!state.paused)}
 const RIDE_KEY='magic-trail-ride-v11';
