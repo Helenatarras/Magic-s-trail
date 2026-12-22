@@ -989,11 +989,11 @@ function update(dt){
  state.speed=mix(state.speed,gaitSpeed[state.gait],Math.min(1,dt*2.7));state.speed=yieldForEncounters(state.speed);
  let plan=guidedPlan(dt,turn);
  if(plan){turn=plan.turn;state.speed=plan.speed;}
- let targetBend=clamp(turn*1.85,-1,1),lean=targetBend*(.028+.095*clamp(state.speed/8.5,0,1));
+ let targetBend=clamp(turn,-1,1),lean=targetBend*(.028+.095*clamp(state.speed/8.5,0,1));
  if(jumpTime>=0){targetBend*=.28;lean*=.3}
  state.bend=mix(state.bend,targetBend,1-Math.exp(-dt*4.8));
  state.roll=mix(state.roll,lean,1-Math.exp(-dt*4.4));
- if(plan){state.heading=plan.heading;state.turnRate=0}else{let wantedRate=turn*(state.speed>5?1.35:state.speed>1?1.65:1.85);state.turnRate=mix(state.turnRate,wantedRate,1-Math.exp(-dt*7));state.heading+=state.turnRate*dt}
+ if(plan){state.heading=plan.heading;state.turnRate=0}else{let wantedRate=state.bend*(state.speed>5?.85:state.speed>1?1.05:1.2);state.turnRate=mix(state.turnRate,wantedRate,1-Math.exp(-dt*2.7));state.heading+=state.turnRate*dt}
  // As soon as the horse reaches the obstacle's safe takeoff line, either honour
  // the queued command or quietly halt. No ground-level clipping through logs.
  const next=aheadObstacle(20,true);
@@ -1089,7 +1089,7 @@ function softRender(eye,target){
 
 }
 
-function render(now){if(mobile&&now-last<32){requestAnimationFrame(render);return}let dt=clamp((now-last)/1000,0,.16);last=now;update(dt);syncHoofMedia();resize();let y=height(state.x,state.z)+state.air,h=state.heading,delta=Math.atan2(sin(h-camHeading),cos(h-camHeading));camHeading+=delta*(1-Math.exp(-dt*7.0));let f=[sin(camHeading),0,cos(camHeading)],side=[cos(camHeading),0,-sin(camHeading)],portrait=canvas.clientWidth<canvas.clientHeight,eye,target;
+function render(now){if(mobile&&now-last<32){requestAnimationFrame(render);return}let dt=clamp((now-last)/1000,0,.16);last=now;update(dt);syncHoofMedia();resize();let y=height(state.x,state.z)+state.air,h=state.heading,delta=Math.atan2(sin(h-camHeading),cos(h-camHeading));camHeading+=delta*(1-Math.exp(-dt*3.2));let f=[sin(camHeading),0,cos(camHeading)],side=[cos(camHeading),0,-sin(camHeading)],portrait=canvas.clientWidth<canvas.clientHeight,eye,target;
  if(state.dismounted){let back=portrait?6.0:5.0;eye=[state.x-back,height(state.x-back,state.z-2.3)+1.7,state.z-2.3];target=[state.x,y+1.43,state.z+.05];}
  else if(state.first){let moving=state.speed>.2,step=moving?Math.abs(sin(state.phase*(state.gait===3?.5:1)))*[0,.045,.095,.15][state.gait]:0,sway=(moving?.016*sin(state.phase):0)+state.roll*.85,chin=.014*sin(state.phase)*clamp(state.speed,0,1),back=-.45;eye=[state.x+f[0]*back+side[0]*sway,y+3.19*currentHorse().scale+step+chin,state.z+f[2]*back+side[2]*sway];target=[state.x+f[0]*18+side[0]*state.bend*.38,y+1.45*currentHorse().scale+step,state.z+f[2]*18+side[2]*state.bend*.38]}else{let back=portrait?8.2:7.3;eye=[state.x-f[0]*back+side[0]*-3.5,y+4.0,state.z-f[2]*back+side[2]*-3.5];target=[state.x+f[0]*2.8,y+1.65,state.z+f[2]*2.8]}
  if(camX===null){[camX,camY,camZ]=eye}else{let a=Math.min(dt*(state.first?16:9),1);camX=mix(camX,eye[0],a);camY=mix(camY,eye[1],a);camZ=mix(camZ,eye[2],a)}
@@ -1428,7 +1428,7 @@ function moveJoystick(e){
  joyKnob.style.transform='translate('+dx+'px,'+dy+'px)';
  const x=dx/r,y=-dy/r;
  // A small centre dead zone prevents accidental turns; the rest is analogue.
- joyX=Math.sign(x)*Math.pow(Math.max(0,(Math.abs(x)-.045)/.955),.76);
+ joyX=Math.sign(x)*Math.pow(Math.max(0,(Math.abs(x)-.08)/.92),1.55);
  // Vertical intent changes the gait. Releasing keeps the chosen gait, so long rides
  // do not require holding the thumb down.
  if(Math.abs(y)>.43&&Math.abs(y)>Math.abs(x)*1.45){
@@ -1443,3 +1443,4 @@ const codes=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyS','KeyA'
 window.addEventListener('keydown',e=>{if(!codes.includes(e.code)||!state.started)return;e.preventDefault();held[e.code]=true;if(e.repeat)return;if(e.code==='Escape'){pause();return}if(state.paused)return;if(['ArrowUp','KeyW'].includes(e.code))selectGait(state.gait+1);if(['ArrowDown','KeyS'].includes(e.code))selectGait(state.gait-1);if(e.code.startsWith('Digit'))selectGait(+e.code.slice(-1));if(e.code==='Space')jump();if(e.code==='KeyC')turnCamera();if(e.code==='KeyH')returnToJanne(true);resumeGameSound()});
 window.addEventListener('keyup',e=>held[e.code]=false);window.addEventListener('blur',()=>{held={};resetJoystick()});
 updateCourseHUD();refreshTrailUI();requestAnimationFrame(render);
+
