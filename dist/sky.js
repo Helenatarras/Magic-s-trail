@@ -50,7 +50,7 @@ function paintSky(eye,target,portrait){
  atmosphere.fog=blend3(horizon,blend3([.65,.69,.66],[.12,.17,.27],night),.37);
  let sunAngle=2.15+(day-350)*TAU/1200,sun=skyDirection(sunAngle,elevation),moon=skyDirection(sunAngle+PI,-elevation*.8+.09);
  atmosphere.sun=sun;atmosphere.moon=moon;
- const forward=norm(sub(target,eye)),right=norm(cross(forward,[0,1,0])),up=cross(right,forward),F=H/(2*Math.tan((portrait?70:60)*PI/360));
+ const forward=norm(sub(target,eye)),right=norm(cross(forward,[0,1,0])),up=cross(right,forward),F=H/(2*Math.tan(ridingFov(portrait)*PI/360));
  let horizonY=H*.5+F*forward[1]/Math.max(.15,Math.hypot(forward[0],forward[2]));
  let g=skyCtx.createLinearGradient(0,0,0,H);g.addColorStop(0,skyRgb(top));g.addColorStop(clamp(horizonY/H,.25,.83),skyRgb(horizon));g.addColorStop(1,skyRgb(atmosphere.fog));skyCtx.fillStyle=g;skyCtx.fillRect(0,0,W,H);
  let sunP=skyProject(sun,forward,right,up,F,W,H),moonP=skyProject(moon,forward,right,up,F,W,H);
