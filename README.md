@@ -18,9 +18,9 @@ python3 -m http.server 8000 --directory dist
 
 Den här kopian motsvarar version 20 i ChatGPT Sites. GitHub och Sites synkroniseras inte automatiskt genom denna import. Skapa gärna en egen gren för ändringar och använd pull requests för samarbete.
 
-## Lokala ljudfiler för den här grenen
+## Ljudfiler i den här grenen
 
-De nya ljuden kräver lokala filer. [Mixkits licens](https://mixkit.co/license/modal/sfxFree/) tillåter användning i spel men begränsar distribution med källkod. Se [ljudkällorna](dist/audio/credits.txt). Lägg de bearbetade ljuden på följande sökvägar för att testa alla ljudfunktioner.
+De bearbetade ljuden ingår i spelet med särskilt tillstånd enligt projektägaren. Se [ljudkällorna](dist/audio/credits.txt).
 
 - `dist/audio/dag.mp3`
 - `dist/audio/natt.mp3`
