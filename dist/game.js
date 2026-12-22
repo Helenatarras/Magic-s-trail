@@ -163,7 +163,7 @@ function buildingFaces(b){
   let a=P(u,h+.025,side*Z),b=P(u,Y+.025,0),c=P(u+.045,Y+.025,0),d=P(u+.045,h+.025,side*Z);faces.push([[a,b,c,d],col(roof,1.14)]);
  }
  // The photographed house has dark timber in its upper gables.
- if(kind==='home')for(let t of [-X,X]){let off=t<0?-.04:.04;faces.push([[P(t+off,h, -Z),P(t+off,h,Z),P(t+off,Y,0)],rgba(47,43,38)])}
+ if(kind==='home'||kind==='outbuilding')for(let t of [-X,X]){let off=t<0?-.04:.04;faces.push([[P(t+off,h, -Z),P(t+off,h,Z),P(t+off,Y,0)],rgba(47,43,38)])}
  return faces;
 }
 function house(e,n,w,d,h,wall,roof,doorX=0,kind='generic',angle=0){let [x,z]=geo(e,n),b={x,z,w,d,h,wall,roof,doorX,kind,angle};buildings.push(b);for(let [ps,c] of buildingFaces(b))for(let i=1;i<ps.length-1;i++)tri(ps[0],ps[i],ps[i+1],c,false);obstacles.push({x,z,rx:w/2+.6,rz:d/2+.6,angle})}
@@ -173,7 +173,7 @@ house(3,15,20,8,3.7,rgba(151,57,45),rgba(112,117,112),4,'red');
 house(24,-7,11,17,4.2,rgba(231,231,211),rgba(65,62,56),-3,'home',.42);
 // The aerial view and garden photographs show a lower adjoining wing on the dwelling.
 house(28,-16,10,6,2.7,rgba(231,231,211),rgba(65,62,56),0,'home',.20);
-house(3,-15,10,7,2.6,rgba(213,207,181),rgba(100,104,97));
+house(3,-15,10,7,2.6,rgba(226,224,208),rgba(100,104,97),0,'outbuilding');
 // Terrain-following yard and oval sand riding area west of the farm.
 const surfaceFaces=[];
 function surface(ps,c){let pts=ps.map(([x,z])=>[x,Math.max(height(x,z),meshHeight(x,z))+.06,z]),centre=ps.reduce((a,p)=>[a[0]+p[0]/ps.length,a[1]+p[1]/ps.length],[0,0]);surfaceFaces.push({points:pts,c,centre});for(let i=1;i<pts.length-1;i++)tri(pts[0],pts[i],pts[i+1],c,false)}
@@ -224,6 +224,17 @@ function gardenBush(x,z,r,flowers=false){
   sceneryFace([[x+dx,y,z+dz-r*.45],[x+dx,y,z+dz+r*.45],[x+dx,y+h,z+dz]],col(green,.92));
   if(flowers)for(let k=0;k<3;k++){let q=j*2.7+k*2.1,fx=x+dx+cos(q)*r*.20,fz=z+dz+sin(q)*r*.20,fy=y+h*(.62+k*.10),c=rgba(239,235,216);sceneryFace([[fx-.12,fy,fz],[fx+.12,fy,fz],[fx,fy+.18,fz]],c);sceneryFace([[fx,fy,fz-.12],[fx,fy,fz+.12],[fx,fy+.18,fz]],c)}
  }
+}
+// Open-sided shelter at the courtyard end of the white stable. The photographs
+// show a dark timber frame, a pale back wall and a grey corrugated lean-to roof.
+{
+ let left=-7,right=2,front=-6,back=-11,y=height(0,0),wood=rgba(57,53,46),roof=rgba(113,119,115);
+ let high=y+3.45,low=y+2.9;
+ sceneryFace([[left,low,front],[right,low,front],[right,high,back],[left,high,back]],roof);
+ sceneryFace([[left,low-.14,front],[right,low-.14,front],[right,high-.14,back],[left,high-.14,back]],rgba(57,58,51));
+ for(let x of [left,-2.5,right]){sceneryBox(x,y,front,.18,2.9,.18,wood);obstacles.push({x,z:front,r:.23})}
+ sceneryBox((left+right)/2,y+2.73,front,right-left,.18,.18,wood);
+ for(let x=left+.3;x<right;x+=.5)sceneryFace([[x,low+.02,front],[x+.04,low+.02,front],[x+.04,high+.02,back],[x,high+.02,back]],col(roof,1.14));
 }
 // White climbing roses and shrub islands on the gravel side of the red wing.
 for(let x of [-11,-7.2,-3.5])gardenBush(x,10.45,1.25,true);
