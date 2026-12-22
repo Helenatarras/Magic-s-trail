@@ -1,0 +1,189 @@
+:root{--ink:#102e27;--honey:#ffdb91;--glass:#102d27ed;--edge:#fff0c336}
+body{font-family:"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#sky{background:radial-gradient(ellipse at 68% 29%,#fff8cb 0%,#ffe8aa88 8%,transparent 34%),linear-gradient(#66abc6,#fae8c5 46%,#d1cd9b 65%,#688349)}
+.vignette{background:linear-gradient(#152f3844,transparent 25%,transparent 70%,#07171366)}
+#welcome{background:radial-gradient(ellipse at 22% 25%,#8d744840,transparent 58%),linear-gradient(120deg,#1d3c32,#0a201f);padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.intro{width:min(930px,100%);grid-template-columns:49% 51%;background:linear-gradient(145deg,#244837,#102b25);box-shadow:0 24px 80px #04151399;max-height:100%}
+.photo img{object-position:center 21%}
+.photo:after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,#172e2666,transparent 40%)}
+.intro-content{padding:clamp(20px,4vw,46px)}
+.intro h2{color:#fff2cf;font-size:clamp(48px,6.6vw,82px);font-style:italic;line-height:.95}
+.eyebrow{font-weight:650;color:var(--honey)}
+.horse-choices label{padding:13px 8px;gap:4px;background:#0b241e99;border-radius:13px}
+.horse-choices label:has(input:checked){background:#f2cf791a;border-color:var(--honey)}
+.horse-choices label:focus-within{outline:2px solid ivory}
+.horse-choices input{opacity:0}
+.horse-choices label:has(:checked):after{content:'✓';position:absolute;right:8px;top:6px;color:var(--honey);font-weight:bold}
+.horse-swatch{width:29px;height:29px;box-shadow:0 0 0 3px #ffffff12}
+.primary,.gaits button.selected{background:linear-gradient(120deg,#ffe6ab,#eab96d);color:#182b21}
+.primary{border-radius:15px;min-height:51px;align-items:center;font-size:18px}
+.small{text-align:center;color:#d0d6bc;font-size:13px}
+.overlay button{touch-action:manipulation}
+.pausecard{width:min(410px,100%);padding:24px;background:linear-gradient(160deg,#203f33,#102922)}
+.pausecard p#stats,.pausecard p#result{color:var(--honey);margin-bottom:14px}
+.options label{display:flex;align-items:center;min-height:44px;gap:10px;font-size:15px}
+.options input{width:21px;height:21px;accent-color:#e4ba70}
+.pausecard details{border:1px solid var(--edge);border-radius:12px;padding:12px;margin:10px 0}
+summary{cursor:pointer}
+.pausecard details p{margin:12px 0 0}
+.brand,.map,.tools button,.gaits,.course-hud{background:var(--glass);border:1px solid var(--edge);box-shadow:0 5px 16px #0f201d26}
+.brand{border-radius:18px}
+.brand h1{font-style:italic}
+.brand span{display:block;letter-spacing:0}
+.tools button{min-width:44px;min-height:44px;border-radius:15px}
+.course-hud{border-radius:16px;gap:0;max-width:min(274px,calc(100% - 150px));padding:4px 11px 9px}
+.course-score,.course-next{background:none;border:0;box-shadow:none;padding:0;max-width:100%;min-height:32px}
+.course-score{width:100%;white-space:nowrap;gap:7px}
+.course-score>span:first-child{display:none}
+.course-score strong:after{content:' p';font-size:13px}
+.course-score #courseCount{font-size:12px}
+#rideTime{font-size:12px;margin-left:auto;color:#dddcc8}
+.course-next{display:flex;align-items:center;color:#fce0a4;font-size:13px;line-height:1.3;min-height:27px;padding-bottom:4px}
+.course-next.ready{border:0;background:transparent;color:#aff2c2;font-weight:700}
+.trail-actions button{min-height:39px;border-radius:10px;background:#ffffff0c;padding:6px 10px}
+.trail-actions button[aria-pressed=true]{border-color:#cdddb34a;color:#d3edc5}
+.trail-actions button[aria-pressed=true]:before{content:'●';color:#9ed595;margin-right:6px}
+.course-notice.visible{position:absolute;top:calc(100% + 6px);left:0;min-width:156px}
+#hint{top:12%;width:max-content;max-width:38vw;background:var(--glass);z-index:1}
+.map{border-radius:18px;width:144px}
+.map.expanded{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(520px,92vw,calc(94dvh - 60px));z-index:4;box-shadow:0 0 0 150vmax #081b1bd6}
+.map.expanded:before{display:block;content:'Ritten pausad · Tryck för att stänga';font-size:13px;text-align:center;padding:5px 0 10px}
+#game:has(.expanded) :is(.controls,.course-hud,header){pointer-events:none}
+
+.controls{width:min(900px,calc(100% - 40px));align-items:center}
+.controls .jump{width:112px;height:90px;border-radius:32px;font-size:30px;font-weight:600;line-height:1;background:var(--glass);border:2px solid #fff1bd80;box-shadow:0 6px 18px #091e1659}
+.jump span{display:block;font-size:16px;margin-top:3px}
+.controls .jump.ready{background:#ffda8b;color:#172d20;border-color:#fff1b1}
+.controls .jump.perfect{background:#aaf3bc;border-color:#e1ffbd;box-shadow:0 0 0 6px #baffae55}
+.controls .jump:disabled{opacity:.68}
+.controls .gaits{border-radius:20px;gap:2px}
+.gaits button{height:48px;min-width:72px;font-size:14px;border-radius:15px}
+.keyboard{font-size:12px;text-shadow:0 1px 3px #000}
+@media(max-width:850px){
+ .course-hud{padding:4px 8px 7px;min-width:173px}
+ .course-score strong{font-size:18px}
+ .map:not(.expanded){width:112px}
+ .controls{width:calc(100% - 24px)}
+ .gaits button{min-width:0;padding:0 9px}
+ .tools button{padding:6px}
+ .tools #camera span,.tools #sound span{display:none}
+ .intro-content{padding:20px}
+ .horse-choices label{padding:9px 5px}
+}
+@media(max-width:600px) and (orientation:portrait){
+ .intro{max-width:430px;max-height:100%}
+ .intro .photo{height:clamp(145px,36dvh,350px);flex:none}
+ .photo img{object-position:50% 19%}
+ .intro h2{font-size:clamp(35px,11vw,52px);margin-bottom:11px}
+ .intro-content>p:not(.eyebrow):not(.small){line-height:1.36;margin-bottom:12px}
+ .intro-content{padding:17px}
+ .horse-choices small{font-size:10px}
+ .horse-picker{margin-bottom:12px}
+ .horse-swatch{width:24px;height:24px}
+ .small{margin-top:9px}
+ .tools button{min-width:43px;min-height:44px}
+ header{gap:4px}
+ .brand{padding-right:7px}
+ .brand span{max-width:33vw;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+ .brand h1{font-size:17px}
+ .course-hud{max-width:calc(100% - 142px)}
+ .controls{grid-template-columns:1fr 1fr;gap:10px;bottom:max(12px,env(safe-area-inset-bottom))}
+ .controls .gaits{grid-row:2;max-width:100%}
+ .gaits button{height:44px;padding:0 4px;font-size:13px}
+ .controls .joystick{width:110px;height:110px}
+ .controls .joy-knob{width:46px;height:46px}
+ #hint{top:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 194px);max-width:89vw;padding:7px 12px;font-size:12px}
+ .controls .jump{width:98px;height:90px}
+ .actions{align-self:center}
+}
+@media(max-height:730px) and (orientation:portrait){
+ .intro .photo{height:27dvh}
+ .intro-content>p:not(.eyebrow):not(.small){display:none}
+ .controls .joystick{width:88px;height:88px}
+ .controls .jump{width:88px;height:76px}
+ #hint{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 164px)}
+}
+@media(max-width:365px){
+ .brand img{display:none}
+ .brand{padding:6px 9px}
+ .map:not(.expanded){width:99px}
+ .map>div{font-size:9px;gap:2px}
+ .course-hud{max-width:calc(100% - 128px)}
+ .course-score{gap:4px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ .intro{width:min(755px,100%);display:grid;grid-template-columns:43% 57%;max-width:none;max-height:100%}
+ .intro .photo{min-height:100%;height:auto}
+ .intro-content{padding:12px 18px}
+ .intro h2{font-size:34px;margin-bottom:8px}
+ .intro-content>p:not(.eyebrow):not(.small),.horse-picker legend,.eyebrow,.keyboard{display:none}
+ .horse-picker{margin-bottom:8px}
+ .horse-choices label{padding:6px}
+ .primary{min-height:44px;padding:10px}
+ header,.course-hud{left:max(10px,env(safe-area-inset-left))}
+ header,.map:not(.expanded){right:max(10px,env(safe-area-inset-right))}
+ header{top:max(6px,env(safe-area-inset-top))}
+ .brand{padding:3px 9px 3px 3px}
+ .brand img{width:36px;height:36px}
+ .brand h1{font-size:17px}
+ .map:not(.expanded){width:96px;top:57px}
+ .map>div{font-size:9px;gap:2px}
+ .course-hud{top:57px;max-width:196px}
+ .course-score{min-height:26px}
+ .course-next{font-size:12px;min-height:21px}
+ .controls{display:flex;bottom:max(6px,env(safe-area-inset-bottom));width:calc(100% - max(24px,env(safe-area-inset-left)*2,env(safe-area-inset-right)*2))}
+ .controls .joystick{width:85px;height:85px}
+ .controls .joy-knob{width:36px;height:36px}
+ .controls .jump{height:71px;width:85px;border-radius:23px}
+ .controls .gaits{width:auto;margin:0;align-self:end}
+ .gaits button{height:42px;padding:0 10px;min-width:0}
+ #hint{top:5%;max-width:40vw;font-size:12px}
+ .pausecard{padding:16px}
+ .pausecard h2{font-size:27px;margin-bottom:8px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+#badges{font-size:13px;font-weight:600;white-space:pre-wrap;line-height:1.8;color:#f6dfa6;border-block:1px solid var(--edge);padding:8px 0;margin-bottom:8px}
+#game:has(.expanded) :is(.controls,.course-hud,header,#hint){visibility:hidden}
+#game:has(#welcome:not(.hidden)) :is(header,.controls,.course-hud,.map){visibility:hidden}
+#game:has(#dismountedPanel:not(.hidden)) .course-hud{display:none}
+@media(min-width:601px) and (max-width:760px){.controls .jump{width:91px}.gaits button{min-width:0}}
+@media(max-height:520px) and (orientation:landscape){.course-notice.visible{min-width:0}.controls{gap:4px}#hint{max-width:34vw}}
+
+#sky{width:100%;height:100%;pointer-events:none}
+
+/* A quieter riding view, with reachable controls on portrait phones. */
+.pause-trail{width:100%;min-height:44px;padding:10px 12px;margin:0 0 10px;text-align:left}
+.pause-trail[aria-pressed=true]{color:#f2d89e;border-color:#e5cc98}
+@media (max-width:600px) and (orientation:portrait){
+ header{top:max(10px,env(safe-area-inset-top));left:auto;right:10px;z-index:2}
+ .brand{display:none}.tools{gap:5px}
+ .tools button,.tools #camera{width:44px;height:44px;min-width:44px;padding:0;font-size:19px;border-radius:14px;background:#172e25dc}
+ .tools #camera span,.tools span{display:none}
+ .course-hud{top:max(10px,env(safe-area-inset-top));left:10px;max-width:calc(100% - 164px);gap:5px}
+ .course-score{min-height:44px;padding:7px 10px;gap:6px;border-radius:14px}
+ .course-score strong{font-size:18px}.course-score>span{font-size:11px}.course-score #courseCount{padding-left:6px}
+ .course-next,.course-notice{font-size:12px;max-width:190px;padding:6px 9px;border-radius:10px}
+ .trail-actions button{min-height:44px}
+ .map{right:10px;top:max(64px,calc(env(safe-area-inset-top) + 54px));width:94px;padding:4px;border-radius:12px}
+ .map>div{display:none}.map.expanded{width:min(300px,calc(100% - 20px))}.map.expanded>div{display:flex}.map-expand{font-size:14px}
+ #hint{top:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 183px);max-width:75%;font-size:12px;padding:7px 12px}
+ .controls{bottom:max(12px,env(safe-area-inset-bottom));width:calc(100% - 24px);gap:8px}
+ .gaits{max-width:340px;padding:3px;border-radius:14px}.gaits button{height:44px;font-size:12px}
+ .joystick{width:112px;height:112px;background:#172e25b8}.steer{min-width:112px}.joy-knob{width:48px;height:48px}.joy-mark{font-size:21px}
+ .actions{gap:6px;margin-bottom:0}.actions button{height:54px;min-width:48px;border-radius:15px}.actions .jump{min-width:76px}
+}
+@media (max-width:340px) and (orientation:portrait){
+ .course-score>span:first-child{display:none}.course-hud{max-width:calc(100% - 160px)}
+ .joystick{width:100px;height:100px}.steer{min-width:100px}
+}
+
+@media (max-width:600px) and (orientation:portrait){#home{display:none}.course-score #rideTime{display:none}.course-hud #trailToggle{display:none}}
+
+.nature-cue{color:#d9ebc8;font-size:13px;font-weight:600;line-height:1.25;margin-top:5px}.nature-cue.hidden{display:none}
+
+/* Hampus: större joystick och mjukare analog styrning, anpassad till den kompakta mobilvyn. */
+.controls .joystick{width:148px;height:148px}.controls .steer{min-width:148px}.controls .joy-knob{width:58px;height:58px}
+@media(max-width:340px){.controls .joystick{width:132px;height:132px}.controls .steer{min-width:132px}}
+@media(max-height:700px) and (orientation:portrait){.controls .joystick{width:124px;height:124px}.controls .steer{min-width:124px}.controls .joy-knob{width:50px;height:50px}}
+@media(max-height:500px) and (orientation:landscape){.controls .joystick{width:122px;height:122px}.controls .steer{min-width:122px}.controls .joy-knob{width:50px;height:50px}}
