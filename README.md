@@ -20,7 +20,7 @@ Den här grenen bygger vidare på version 20 från ChatGPT Sites. GitHub och Sit
 
 ## Spela
 
-Välj Maggie, Mirre eller Qimra. En ny ritt börjar i fri ridning. Utforska dalens 840 × 840 meter och hitta åtta utflyktsmål (blå diamanter på kartan). Följ leden aktiverar stighjälpen och flyttar dig till närmaste stig om du är mer än fyra meter bort. Välj gångart med knapparna eller 0–3. Styr med joysticken eller WASD. Med stighjälp följer hästen leden. Stäng av den för fri ridning. Kartan pausar ritten när den är förstorad.
+Välj Maggie, Mirre eller Qimra. En ny ritt börjar med stighjälpen på. Skyltar och gul vägvisning visas även i fri ridning. Staket har öppningar där lederna korsar dem och går inte att rida igenom. Utforska dalens 840 × 840 meter och hitta åtta utflyktsmål (blå diamanter på kartan). Följ leden aktiverar stighjälpen och flyttar dig till närmaste stig om du är mer än fyra meter bort. Välj gångart med knapparna eller 0–3. Styr med joysticken eller WASD. Med stighjälp följer hästen leden. Stäng av den för fri ridning. Kartan pausar ritten när den är förstorad.
 
 Tryck Hoppa eller mellanslag inom 18 meter på leden eller 12 meter vid fri ridning. Grönt betyder att ett hopp i fart ger bonus (6–11 m). Serien ger 25, 50, 75 och därefter 100 bonuspoäng per perfekt nytt hinder. Efter 12 hinder går leden hem till stallet. Hopphjälpen i pausmenyn ger grundpoäng. Tryck C för att byta kamera och dra i landskapet i vyn utifrån för att se dig omkring.
 
@@ -56,3 +56,5 @@ De bearbetade ljuden ingår i spelet med särskilt tillstånd enligt projektäga
 - `dist/audio/latt-regn.mp3`
 - `dist/audio/kraftigt-regn.mp3`
 - `dist/audio/aska.mp3`
+
+Kör `node tests/audio-assets.cjs` med FFmpeg för att kontrollera att samtliga ljudfiler som används kan avkodas och hörs (reservspårets tystnad är avsiktlig). Provlyssna på de enskilda inspelningarna under Ljud och väder.

@@ -179,3 +179,11 @@ summary{cursor:pointer}
 }
 
 @media (max-width:600px) and (orientation:portrait){#home{display:none}.course-score #rideTime{display:none}.course-hud #trailToggle{display:none}}
+
+.nature-cue{color:#d9ebc8;font-size:13px;font-weight:600;line-height:1.25;margin-top:5px}.nature-cue.hidden{display:none}
+
+/* Hampus: större joystick och mjukare analog styrning, anpassad till den kompakta mobilvyn. */
+.controls .joystick{width:148px;height:148px}.controls .steer{min-width:148px}.controls .joy-knob{width:58px;height:58px}
+@media(max-width:340px){.controls .joystick{width:132px;height:132px}.controls .steer{min-width:132px}}
+@media(max-height:700px) and (orientation:portrait){.controls .joystick{width:124px;height:124px}.controls .steer{min-width:124px}.controls .joy-knob{width:50px;height:50px}}
+@media(max-height:500px) and (orientation:landscape){.controls .joystick{width:122px;height:122px}.controls .steer{min-width:122px}.controls .joy-knob{width:50px;height:50px}}

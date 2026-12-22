@@ -156,12 +156,12 @@ function boardTexture(s){
 }
 
 function drawWaymarks(){
-  if(!state.started||state.dismounted||!guideOn)return;
+  if(!state.started||state.dismounted)return;
   refreshRouteVisual();
   const boards=[];
   data=[];
   for(const s of routeSigns){
-    if(boards.some(b=>Math.hypot(s.x-b.s.x,s.z-b.s.z)<8))continue;
+    if(boards.some(b=>Math.hypot(s.x-b.s.x,s.z-b.s.z)<6))continue;
     const y=height(s.x,s.z),a=cos(s.h),b=sin(s.h);
     const point=(u,v,d)=>[s.x-a*u+b*d,y+v,s.z+b*u+a*d];
     transform=p=>point(...p);

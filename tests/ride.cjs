@@ -15,8 +15,7 @@ const path=require('node:path');
  await snap('intro');
  await page.tap('#start');
  await page.tap('#sound');
- assert(await page.evaluate(()=>!guideOn));
- if(await page.locator('#trailToggle').isVisible()){await page.tap('#trailToggle')}else{await page.tap('#menu');await page.tap('#trailTogglePause');await page.tap('#resume')}
+ assert(await page.evaluate(()=>guideOn));
  await page.tap('[data-gait="3"]');
  await page.tap('#mapToggle');
  const frozen=await page.evaluate(()=>state.x);
