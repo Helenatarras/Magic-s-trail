@@ -150,6 +150,8 @@ function buildingFaces(b){
  let faces=[[[a,bb,B,A],wall],[[bb,c,C,B],col(wall,.79)],[[c,e,E,C],wall],[[e,a,A,E],col(wall,.86)],[[A,B,g,f],roof],[[C,E,f,g],col(roof,.83)],[[A,E,f],wall],[[B,C,g],wall]];
  let trim=kind==='stable'?rgba(65,67,61):rgba(230,229,211),glass=rgba(39,48,44);
  for(let side of [-1,1])for(let u=-X+2;u<X-1;u+=kind==='stable'?5.4:kind==='red'?6.1:4.2){let v=side*(Z+.035),bottom=kind==='stable'?h*.42:h*.31,top=kind==='stable'?h*.66:h*.67,half=kind==='stable'?.55:kind==='red'?1.35:.66;
+  // Leave the doorway clear rather than drawing a window behind it.
+  let doorSide=kind==='red'?-1:1;if(side===doorSide&&Math.abs(u-clamp(doorX,-X+1,X-1))<half+.9)continue;
   faces.push([[P(u-half-.12,bottom-.12,v),P(u+half+.12,bottom-.12,v),P(u+half+.12,top+.12,v),P(u-half-.12,top+.12,v)],trim]);
   v=side*(Z+.05);faces.push([[P(u-half,bottom,v),P(u+half,bottom,v),P(u+half,top,v),P(u-half,top,v)],glass]);
   if(kind!=='stable')faces.push([[P(u-.035,bottom,v+side*.01),P(u+.035,bottom,v+side*.01),P(u+.035,top,v+side*.01),P(u-.035,top,v+side*.01)],trim]);
@@ -158,6 +160,17 @@ function buildingFaces(b){
  faces.push([[P(u-.78,0,v),P(u+.78,0,v),P(u+.78,h*.8,v),P(u-.78,h*.8,v)],trim]);
  v=doorSide*(Z+.085);faces.push([[P(u-.70,.02,v),P(u+.70,.02,v),P(u+.70,h*.78,v),P(u-.70,h*.78,v)],door]);
  if(kind==='red'){v=doorSide*(Z+.10);for(let dx of [-.35,.35])faces.push([[P(u+dx-.24,h*.51,v),P(u+dx+.24,h*.51,v),P(u+dx+.24,h*.68,v),P(u+dx-.24,h*.68,v)],glass])}
+ // Red vertical timber cladding and the two framed windows on the outer gable.
+ if(kind==='red'){
+  let boards=col(wall,.83);
+  for(let side of [-1,1])for(let u=-X+.3;u<X;u+=.34){let v=side*(Z+.012);faces.push([[P(u,.03,v),P(u+.025,.03,v),P(u+.025,h-.02,v),P(u,h-.02,v)],boards])}
+  for(let v of [-D*.23,D*.23]){
+   let u=-X-.04,lo=h*.32,hi=h*.68,half=.55;
+   faces.push([[P(u,lo-.12,v-half-.12),P(u,lo-.12,v+half+.12),P(u,hi+.12,v+half+.12),P(u,hi+.12,v-half-.12)],trim]);
+   u=-X-.055;faces.push([[P(u,lo,v-half),P(u,lo,v+half),P(u,hi,v+half),P(u,hi,v-half)],glass]);
+   u=-X-.065;faces.push([[P(u,lo,v-.03),P(u,lo,v+.03),P(u,hi,v+.03),P(u,hi,v-.03)],trim]);
+  }
+ }
  // Thin seams evoke the corrugated grey metal roofs in the photographs.
  if(kind==='stable'||kind==='red')for(let u=-X+.3;u<X;u+=.48)for(let side of [-1,1]){
   let a=P(u,h+.025,side*Z),b=P(u,Y+.025,0),c=P(u+.045,Y+.025,0),d=P(u+.045,h+.025,side*Z);faces.push([[a,b,c,d],col(roof,1.14)]);
