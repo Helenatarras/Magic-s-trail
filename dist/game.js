@@ -59,7 +59,7 @@ const pathsRaw=[
  {w:3.2,pts:[[-260,208],[-267,191],[-264,165],[-248,140],[-219,116],[-189,98],[-154,71],[-120,38]]},
  {w:3.2,pts:[[264,57],[268,80],[266,105],[255,130],[240,155]]},
  // A quiet approach from the road to the stable yard and finish.
- {w:3.1,pts:[[32,15],[25,11],[18,6],[8,5],[3,8],[.5,9]]}
+ {w:3.1,yard:true,pts:[[32,15],[25,11],[18,6],[8,5],[3,8],[.5,9]]}
 ].map(p=>({...p,pts:p.pts.map(v=>geo(...v))}));
 function sample(pts){let out=[];for(let i=0;i<pts.length-1;i++){let p0=pts[Math.max(0,i-1)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(pts.length-1,i+2)],n=Math.ceil(Math.hypot(p2[0]-p1[0],p2[1]-p1[1])/1.65);for(let j=0;j<n;j++){let t=j/n;out.push([0,1].map(k=>.5*((2*p1[k])+(-p0[k]+p2[k])*t+(2*p0[k]-5*p1[k]+4*p2[k]-p3[k])*t*t+(-p0[k]+3*p1[k]-3*p2[k]+p3[k])*t*t*t)))}}out.push(pts[pts.length-1]);return out}
 const paths=pathsRaw.map((p,id)=>{let pts=sample(p.pts),lengths=[0];for(let i=1;i<pts.length;i++)lengths.push(lengths[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));return {...p,id,pts,lengths,len:lengths[lengths.length-1]}});
@@ -84,12 +84,13 @@ for(let [pathId,g,kind] of courseSpecs){if(kind!=='stream')continue;let o=crossi
  waterways.push({pts,o});for(let e of [pts[0],pts[pts.length-1]])ponds.push({x:e.x,z:e.z,rx:i===0?6.6:4.7,rz:i===0?5.1:4.0});
 }
 function nearWater(x,z,extra=0){for(let p of ponds)if(((x-p.x)/(p.rx+extra+.25))**2+((z-p.z)/(p.rz+extra+.25))**2<1)return true;for(let w of waterways){let o=w.o;if(Math.abs((x-o.x)*o.nx+(z-o.z)*o.nz)>21+extra)continue;for(let p of w.pts)if(Math.abs(x-p.x)<p.w+extra+.75&&Math.abs(z-p.z)<p.w+extra+.75)return true}return false}
-const trailFaces=[];
+// Shared pink-grey gravel for the courtyard and its approach.
+const yardGravel=rgba(158,149,143),trailFaces=[];
 for(const path of paths){
  let q=path.pts,width=path.w*.5,rows=[];
  for(let i=0;i<q.length;i++){let before=q[Math.max(0,i-1)],after=q[Math.min(q.length-1,i+1)],v=norm([after[0]-before[0],0,after[1]-before[1]]),n=[v[2],-v[0]],p=q[i];rows.push({p,n})}
  const pos=(row,t)=>{let x=row.p[0]+row.n[0]*t,z=row.p[1]+row.n[1]*t;return [x,Math.max(meshHeight(x,z),height(x,z))+.16,z]};
- for(let i=0;i<rows.length-1;i++){let a=rows[i],b=rows[i+1],base=path.road?rgba(151,149,137):rgba(153,115,75),c=col(base,.96+.045*sin(i*.27));let full=[pos(a,-width),pos(b,-width),pos(b,width),pos(a,width)];trailFaces.push({points:full,c,centre:[(a.p[0]+b.p[0])/2,(a.p[1]+b.p[1])/2]});
+ for(let i=0;i<rows.length-1;i++){let a=rows[i],b=rows[i+1],base=path.road?rgba(151,149,137):path.yard?yardGravel:rgba(153,115,75),c=col(base,.96+.045*sin(i*.27));let full=[pos(a,-width),pos(b,-width),pos(b,width),pos(a,width)];trailFaces.push({points:full,c,centre:[(a.p[0]+b.p[0])/2,(a.p[1]+b.p[1])/2]});
   // Subdividing across the width prevents the road from being buried under hills.
   for(let j=0;j<5;j++){let lo=mix(-width,width,j/5),hi=mix(-width,width,(j+1)/5);quad(pos(a,lo),pos(b,lo),pos(b,hi),pos(a,hi),c,false)}
  }
@@ -219,7 +220,7 @@ house(3,-15,10,7,2.6,rgba(226,224,208),rgba(100,104,97),0,'outbuilding');
 // Terrain-following yard and oval sand riding area west of the farm.
 const surfaceFaces=[];
 function surface(ps,c){let pts=ps.map(([x,z])=>[x,Math.max(height(x,z),meshHeight(x,z))+.06,z]),centre=ps.reduce((a,p)=>[a[0]+p[0]/ps.length,a[1]+p[1]/ps.length],[0,0]);surfaceFaces.push({points:pts,c,centre});for(let i=1;i<pts.length-1;i++)tri(pts[0],pts[i],pts[i+1],c,false)}
-let gravel=rgba(151,143,121);
+let gravel=yardGravel;
 // Gravel is concentrated in the open courtyard, leaving the house garden green.
 for(let x=-15;x<3;x+=3)for(let z=-7;z<11;z+=3)surface([[x,z],[x+3,z],[x+3,z+3],[x,z+3]],col(gravel,.97+.035*sin(x*2+z)));
 for(let i=0;i<48;i++){let a=i*TAU/48,b=(i+1)*TAU/48,E=(t,r)=>[ARENA.x+cos(t)*ARENA.rx*r,ARENA.z+sin(t)*ARENA.rz*r];for(let j=0;j<4;j++){let lo=j/4,hi=(j+1)/4,c=rgba(184+(i%3)*3,161,119);surface([E(a,lo),E(a,hi),E(b,hi),E(b,lo)],c)}}
