@@ -165,8 +165,14 @@ function buildingFaces(b){
   if(kind!=='stable')faces.push([[P(u-.035,bottom,v+side*.01),P(u+.035,bottom,v+side*.01),P(u+.035,top,v+side*.01),P(u-.035,top,v+side*.01)],trim]);
  }
  let u=clamp(doorX,-X+1,X-1),doorSide=kind==='red'?-1:1,v=doorSide*(Z+.07),door=kind==='stable'?rgba(42,44,40):kind==='red'?rgba(153,187,172):rgba(71,58,47);
- faces.push([[P(u-.78,0,v),P(u+.78,0,v),P(u+.78,h*.8,v),P(u-.78,h*.8,v)],trim]);
- v=doorSide*(Z+.085);faces.push([[P(u-.70,.02,v),P(u+.70,.02,v),P(u+.70,h*.78,v),P(u-.70,h*.78,v)],door]);
+ if(kind==='stable'){
+  // The stable entrance has a gently arched top in the reference photographs.
+  const arch=(v,width,top,bottom)=>{let spring=top-width,ps=[P(u-width,bottom,v),P(u+width,bottom,v)];for(let i=0;i<=8;i++){let t=PI*i/8;ps.push(P(u+width*cos(t),spring+width*sin(t),v))}return ps};
+  faces.push([arch(v,.78,h*.8,0),trim]);v=doorSide*(Z+.085);faces.push([arch(v,.70,h*.78,.02),door]);
+ }else{
+  faces.push([[P(u-.78,0,v),P(u+.78,0,v),P(u+.78,h*.8,v),P(u-.78,h*.8,v)],trim]);
+  v=doorSide*(Z+.085);faces.push([[P(u-.70,.02,v),P(u+.70,.02,v),P(u+.70,h*.78,v),P(u-.70,h*.78,v)],door]);
+ }
  if(kind==='red'){v=doorSide*(Z+.10);for(let dx of [-.35,.35])faces.push([[P(u+dx-.24,h*.51,v),P(u+dx+.24,h*.51,v),P(u+dx+.24,h*.68,v),P(u+dx-.24,h*.68,v)],glass])}
  // Red vertical timber cladding and the two framed windows on the outer gable.
  if(kind==='red'){
@@ -256,6 +262,13 @@ function gardenBush(x,z,r,flowers=false){
  for(let x of [left,-2.5,right]){sceneryBox(x,y,front,.18,2.9,.18,wood);obstacles.push({x,z:front,r:.23})}
  sceneryBox((left+right)/2,y+2.73,front,right-left,.18,.18,wood);
  for(let x=left+.3;x<right;x+=.5)sceneryFace([[x,low+.02,front],[x+.04,low+.02,front],[x+.04,high+.02,back],[x,high+.02,back]],col(roof,1.14));
+}
+// Low dark hitching rail in front of the white stable, as seen in the yard photos.
+{
+ let x=1.25,z=2.2,y=height(x,z),iron=rgba(46,45,40);
+ for(let dz of [-2,2])sceneryBox(x,y,z+dz,.12,1.35,.12,iron);
+ sceneryBox(x,y+1.12,z,.10,.10,4.2,iron);
+ obstacles.push({x,z,rx:.32,rz:2.2});
 }
 // White climbing roses and shrub islands on the gravel side of the red wing.
 for(let x of [-11,-7.2,-3.5])gardenBush(x,10.45,1.25,true);
