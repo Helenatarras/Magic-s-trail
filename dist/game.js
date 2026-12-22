@@ -189,6 +189,21 @@ function buildingFaces(b){
  if(kind==='stable'||kind==='red')for(let u=-X+.3;u<X;u+=.48)for(let side of [-1,1]){
   let a=P(u,h+.025,side*Z),b=P(u,Y+.025,0),c=P(u+.045,Y+.025,0),d=P(u+.045,h+.025,side*Z);faces.push([[a,b,c,d],col(roof,1.14)]);
  }
+ // White cross-gabled dormer with the pair of dark garden-facing windows.
+ // Its proportions are estimated from the photographs; the aerial image has no scale.
+ if(kind==='home'&&rot){
+  let half=1.9,front=Z+.08,back=Z-2.2,eave=h+1.2,peak=h+2.2,white=wall,dark=rgba(44,43,38),pane=rgba(53,66,63);
+  faces.push([[P(-half,h-.05,front),P(half,h-.05,front),P(half,eave,front),P(-half,eave,front)],white]);
+  faces.push([[P(-half,eave,front),P(half,eave,front),P(0,peak,front)],white]);
+  for(let side of [-1,1])faces.push([[P(side*half,h-.05,front),P(side*half,h-.05,back),P(side*half,eave,back),P(side*half,eave,front)],col(white,.90)]);
+  faces.push([[P(-half,eave,front),P(-half,eave,back),P(0,peak,back),P(0,peak,front)],roof]);
+  faces.push([[P(half,eave,back),P(half,eave,front),P(0,peak,front),P(0,peak,back)],col(roof,.83)]);
+  for(let u of [-.87,.87]){let v=front+.025,lo=h+.15,hi=h+1.02;
+   faces.push([[P(u-.48,lo-.08,v),P(u+.48,lo-.08,v),P(u+.48,hi+.08,v),P(u-.48,hi+.08,v)],dark]);
+   v+=.015;faces.push([[P(u-.38,lo,v),P(u+.38,lo,v),P(u+.38,hi,v),P(u-.38,hi,v)],pane]);
+   v+=.01;faces.push([[P(u-.035,lo,v),P(u+.035,lo,v),P(u+.035,hi,v),P(u-.035,hi,v)],dark]);
+  }
+ }
  // The photographed house has dark timber in its upper gables.
  if(kind==='home'||kind==='outbuilding')for(let t of [-X,X]){let off=t<0?-.04:.04;faces.push([[P(t+off,h, -Z),P(t+off,h,Z),P(t+off,Y,0)],rgba(47,43,38)])}
  return faces;
