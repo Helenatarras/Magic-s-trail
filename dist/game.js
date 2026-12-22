@@ -7,10 +7,68 @@ const gl=originalGL||new Proxy({}, {get:(_,key)=>key==='getShaderParameter'||key
 if(software&&!ctx){$('#welcome').classList.add('hidden');$('#error').classList.remove('hidden');throw Error('Grafik saknas')}
 const shader=(type,src)=>{let o=gl.createShader(type);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));return o};
 const prog=gl.createProgram();
-gl.attachShader(prog,shader(gl.VERTEX_SHADER,'attribute vec3 p;attribute vec3 c;uniform mat4 vp;uniform vec3 eye;varying vec3 col;varying float fog; void main(){gl_Position=vp*vec4(p,1.);col=c;fog=1.-exp(-length(p-eye)*0.0040);}'));
-gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,'precision mediump float;varying vec3 col;varying float fog;void main(){gl_FragColor=vec4(mix(col,vec3(.76,.80,.69),clamp(fog,0.,.92)),1.);}'));
+// Mobile keeps the baked facet shading; desktop can follow the sun per face.
+const useSurfaceNormals=!software&&!mobile&&!!gl.getExtension('OES_standard_derivatives');
+// The terrain remains lightweight vertex-colour geometry. Water gets its
+// own per-pixel material, with reflected sky and moving wavelet normals.
+gl.attachShader(prog,shader(gl.VERTEX_SHADER,`
+ attribute vec3 p; attribute vec3 c; uniform mat4 vp; uniform mediump vec3 eye;
+ varying vec3 col; varying vec3 worldPos; varying float fog;
+ void main(){gl_Position=vp*vec4(p,1.);col=c;worldPos=p;fog=1.-exp(-length(p-eye)*0.0040);}
+`));
+gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,(useSurfaceNormals?'#extension GL_OES_standard_derivatives : enable\n':'')+`
+ precision mediump float;
+ varying vec3 col; varying vec3 worldPos; varying float fog;
+ uniform vec3 fogColor,lightColor,skyTop,skyHorizon,sunDir,moonDir; uniform mediump vec3 eye;
+ uniform float waterMode,terrainMode,waterTime,nightAmount,rainStrength,groundWet;
+ float hashGround(vec2 p){return fract(sin(dot(p,vec2(37.4,15.7)))*1943.5453);}
+ float groundNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hashGround(i),hashGround(i+vec2(1.,0.)),f.x),mix(hashGround(i+vec2(0.,1.)),hashGround(i+vec2(1.,1.)),f.x),f.y);}
+ void main(){
+  vec3 colour=col*lightColor;
+  ${useSurfaceNormals?`
+  vec3 faceNormal=normalize(cross(dFdx(worldPos),dFdy(worldPos)));
+  float incidence=mix(abs(dot(faceNormal,normalize(sunDir))),abs(dot(faceNormal,normalize(moonDir))),nightAmount);
+  colour*=mix(1.,.91+.18*incidence,(1.-rainStrength*.55));
+  `:''}
+  if(terrainMode>.5){
+   vec2 p=worldPos.xz;
+   float nearDetail=1.-smoothstep(18.,95.,length(eye-worldPos));
+   float broad=groundNoise(p*.36)-.5;
+   float detail=sin(p.x*3.1+sin(p.y*1.7))*cos(p.y*3.7+p.x*.19)*.5;
+   colour*=.98+.07*broad+.035*detail*nearDetail;
+   colour*=1.-groundWet*.10;
+  }
+  // Brown banks and stones share this mesh range; only blue-green faces
+  // receive the water material, leaving the shoreline intact.
+  if(waterMode>.5 && col.g>col.r*1.12){
+   vec2 p=worldPos.xz;float t=waterTime;
+   float a=dot(p,vec2(.72,.31))+t*.72;
+   float b=dot(p,vec2(-.28,.97))-t*.52;
+   float c=dot(p,vec2(1.9,-1.15))+t*1.13;
+   vec2 slope=vec2(.72,.31)*cos(a)*.080+vec2(-.28,.97)*cos(b)*.045+vec2(1.9,-1.15)*cos(c)*.012;
+   slope*=1.+rainStrength*.55;
+   vec3 normal=normalize(vec3(-slope.x,1.,-slope.y));
+   vec3 viewDir=normalize(eye-worldPos);
+   float fresnel=pow(1.-clamp(dot(normal,viewDir),0.,1.),3.);
+   vec3 reflected=reflect(-viewDir,normal);
+   vec3 sky=mix(skyHorizon,skyTop,smoothstep(-.05,.70,reflected.y));
+   float ripples=sin(a)*.5+sin(b)*.3+sin(c)*.2;
+   colour*=.85+.11*ripples;
+   colour=mix(colour,sky,.18+.40*fresnel);
+   float sunVisible=smoothstep(-.06,.08,sunDir.y)*(1.-nightAmount)*(1.-rainStrength*.78);
+   float shine=pow(max(0.,dot(reflected,normalize(sunDir))),105.);
+   float sheen=pow(max(0.,dot(reflected,normalize(sunDir))),12.);
+   float grain=groundNoise(p*2.0+vec2(t*.22,-t*.12));
+   float glitter=smoothstep(.30,.75,grain*.72+.14+.14*sin(a*2.3));
+   float moonshine=pow(max(0.,dot(reflected,normalize(moonDir))),90.)*nightAmount;
+   colour+=sunVisible*(vec3(1.,.79,.52)*shine*(.20+.50*glitter)+skyHorizon*sheen*.09);
+   colour+=vec3(.39,.55,.72)*moonshine*.58;
+  }
+  gl_FragColor=vec4(mix(colour,fogColor,clamp(fog,0.,.92)),1.);
+ }
+`));
 gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));gl.useProgram(prog);
-const loc={p:gl.getAttribLocation(prog,'p'),c:gl.getAttribLocation(prog,'c'),vp:gl.getUniformLocation(prog,'vp'),eye:gl.getUniformLocation(prog,'eye')};gl.enableVertexAttribArray(loc.p);gl.enableVertexAttribArray(loc.c);gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);
+const loc={p:gl.getAttribLocation(prog,'p'),c:gl.getAttribLocation(prog,'c'),vp:gl.getUniformLocation(prog,'vp'),eye:gl.getUniformLocation(prog,'eye'),fogColor:gl.getUniformLocation(prog,'fogColor'),lightColor:gl.getUniformLocation(prog,'lightColor'),waterMode:gl.getUniformLocation(prog,'waterMode'),waterTime:gl.getUniformLocation(prog,'waterTime'),skyTop:gl.getUniformLocation(prog,'skyTop'),skyHorizon:gl.getUniformLocation(prog,'skyHorizon'),sunDir:gl.getUniformLocation(prog,'sunDir'),moonDir:gl.getUniformLocation(prog,'moonDir'),nightAmount:gl.getUniformLocation(prog,'nightAmount'),rainStrength:gl.getUniformLocation(prog,'rainStrength'),terrainMode:gl.getUniformLocation(prog,'terrainMode'),groundWet:gl.getUniformLocation(prog,'groundWet')};gl.enableVertexAttribArray(loc.p);gl.enableVertexAttribArray(loc.c);gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);
 const PI=Math.PI,TAU=2*PI,sin=Math.sin,cos=Math.cos,clamp=(v,a,b)=>Math.max(a,Math.min(v,b)),mix=(a,b,t)=>a+(b-a)*t;
 let seed=5721;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
 const rgba=(r,g,b)=>[r/255,g/255,b/255],col=(c,f)=>c.map(x=>Math.min(1,x*f));
@@ -95,6 +153,7 @@ for(const path of paths){
  }
 }
 
+const trailEnd=meshCount();
 // Consistent map and 3D forest openings, traced approximately from the visible geography.
 const fieldPolygons=[
  [[-21,-13],[-54,-29],[-74,-62],[-91,-107],[-94,-145],[-75,-173],[-51,-171],[-49,-199],[-27,-222],[-9,-205],[8,-165],[32,-128],[45,-81],[62,-38],[40,-18],[12,-13]],
@@ -117,7 +176,9 @@ const ARENA={x:29,z:5,rx:11.5,rz:16};
 function inArena(x,z){return ((x-ARENA.x)/ARENA.rx)**2+((z-ARENA.z)/ARENA.rz)**2<1}
 const forests=[], treeRanges=[], obstacles=[], course=[], buildings=[], fences=[];
 const groundColor=rgba(88,115,57),moss=rgba(86,106,52),grass=rgba(109,141,72),bark=rgba(94,71,44),brownbark=rgba(91,70,53),greens=[rgba(44,83,56),rgba(52,98,63),rgba(64,107,55),rgba(74,114,62),rgba(89,122,61)],beech=[rgba(103,133,61),rgba(128,142,58),rgba(80,113,49),rgba(154,137,64)];
-for(let x=-285;x<285;x+=5)for(let z=-285;z<285;z+=5){let open=pasture(x,z)||farmyard(x,z),base=col(clearcut(x,z)?rgba(143,125,83):open?grass:moss,.86+.22*rand()+.06*sin(x*.1+z*.08));quad(ground(x,z),ground(x,z+5),ground(x+5,z+5),ground(x+5,z),base,false)}
+const groundStart=meshCount();
+for(let x=-285;x<285;x+=5)for(let z=-285;z<285;z+=5){let open=pasture(x,z)||farmyard(x,z),base=col(clearcut(x,z)?rgba(143,125,83):open?grass:moss,.97+.025*rand()+.025*sin(x*.1+z*.08));quad(ground(x,z),ground(x,z+5),ground(x+5,z+5),ground(x+5,z),base,false)}
+const groundEnd=meshCount();
 function fir(x,z,h){
  let start=meshCount(),y=height(x,z),c=greens[Math.floor(rand()*greens.length)];
  tube([x,y,z],[x,y+h*.94,z],.18+h*.009,.06,brownbark,7);
@@ -168,7 +229,7 @@ for(let i=0;i<22;i++){if(i===4||i===5||i===6)continue;let a=i*TAU/22,b=(i+1)*TAU
 // A dozen cross-country obstacles, laid perpendicular to existing riding tracks.
 // Streams flow along irregular banks through the forest into woodland pools.
 // Water sits just above the local terrain mesh, with a continuous ribbon and shoreline.
-const waterFaces=[],waterSet=new Set();
+const waterStart=meshCount(),waterFaces=[],waterSet=new Set();
 function waterFace(points,c){let centre=points.reduce((a,p)=>[a[0]+p[0]/points.length,a[1]+p[2]/points.length],[0,0]);let item={points,c,centre};waterFaces.push(item);waterSet.add(item);for(let i=1;i<points.length-1;i++)tri(points[0],points[i],points[i+1],c,false)}
 function waterPoint(x,z,h=.23){return [x,Math.max(height(x,z),meshHeight(x,z))+h,z]}
 for(let w of waterways){
@@ -185,6 +246,7 @@ for(let p of ponds){
  let N=32,point=(i,r,h)=>{let a=i*TAU/N,edge=1+.09*sin(a*3+1)+.06*cos(a*5),x=p.x+p.rx*cos(a)*edge*r,z=p.z+p.rz*sin(a)*edge*r;return waterPoint(x,z,h)};
  for(let i=0;i<N;i++){for(let j=0;j<4;j++){let lo=j/4,hi=(j+1)/4;waterFace([point(i,lo,.276),point(i+1,lo,.276),point(i+1,hi,.276),point(i,hi,.276)],col(rgba(64,117,126),.95+.13*sin(i*.6+j)))}waterFace([point(i,1,.277),point(i+1,1,.277),point(i+1,1.10,.17),point(i,1.10,.17)],rgba(99,114,77))}
 }
+const waterEnd=meshCount();
 // Woodland hunting stands with platforms, sloping roofs, railings and ladders.
 const scenicFaces=[],scenicCentres=[];
 function sceneryFace(ps,c){scenicFaces.push({points:ps,c,centre:ps.reduce((a,p)=>[a[0]+p[0]/ps.length,a[1]+p[2]/ps.length],[0,0])});for(let i=1;i<ps.length-1;i++)tri(ps[0],ps[i],ps[i+1],c,false)}
@@ -642,7 +704,12 @@ function horse(){
 function matMul(a,b){let r=new Float32Array(16);for(let c=0;c<4;c++)for(let i=0;i<4;i++)r[c*4+i]=a[i]*b[c*4]+a[4+i]*b[c*4+1]+a[8+i]*b[c*4+2]+a[12+i]*b[c*4+3];return r}
 function perspective(fov,aspect,near,far){let f=1/Math.tan(fov/2),nf=1/(near-far);return new Float32Array([f/aspect,0,0,0,0,f,0,0,0,0,(far+near)*nf,-1,0,0,2*far*near*nf,0])}
 function look(eye,target){let z=norm(sub(eye,target)),x=norm(cross([0,1,0],z)),y=cross(z,x);return new Float32Array([x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-dot(x,eye),-dot(y,eye),-dot(z,eye),1])}
-function draw(buffer,n,first=0){if(n<=0)return;gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.vertexAttribPointer(loc.p,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(loc.c,3,gl.FLOAT,false,24,12);gl.drawArrays(gl.TRIANGLES,first,n)}
+function draw(buffer,n,first=0){
+ if(n<=0)return;gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.vertexAttribPointer(loc.p,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(loc.c,3,gl.FLOAT,false,24,12);
+ if(buffer!==staticBuffer){gl.uniform1f(loc.waterMode,0);gl.uniform1f(loc.terrainMode,0);gl.drawArrays(gl.TRIANGLES,first,n);return}
+ let end=first+n,points=[first,end];for(let boundary of [trailEnd,groundStart,groundEnd,waterStart,waterEnd])if(boundary>first&&boundary<end)points.push(boundary);points.sort((a,b)=>a-b);
+ for(let i=0;i<points.length-1;i++){let start=points[i],count=points[i+1]-start;if(!count)continue;gl.uniform1f(loc.waterMode,start>=waterStart&&start<waterEnd?1:0);gl.uniform1f(loc.terrainMode,start<trailEnd?2:start>=groundStart&&start<groundEnd?1:0);gl.drawArrays(gl.TRIANGLES,start,count)}
+}
 // 0 = hide a tree between the chase camera and rider; 1 = leave trunk only;
 // 2 = normal tree. In the saddle view trunks ahead stay visible to avoid invisible collisions.
 function treeVisibility(tree,eye){
@@ -999,7 +1066,7 @@ function update(dt){
  }
  greetAtFarm();finishRide();updateStableButton();
  let place=inArena(state.x,state.z)?'Ridbanan':Math.hypot(state.x-FINISH.x,state.z-FINISH.z)<5?'Vid stallet':Math.hypot(state.x,state.z)<48?'Vid gården':clearcut(state.x,state.z)?'Hygget':pasture(state.x,state.z)?'Öppna hagar':state.x>0?'Skogen västerut':'Skogen österut';$('#place').textContent=horseName()+' · '+place;$('#speed').textContent=Math.round(state.speed*3.6)+' km/h';if(state.speed>.5&&state.air<.06)hoofSound();
- weather();if(frames%8===0){updateCourseHUD();refreshTrailUI()}
+ weather(dt);if(frames%8===0){updateCourseHUD();refreshTrailUI()}
 }
 function resize(){let ratio=Math.min(devicePixelRatio||1,mobile?1:software?1.1:1.6,mobile?Math.sqrt(650000/Math.max(1,canvas.clientWidth*canvas.clientHeight)):2),w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h)}}
 const mc=$('#map').getContext('2d'),mapScale=.425,mapxy=(x,z)=>[120-x*mapScale,120-z*mapScale];
@@ -1027,10 +1094,10 @@ function softRender(eye,target){
  const view=p=>{let v=sub(p,eye);return [dot(v,right),dot(v,up),dot(v,forward)]};
  const project=p=>[W/2+p[0]*F/p[2],H/2-p[1]*F/p[2]];
  const horizon=H/2+F*forward[1]/Math.max(.4,Math.hypot(forward[0],forward[2]));
- let sky=ctx.createLinearGradient(0,0,0,Math.max(1,horizon));sky.addColorStop(0,'#83adc5');sky.addColorStop(1,'#dbe2c8');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
- let gr=ctx.createLinearGradient(0,clamp(horizon,0,H-1),0,H);gr.addColorStop(0,'#98a778');gr.addColorStop(.4,'#748e4d');gr.addColorStop(1,'#516e37');ctx.fillStyle=gr;ctx.fillRect(0,Math.max(0,horizon),W,H);
+ ctx.drawImage(skyCanvas,0,0,W,H);
  const css=c=>'rgb('+c.map(v=>Math.round(clamp(v,0,1)*255)).join(',')+')';
- function fog(c,d){let t=clamp(d/365,0,.60);return c.map((v,i)=>mix(v,[.73,.78,.67][i],t))}
+ let gr=ctx.createLinearGradient(0,clamp(horizon,0,H-1),0,H);for(let [stop,c] of [[0,[.60,.65,.47]],[.4,[.45,.56,.30]],[1,[.32,.43,.22]]])gr.addColorStop(stop,css(c.map((v,i)=>v*atmosphere.light[i])));ctx.fillStyle=gr;ctx.fillRect(0,Math.max(0,horizon),W,H);
+ function fog(c,d){let t=clamp(d/365,0,.60);return c.map((v,i)=>mix(v*atmosphere.light[i],atmosphere.fog[i],t))}
  function polygon(points,c,seal=false){let arr=points.map(view), clipped=[];for(let i=0;i<arr.length;i++){let a=arr[i],b=arr[(i+1)%arr.length];if(a[2]>.18)clipped.push(a);if((a[2]>.18)!==(b[2]>.18)){let t=(.18-a[2])/(b[2]-a[2]);clipped.push(a.map((x,j)=>mix(x,b[j],t)))}}if(clipped.length<3)return;let pp=clipped.map(project);if(pp.every(p=>p[0]<0)||pp.every(p=>p[0]>W)||pp.every(p=>p[1]<0)||pp.every(p=>p[1]>H))return;ctx.beginPath();pp.forEach((v,i)=>i?ctx.lineTo(...v):ctx.moveTo(...v));ctx.closePath();ctx.fillStyle=css(c);ctx.fill();if(seal){ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=1.25;ctx.stroke()}}
  // Every track is projected against the terrain rather than a flat background.
  let lines=[];for(let face of [...surfaceFaces,...trailFaces,...waterFaces]){let [x,z]=face.centre,v=view([x,height(x,z),z]);if(v[2]>-8&&v[2]<350&&Math.abs(v[0])<Math.max(10,v[2]*W/F*.67+12))lines.push({p:face.points,d:v[2],c:face.c,water:waterSet.has(face)})}lines.sort((a,b)=>b.d-a.d);for(let l of lines)if(!l.water)polygon(l.p,fog(l.c,l.d),true);for(let l of lines)if(l.water)polygon(l.p,fog(l.c,l.d),true);
@@ -1066,7 +1133,7 @@ function softRender(eye,target){
  // Render the actual articulated horse mesh with the same camera and geometry as WebGL.
  data=[];horse();paintMesh(data);
  function paintMesh(vertices){let polys=[];for(let i=0;i<vertices.length;i+=18){let a=vertices.slice(i,i+3),b=vertices.slice(i+6,i+9),c=vertices.slice(i+12,i+15),av=view(a),bv=view(b),cv=view(c);if(av[2]<.18||bv[2]<.18||cv[2]<.18)continue;let ap=project(av),bp=project(bv),cp=project(cv);if(Math.abs((bp[0]-ap[0])*(cp[1]-ap[1])-(bp[1]-ap[1])*(cp[0]-ap[0]))<.16)continue;if([ap,bp,cp].every(p=>p[0]<0)||[ap,bp,cp].every(p=>p[0]>W)||[ap,bp,cp].every(p=>p[1]<0)||[ap,bp,cp].every(p=>p[1]>H))continue;polys.push({p:[ap,bp,cp],d:(av[2]+bv[2]+cv[2])/3,c:vertices.slice(i+3,i+6)})}
- polys.sort((a,b)=>b.d-a.d);for(let {p,c} of polys){ctx.beginPath();ctx.moveTo(...p[0]);ctx.lineTo(...p[1]);ctx.lineTo(...p[2]);ctx.closePath();ctx.fillStyle=css(c);ctx.fill();ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=.25;ctx.stroke()}}
+ polys.sort((a,b)=>b.d-a.d);for(let {p,c,d} of polys){ctx.beginPath();ctx.moveTo(...p[0]);ctx.lineTo(...p[1]);ctx.lineTo(...p[2]);ctx.closePath();ctx.fillStyle=css(fog(c,d));ctx.fill();ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=.25;ctx.stroke()}}
 
 }
 
@@ -1075,7 +1142,7 @@ function render(now){if(mobile&&now-last<32){requestAnimationFrame(render);retur
  else if(state.first){let moving=state.speed>.2,step=moving?Math.abs(sin(state.phase*(state.gait===3?.5:1)))*[0,.045,.095,.15][state.gait]:0,sway=(moving?.016*sin(state.phase):0)+state.roll*.85,chin=.014*sin(state.phase)*clamp(state.speed,0,1),back=-.45;eye=[state.x+f[0]*back+side[0]*sway,y+3.19*currentHorse().scale+step+chin,state.z+f[2]*back+side[2]*sway];target=[state.x+f[0]*18+side[0]*state.bend*.38,y+1.45*currentHorse().scale+step,state.z+f[2]*18+side[2]*state.bend*.38]}else{let back=portrait?8.2:7.3;eye=[state.x-f[0]*back+side[0]*-3.5,y+4.0,state.z-f[2]*back+side[2]*-3.5];target=[state.x+f[0]*2.8,y+1.65,state.z+f[2]*2.8]}
  if(camX===null){[camX,camY,camZ]=eye}else{let a=Math.min(dt*(state.first?16:9),1);camX=mix(camX,eye[0],a);camY=mix(camY,eye[1],a);camZ=mix(camZ,eye[2],a)}
  eye=[camX,camY,camZ];eye[1]=Math.max(eye[1],height(eye[0],eye[2])+1.5);
- if(software){softRender(eye,target)}else{gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(loc.vp,false,matMul(perspective((portrait?70:60)*PI/180,canvas.width/canvas.height,.075,360),look(eye,target)));gl.uniform3fv(loc.eye,eye);drawLandscape(eye);data=[];wildlifeMesh();if(Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<65)janneMesh();horse();gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/6)}paintRain(now);renderTrailSigns(eye,target);if(frames++%(mobile?9:5)===0)drawMap();requestAnimationFrame(render)}
+ paintSky(eye,target,portrait);if(software){softRender(eye,target)}else{gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(loc.vp,false,matMul(perspective((portrait?70:60)*PI/180,canvas.width/canvas.height,.075,360),look(eye,target)));gl.uniform3fv(loc.eye,eye);gl.uniform3fv(loc.fogColor,atmosphere.fog);gl.uniform3fv(loc.lightColor,atmosphere.light);gl.uniform1f(loc.waterTime,natureClock);gl.uniform3fv(loc.skyTop,atmosphere.top);gl.uniform3fv(loc.skyHorizon,atmosphere.horizon);gl.uniform3fv(loc.sunDir,atmosphere.sun);gl.uniform3fv(loc.moonDir,atmosphere.moon);gl.uniform1f(loc.nightAmount,atmosphere.night);gl.uniform1f(loc.rainStrength,rainAmount);gl.uniform1f(loc.groundWet,atmosphere.wet);drawLandscape(eye);data=[];wildlifeMesh();if(Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<65)janneMesh();horse();gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/6)}paintRain(now);renderTrailSigns(eye,target);if(frames++%(mobile?9:5)===0)drawMap();requestAnimationFrame(render)}
 // Field recordings are mixed at their native tempo, with independently adjustable ambience.
 const soundFiles={walk:'audio/skritt.wav',trot:'audio/trav.wav',canter:'audio/galopp.wav',forest:'audio/forest.mp3',leaves:'audio/leaves.mp3',rain:'audio/rain.mp3',land:'audio/landning.wav'};
 const gaitTracks=['','walk','trot','canter'];
@@ -1164,9 +1231,26 @@ function startLayer(name){
  if(layers[name]||!soundBuffers[name]||!audio)return;
  const src=audio.createBufferSource(),gain=soundGain(0);src.buffer=soundBuffers[name];src.loop=true;src.connect(gain);src.start();layers[name]={src,gain};
 }
-function weather(){
- const goal=weatherMode==='rain'?1:weatherMode==='dry'?0:(natureClock%220>95&&natureClock%220<157?1:0);
- rainAmount=mix(rainAmount,goal,.024);$('#rainEffect').style.opacity=rainAmount;$('#game').classList.toggle('rainy',rainAmount>.35);
+// A changing forecast independent of the day/night cycle. Each situation
+// lasts several minutes and blends continuously into the next one.
+const weatherSeed=Math.floor(Math.random()*100000),weatherTimeline=[{at:0,cover:.38,rain:0}];
+function forecastAt(t){
+ while(weatherTimeline[weatherTimeline.length-1].at<t+420){
+  let i=weatherTimeline.length,previous=weatherTimeline[i-1],choice=skyHash(weatherSeed+i*19),duration=180+240*skyHash(weatherSeed+i*43);
+  let next=choice<.34?{cover:.22+.12*skyHash(i*17+weatherSeed),rain:0}:choice<.72?{cover:.52+.20*skyHash(i*7+weatherSeed),rain:0}:{cover:.82+.15*skyHash(i*13+weatherSeed),rain:.65+.35*skyHash(i*23+weatherSeed)};
+  weatherTimeline.push({at:previous.at+duration,...next});
+ }
+ let i=0;while(i<weatherTimeline.length-2&&weatherTimeline[i+1].at<t)i++;
+ let from=weatherTimeline[i],to=weatherTimeline[i+1],u=smoothUnit(((t-from.at)/(to.at-from.at)-.25)/.65);
+ return {cover:mix(from.cover,to.cover,u),rain:mix(from.rain,to.rain,u)};
+}
+function weather(dt=0){
+ let forecast=forecastAt(natureClock),targetRain=weatherMode==='rain'?1:weatherMode==='dry'?0:forecast.rain;
+ let targetCover=weatherMode==='rain'?.96:weatherMode==='dry'?.30:forecast.cover;
+ let smoothing=1-Math.exp(-dt/15);
+ rainAmount=mix(rainAmount,targetRain,smoothing);atmosphere.cover=mix(atmosphere.cover,targetCover,smoothing);
+ atmosphere.wet=mix(atmosphere.wet,rainAmount,1-Math.exp(-dt/(rainAmount>atmosphere.wet?65:180)));
+ $('#rainEffect').style.opacity=rainAmount;$('#game').classList.toggle('rainy',rainAmount>.35);
 }
 const rainCanvas=$('#rainEffect'),rainCtx=rainCanvas.getContext('2d');
 const drops=Array.from({length:115},(_,i)=>({x:(sin(i*41.7)*43758.5453)%1,y:(cos(i*13.2)*26245.25)%1,rate:.64+(i%7)*.09,len:9+i%13}));
@@ -1246,7 +1330,7 @@ function resumeGameSound(){
  if(ensureAudio()){prepareSpeech();syncHoofMedia(true)}else useNativeMode(true);
 }
 $('#audioMode').onchange=e=>{if(e.target.value==='native')useNativeMode(true);else useLayeredMode()};
-$('#weather').onchange=e=>{weatherMode=e.target.value;if(weatherMode!=='auto')rainAmount=weatherMode==='rain'?1:0;weather();syncHoofMedia(true)};
+$('#weather').onchange=e=>{weatherMode=e.target.value;weather();syncHoofMedia(true)};
 $('#hoofVolume').oninput=e=>{hoofVolume=+e.target.value/100;syncHoofMedia()};
 $('#natureVolume').oninput=e=>{natureVolume=+e.target.value/100;syncHoofMedia()};
 $('#testAudio').onclick=()=>{if(!soundOn)setSound(true);else resumeGameSound();paintSoundState()};
