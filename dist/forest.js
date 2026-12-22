@@ -4,10 +4,24 @@ const forestVertex = `
 attribute vec3 p,c;
 uniform mat4 vp;
 uniform vec3 eye;
+uniform float wind;
+uniform vec2 riderXZ;
+varying float blade;
 varying vec3 col, pos;
 varying float fog;
 void main(){
-  gl_Position=vp*vec4(p,1.);
+
+  vec3 q=p;
+  blade=-1.;
+  if(c.b<-.5){
+    blade=-1.-c.b;
+    vec2 delta=p.xz-riderXZ;
+    float bend=1.-smoothstep(.24,1.18,length(delta));
+    float sweep=sin(dot(p.xz,vec2(.45,.24))-wind*1.6)+.45*sin(wind*2.1+p.z);
+    q.xz+=blade*(vec2(.075,.035)*sweep+delta*.22*bend);
+    q.y-=blade*(.16*bend+.36*smoothstep(18.,26.,distance(eye,p)));
+  }
+  gl_Position=vp*vec4(q,1.);
   col=c;
   pos=p;
   fog=1.-exp(-length(p-eye)*.0046);
@@ -22,7 +36,15 @@ varying vec3 col,pos;
 varying float fog;
 uniform float wet, clockTime, terrain;
 uniform vec2 mount, direction;
-uniform sampler2D paint;
+uniform sampler2D paint,turf;
+varying float blade;
+// Keep meadow paint continuous between the blades and the grass below.
+vec3 meadowPaint(vec2 p,float field,float patchTone,float damp,float time){
+ float wave=sin(dot(p,vec2(.45,.24))+patchTone*3.-time*1.6);
+ float glow=smoothstep(.23,.76,.47*field+.53*patchTone-.15*damp+.038*wave);
+ glow=floor(glow*4.+.5)/4.;
+ return mix(vec3(.235,.437,.196),vec3(.585,.738,.253),glow);
+}
 uniform bool lettering;
 float hash(vec2 p){
   vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -36,6 +58,12 @@ float noise(vec2 p){
 }
 void main(){
   vec3 src=col;
+  float luma=1.;
+  if(blade>-.5){
+    vec4 tuft=texture2D(turf,col.xy);
+    if(tuft.r<.51)discard;
+    luma=(.77+.28*tuft.a)*(.72+.38*step(.33,blade)+.12*step(.7,blade));
+  }
   if(lettering)src=texture2D(paint,col.xy).rgb;
   vec3 light=mix(vec3(1.13,1.055,.94),vec3(.74,.85,.96),wet);
   vec3 mist=mix(vec3(.99,.88,.68),vec3(.69,.78,.81),wet);
@@ -44,12 +72,22 @@ void main(){
     float broad=noise(p*.24);
     float patches=noise(p*1.52+clockTime*.035);
     float sun=smoothstep(.34,.72,broad*.65+patches*.35);
+    if(blade>-.5||terrain>1.5){
+      src=meadowPaint(pos.xz,noise(pos.xz*.052),noise(pos.xz*.29),wet,clockTime)*luma;
+      sun=.5*step(.26,sun)+.5*step(.66,sun);
+    }
     src*=mix(vec3(.67,.8,.91),vec3(1.19,1.14,1.03),mix(sun,.45,wet));
     if(fog<.22){
       float detail=noise(p*8.);
       src*=1.+(.5-detail)*.23*(1.-smoothstep(.06,.22,fog));
-      if(col.b>col.r*1.35 && col.b>col.g*.85)
-        src+=vec3(.36,.44,.44)*smoothstep(.81,1.,noise(p*vec2(3.,16.)+clockTime*.62));
+      if(col.b>col.r*1.35 && col.b>col.g*.85){
+        float wave=noise(p*vec2(1.5,6.)+vec2(clockTime*.28,clockTime*.76));
+        float swell=noise(p*.63-vec2(clockTime*.19,.0));
+        src=mix(vec3(.065,.344,.385),vec3(.20,.64,.65),smoothstep(.33,.64,swell*.73+wave*.27));
+        src+=vec3(.47,.46,.31)*smoothstep(.84,.9,wave);
+        float ring=abs(fract(length(pos.xz-mount)*1.26-clockTime*1.9)-.5);
+        src+=vec3(.36)*step(ring,.065)*(1.-smoothstep(.7,2.4,length(pos.xz-mount)));
+      }
       vec2 d=pos.xz-mount;
       vec2 local=vec2(dot(d,direction),dot(d,vec2(direction.y,-direction.x)));
       src*=.55+.45*smoothstep(.1,1.,length((local-vec2(.12,.22))*vec2(.48,1.25)));

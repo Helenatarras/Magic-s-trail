@@ -15,6 +15,8 @@ const path=require('node:path');
  await snap('intro');
  await page.tap('#start');
  await page.tap('#sound');
+ assert(await page.evaluate(()=>!guideOn));
+ await page.tap('#trailToggle');
  await page.tap('[data-gait="3"]');
  await page.tap('#mapToggle');
  const frozen=await page.evaluate(()=>state.x);
@@ -61,6 +63,7 @@ const path=require('node:path');
   await page.tap('#start');
   const result=await page.evaluate(({auto,gait})=>{
    if(score!==0||course.some(o=>o.done))throw Error('Expected a fresh ride');
+   if(!guideOn)$('#trailToggle').click();
    ridePrefs.auto=auto;selectGait(gait);
    for(let i=0;i<60000&&!state.finished;i++){
     if(!auto&&aheadObstacle(11,true)&&!jumpPlan&&!pendingJump)jump();

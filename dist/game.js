@@ -11,7 +11,7 @@ gl.attachShader(prog,shader(gl.VERTEX_SHADER,forestVertex));
 gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,forestFragment));
 gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));gl.useProgram(prog);
 const loc={p:gl.getAttribLocation(prog,'p'),c:gl.getAttribLocation(prog,'c'),vp:gl.getUniformLocation(prog,'vp'),eye:gl.getUniformLocation(prog,'eye')};gl.enableVertexAttribArray(loc.p);gl.enableVertexAttribArray(loc.c);gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);
-for(const key of ['terrain','wet','clockTime','mount','direction','lettering'])loc[key]=gl.getUniformLocation(prog,key);
+for(const key of ['wind','riderXZ','terrain','wet','clockTime','mount','direction','lettering'])loc[key]=gl.getUniformLocation(prog,key);
 const PI=Math.PI,TAU=2*PI,sin=Math.sin,cos=Math.cos,clamp=(v,a,b)=>Math.max(a,Math.min(v,b)),mix=(a,b,t)=>a+(b-a)*t;
 let seed=5721;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
 const rgba=(r,g,b)=>[r/255,g/255,b/255],col=(c,f)=>c.map(x=>Math.min(1,x*f));
@@ -34,7 +34,7 @@ const FINISH={x:-.5,z:9,pathId:14};
 function height(x,z){
  // Gentle south-facing slope, with hand-shaped rolling woodland terrain.
  let flat=clamp((Math.hypot(x,z)-36)/70,0,1);
- return (z*.018+2.3*sin(x*.016)+2.5*sin(z*.014)+1.4*cos((x-z)*.025)+.42*sin(x*.16)*cos(z*.13))*flat;
+ return highland(x,z)+(z*.018+2.3*sin(x*.016)+2.5*sin(z*.014)+1.4*cos((x-z)*.025)+.42*sin(x*.16)*cos(z*.13))*flat;
 }
 function ground(x,z){return [x,height(x,z),z]}
 const pathsRaw=[
@@ -85,6 +85,7 @@ for(let [pathId,g,kind] of courseSpecs){if(kind!=='stream')continue;let o=crossi
  waterways.push({pts,o});for(let e of [pts[0],pts[pts.length-1]])ponds.push({x:e.x,z:e.z,rx:i===0?6.6:4.7,rz:i===0?5.1:4.0});
 }
 function nearWater(x,z,extra=0){for(let p of ponds)if(((x-p.x)/(p.rx+extra+.25))**2+((z-p.z)/(p.rz+extra+.25))**2<1)return true;for(let w of waterways){let o=w.o;if(Math.abs((x-o.x)*o.nx+(z-o.z)*o.nz)>21+extra)continue;for(let p of w.pts)if(Math.abs(x-p.x)<p.w+extra+.75&&Math.abs(z-p.z)<p.w+extra+.75)return true}return false}
+
 const trailFaces=[];
 for(const path of paths){
  let q=path.pts,width=path.w*.5,rows=[];
@@ -118,8 +119,10 @@ const ARENA={x:29,z:5,rx:11.5,rz:16};
 function inArena(x,z){return ((x-ARENA.x)/ARENA.rx)**2+((z-ARENA.z)/ARENA.rz)**2<1}
 const forests=[], treeRanges=[], obstacles=[], course=[], buildings=[], fences=[];
 const groundColor=rgba(88,115,57),moss=rgba(86,106,52),grass=rgba(109,141,72),bark=rgba(94,71,44),brownbark=rgba(91,70,53),greens=[rgba(44,83,56),rgba(52,98,63),rgba(64,107,55),rgba(74,114,62),rgba(89,122,61)],beech=[rgba(103,133,61),rgba(128,142,58),rgba(80,113,49),rgba(154,137,64)];
-for(let x=-285;x<285;x+=5)for(let z=-285;z<285;z+=5){let open=pasture(x,z)||farmyard(x,z),base=col(clearcut(x,z)?rgba(143,125,83):open?grass:moss,.86+.22*rand()+.06*sin(x*.1+z*.08));quad(ground(x,z),ground(x,z+5),ground(x+5,z+5),ground(x+5,z),base,false)}
-function fir(x,z,h){
+const groundStart=meshCount();
+for(let x=-480;x<480;x+=5)for(let z=-480;z<480;z+=5){let open=pasture(x,z)||farmyard(x,z),base=col(clearcut(x,z)?rgba(143,125,83):open?grass:moss,.86+.22*rand()+.06*sin(x*.1+z*.08));quad(ground(x,z),ground(x,z+5),ground(x+5,z+5),ground(x+5,z),base,false)}
+const groundEnd=meshCount();
+function fir(x,z,h){flareRoots(x,z,h);
  let start=meshCount(),y=height(x,z),c=greens[Math.floor(rand()*greens.length)];
  tube([x,y,z],[x,y+h*.94,z],.18+h*.009,.06,brownbark,7);
  let trunkEnd=meshCount();
@@ -128,7 +131,7 @@ function fir(x,z,h){
  }
  let tree=[x,z,h,0];forests.push(tree);treeRanges.push({tree,start,trunkEnd,end:meshCount()});obstacles.push({x,z,r:.55})
 }
-function leafTree(x,z,h){
+function leafTree(x,z,h){flareRoots(x,z,h);
  let start=meshCount(),y=height(x,z),c=beech[Math.floor(rand()*beech.length)];
  tube([x,y,z],[x+.22,y+h*.82,z],.28,.10,rgba(117,113,90),7);let trunkEnd=meshCount();
  for(let i=0;i<4;i++){let a=rand()*TAU,r=h*.14,xx=x+sin(a)*r,zz=z+cos(a)*r,yy=y+h*(.74+rand()*.12);tube([x,y+h*.59,z],[xx,yy,zz],.12,.06,bark,5);ell(xx,yy,zz,h*.19,h*.15,h*.19,col(c,.87+.23*rand()),0,7,4)}
@@ -176,9 +179,9 @@ for(let w of waterways){
  const rows=w.pts.map((p,i)=>{let a=w.pts[Math.max(0,i-1)],b=w.pts[Math.min(w.pts.length-1,i+1)],v=norm([b.x-a.x,0,b.z-a.z]);return {...p,ux:v[2],uz:-v[0]}});
  const P=(p,u,h=.23)=>waterPoint(p.x+p.ux*u,p.z+p.uz*u,h);
  for(let i=0;i<rows.length-1;i++){let a=rows[i],b=rows[i+1];
-  for(let sign of [-1,1]){waterFace([P(a,sign*a.w,.24),P(b,sign*b.w,.24),P(b,sign*(b.w+.45),.18),P(a,sign*(a.w+.45),.18)],col(rgba(103,99,69),.90+.13*sin(i*.7)));waterFace([P(a,sign*(a.w-.23),.249),P(b,sign*(b.w-.23),.249),P(b,sign*b.w,.245),P(a,sign*a.w,.245)],rgba(78,117,108))}
+  for(let sign of [-1,1]){waterFace([P(a,sign*a.w,.24),P(b,sign*b.w,.24),P(b,sign*(b.w+.45),.18),P(a,sign*(a.w+.45),.18)],col(rgba(103,99,69),.90+.13*sin(i*.7)));waterFace([P(a,sign*a.w*.785,.249),P(b,sign*b.w*.785,.249),P(b,sign*b.w,.245),P(a,sign*a.w,.245)],rgba(78,117,108))}
   for(let k=0;k<4;k++){let l=mix(-1,1,k/4)*.79,r=mix(-1,1,(k+1)/4)*.79,c=col(rgba(64,127,140),.88+.20*sin(i*.25+k*1.6));waterFace([P(a,l*a.w,.25),P(b,l*b.w,.25),P(b,r*b.w,.25),P(a,r*a.w,.25)],c)}
-  if(i%3===0){let l=.48*sin(i*1.7),r=l+.15;waterFace([P(a,l*a.w,.263),P(b,(l+.04)*b.w,.263),P(b,(r+.04)*b.w,.263),P(a,r*a.w,.263)],rgba(143,183,181))}
+  if(i%5===0){let l=.48*sin(i*1.7),r=l+.04;waterFace([P(a,l*a.w,.263),P(b,(l+.04)*b.w,.263),P(b,(r+.04)*b.w,.263),P(a,r*a.w,.263)],rgba(143,183,181))}
   if(i%4===0){let sign=i%8?1:-1,x=a.x+a.ux*sign*(a.w+.32),z=a.z+a.uz*sign*(a.w+.32),y=Math.max(height(x,z),meshHeight(x,z))+.06;let c=rgba(122,126,112);waterFace([[x-.22,y,z-.18],[x+.22,y,z-.12],[x+.17,y+.20,z+.16],[x-.17,y+.12,z+.19]],c)}
  }
 }
@@ -279,14 +282,14 @@ function makeCourseObstacle(pathId,target,kind){
  return o;
 }
 courseSpecs.forEach(([path,target,kind])=>makeCourseObstacle(path,geo(...target),kind));
-plantVerge();
+plantVerge();outerForest();if(!software)bindTurf();
 // Static geometry uploaded once.
 const staticBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,staticBuffer);const staticCount=staticUsed/6;
 if(!software){gl.bufferData(gl.ARRAY_BUFFER,staticUsed*4,gl.STATIC_DRAW);let offset=0;for(let chunk of staticChunks){gl.bufferSubData(gl.ARRAY_BUFFER,offset,chunk);offset+=chunk.byteLength}if(chunkUsed)gl.bufferSubData(gl.ARRAY_BUFFER,offset,staticChunk.subarray(0,chunkUsed))}
 staticBuild=false;staticChunks=[];staticChunk=null;data=[];
 const dynamicBuffer=gl.createBuffer();
-const state={...HOME,gait:0,speed:0,distance:0,phase:0,air:0,bend:0,roll:0,turnRate:0,first:false,started:false,paused:false,finished:false,dismounted:false};
-const gaitNames=['Halt','Skritt','Trav','Galopp'],gaitSpeed=[0,1.8,4.4,8.5],gaitFrequency=[0,.88,1.45,1.54];
+const state={pivot:0,...HOME,gait:0,speed:0,distance:0,phase:0,air:0,bend:0,roll:0,turnRate:0,first:false,started:false,paused:false,finished:false,dismounted:false};
+const gaitNames=['Halt','Skritt','Trav','Galopp'],gaitSpeed=[0,1.8,4.4,8.5],gaitFrequency=[0,1.37,1.72,1.65];
 const bay=rgba(125,68,39),bayLight=rgba(150,82,45),bayDark=rgba(100,50,31),black=rgba(35,29,25),white=rgba(239,234,216),pink=rgba(187,151,145),leather=rgba(39,31,26),pad=rgba(131,42,51),jacket=rgba(121,82,53),breeches=rgba(113,119,116),hair=rgba(203,180,128);
 // Horse profiles. Dimensions are relative to Maggie's 170 cm at the withers.
 const HORSES={
@@ -299,7 +302,7 @@ const currentHorse=()=>HORSES[horseKey];
 const horseName=()=>currentHorse().name;
 function setHorse(key){
  if(!Object.hasOwn(HORSES,key))return;
- horseKey=key;camX=null;
+ horseKey=key;equine.feet.clear();camX=null;
  document.querySelectorAll('input[name="horse-start"]').forEach(r=>r.checked=r.value===key);
  $('#stableHorse').value=key;
  $('#finishText').textContent='Du och '+horseName()+' har klarat alla tolv hinder och ridit hem tillsammans. Janne väntar vid stallet.';
@@ -332,15 +335,87 @@ const wildlife=[
  {type:'hare',x:-88,z:-127,phase:4.7}
 ];
 let natureClock=0;
-function animalPose(a,base=false){
- let t=natureClock*(a.near?.06:a.type==='moose'?.095:a.type==='boar'?.13:.17)+a.phase,r=a.near?1.6:a.type==='hare'?3.2:a.type==='moose'?5.4:a.type==='boar'?3.0:4.4,x=a.x+sin(t)*r,z=a.z+cos(t*.83)*r,d=Math.hypot(x-state.x,z-state.z);
- if(!base){x+=a.avoidX||0;z+=a.avoidZ||0}
- return {a,x,z,y:Math.max(height(x,z),meshHeight(x,z)),h:Math.atan2(cos(t),-.83*sin(t*.83)),moving:natureClock*(a.type==='hare'?3.6:a.type==='moose'?1.5:2.0)+a.phase};
+
+const faunaStride={hare:.94,fox:.82,deer:1.55,moose:2.22,boar:1.12};
+const faunaSpeed={hare:3.3,fox:3.9,deer:5.7,moose:4.7,boar:3.5};
+for(let [x,z,type] of [[307,210,'deer'],[-326,222,'fox'],[100,336,'hare'],[-287,-232,'boar'],[310,-138,'moose'],[-20,-319,'deer'],[-6,-328,'deer'],[181,363,'moose'],[-379,40,'fox']])
+ wildlife.push({type,x,z,phase:Math.abs(cos(x))*6,antlers:true});
+const treeCells=new Map();
+for(let b of obstacles){
+ const key=Math.floor(b.x/6)*1024+Math.floor(b.z/6);
+ if(!treeCells.has(key))treeCells.set(key,[]);
+ treeCells.get(key).push(b);
+}
+function animalClear(x,z){
+ const key=Math.floor(x/6)*1024+Math.floor(z/6);
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+   const list=treeCells.get(key+i*1024+j);
+   if(list)for(let b of list)if(Math.hypot(x-b.x,z-b.z)<(b.r||3)+.46)return false;
+ }
+ return true;
+}
+function stepFauna(a,dt,anticipate){
+ if(!a.pose)a.pose={x:a.x,z:a.z,h:a.phase,v:0,phase:0,goal:a.phase,until:0};
+ const p=a.pose,dx=p.x-state.x,dz=p.z-state.z,d=dx*dx+dz*dz;
+ if(d>116*116)return;
+ const ax=p.x-anticipate[0],az=p.z-anticipate[1];
+ const scared=d<81||ax*ax+az*az<95;
+ if(scared){
+   p.goal=Math.atan2(ax,az);p.until=natureClock+1.4;p.run=true;
+ }else if(natureClock>p.until){
+   p.run=false;
+   const home=Math.hypot(a.x-p.x,a.z-p.z);
+   p.rest=home<13&&!p.rest;
+   p.goal=home>8?Math.atan2(a.x-p.x,a.z-p.z):p.h+1.3*sin(natureClock+a.phase);
+   p.until=natureClock+2.2+2.4*(1+sin(a.phase+2*natureClock));
+ }
+ if(p.blocked>natureClock)p.goal=p.detour;
+ const turn=headingDiff(p.goal,p.h),rate=p.run?4.7:1.8;
+ p.h+=clamp(turn,-dt*rate,dt*rate);
+ const v=(p.run?faunaSpeed[a.type]:p.rest?0:a.type==='hare'?.84:.68)*clamp(1.3-Math.abs(turn)*.7,.04,1);
+ p.v=mix(p.v,v,1-Math.exp(-dt*5));
+ const stride=faunaStride[a.type]*(a.scale||1)*(p.run?1.38:1);
+ const hop=a.type==='hare'?(1-.78*cos(p.phase)):1;
+ const travel=dt*p.v*hop,xx=p.x+sin(p.h)*travel,zz=p.z+cos(p.h)*travel;
+ if(travel>.00001){
+   if(animalClear(xx,zz)&&Math.max(Math.abs(xx),Math.abs(zz))<LIMIT-1){
+     p.x=xx;p.z=zz;p.phase+=TAU*travel/stride;
+   }else{
+     if(!(p.blocked>natureClock)){p.detour=p.h+2.32;p.blocked=natureClock+1.15}
+     p.v=0
+   }
+ }
+}
+function animalPose(a){
+ const p=a.pose||{x:a.x,z:a.z,h:a.phase,v:0,phase:0};
+ const weight=clamp(p.v*2,0,1),y=ridingSurface(p.x,p.z);
+ const hop=a.type==='hare'?.21*(.5-.5*cos(p.phase)): .027*(1-cos(p.phase*2));
+ return {a,x:p.x,z:p.z,y:y+hop*weight,h:p.h,moving:p.phase,weight};
+}
+function pawPair(p,side,front,w,l,h,r,fur,dark,X=0,Z=0){
+ const hare=p.a.type==='hare';
+ const stride=(faunaStride[p.a.type]||p.stride||1)*(p.a.pose?.run?1.38:1);
+ const weight=p.weight;
+ const t=(p.moving/TAU+(hare?(front>0?.24:0):(side>0?.5:0)+(front>0?.5:0)))%1;
+ const swing=Math.max(0,2*t-1);
+ const slide=(t<.5?1-4*t:-cos(PI*swing))*stride*.25*weight;
+ const lift=Math.min(.25,h*.25)*sin(PI*swing)*weight;
+ const hip=[X+side*w,h,Z+front*l],ankle=[hip[0],r*.62+lift,hip[2]+slide];
+ const knee=hinge(hip,ankle,h*.54,h*.48,front);
+ tube(hip,knee,r,r*.62,fur,6);tube(knee,ankle,r*.61,r*.43,dark,5);
+ ell(ankle[0],ankle[1],ankle[2]+r*.24,r*.75,r*.58,r,dark,0,6,3);
 }
 function animalMesh(p){
  let {a,x,z,y,h,moving}=p,cp=cos(h),sp=sin(h);
  let scale=a.scale||1;
- transform=q=>[x+(q[0]*cp+q[2]*sp)*scale,y+q[1]*scale,z+(-q[0]*sp+q[2]*cp)*scale];
+ transform=q=>{
+   let [u,v,w]=q;
+   const head=clamp((w-({moose:.54,deer:.22,fox:.21,boar:.42,hare:.08}[a.type]))*3,0,1);
+   const idle=1-p.weight;
+   u+=.062*sin(natureClock*1.6+a.phase)*head*idle;
+   v+=head*(.036*sin(moving*2)*p.weight-.14*idle*(1+sin(natureClock+a.phase))*(a.type==='moose'||a.type==='deer'?1:.14));
+   return [x+(u*cp+w*sp)*scale,y+v*scale,z+(-u*sp+w*cp)*scale];
+ };
  if(a.type==='moose'){
    // Tall shoulders, humped back, long legs, broad muzzle and palmated antlers.
    let fur=rgba(90,73,55),shoulder=rgba(76,60,45),legs=rgba(128,115,91),dark=rgba(58,46,36),antler=rgba(179,154,112);
@@ -359,56 +434,79 @@ function animalMesh(p){
        for(let j=0;j<4;j++){let base=[side*(.56+j*.13),2.82,.74+(j%2?.13:-.13)],tip=[side*(.62+j*.17),3.10+.09*sin(j*1.6),.74+(j%2?.20:-.20)];tube(base,tip,.05,.011,antler,5)}
      }
      for(let front of [-1,1]){
-       let zz=front===1?.59:-.65,off=(side+front)*1.57,b=.20*sin(moving+off),k=.11*Math.max(0,cos(moving+off));
-       tube([side*.25,1.59,zz],[side*.24,.83,zz+b*.45],.115,.067,fur,6);
-       tube([side*.24,.83,zz+b*.45],[side*.24,.12+k,zz+b],.067,.046,legs,6);
-       ell(side*.24,.065+k,zz+b+.025,.082,.068,.12,dark,0,6,3);
+       pawPair(p,side,front,.25,.59,1.58,.116,fur,legs);
      }
    }
  } else if(a.type==='boar'){
    // Low dark body, bristly shoulder ridge, pointed snout and small tusks.
    let young=scale<.7,fur=young?rgba(158,112,65):rgba(77,65,56),dark=rgba(48,43,38),snout=rgba(116,93,76);
-   let dip=.06*sin(moving*.7);
+   let dip=.066*sin(natureClock*2+a.phase);
    ell(0,.62,-.09,.34,.39,.69,fur,0,10,5);ell(0,.70,.38,.35,.42,.37,col(fur,.86),0,9,5);
    ell(0,.46+dip,.68,.26,.27,.39,fur,.28,9,5);ell(0,.26+dip,.98,.15,.13,.25,snout,.30,8,4);ell(0,.22+dip,1.16,.14,.10,.05,dark,0,7,4);
    tube([0,.66,-.71],[.09,.83,-.93],.035,.010,dark,5);
    for(let side of [-1,1]){
      tube([side*.18,.73,.60],[side*.28,1.00,.47],.112,.014,fur,6);ell(side*.236,.52+dip,.79,.026,.025,.025,dark,0,6,3);
      if(!young)tube([side*.13,.20+dip,.89],[side*.22,.39+dip,1.01],.035,.008,rgba(218,203,166),5);
-     for(let front of [-1,1]){let z=front*.43,b=.11*sin(moving+(side+front)*1.57),k=.055*Math.max(0,cos(moving+(side+front)*1.57));tube([side*.21,.48,z],[side*.21,.08+k,z+b],.082,.041,dark,6);ell(side*.21,.055+k,z+b+.02,.062,.05,.08,dark,0,6,3)}
+     for(let f of [-1,1])pawPair(p,side,f,.21,.43,.48,.082,fur,dark);
    }
    if(young){for(let side of [-1,1])for(let i=0;i<3;i++){let yy=.61+i*.12,xx=side*(.33-i*.045);tube([xx,yy,-.55],[xx,yy,.26],.027,.023,rgba(215,175,105),5)}}
    else for(let j=0;j<7;j++){let zz=-.28+j*.12;tri([-.07,.97,zz-.07],[.07,.97,zz-.07],[0,1.13+.08*sin(j*.7),zz+.04],dark,false)}
  } else if(a.type==='deer'){
    let fur=rgba(151,111,65),dark=rgba(89,66,43),cream=rgba(220,205,172);
    ell(0,.84,-.03,.22,.24,.53,fur,0,10,5);ell(0,.83,-.42,.23,.23,.24,fur,0,9,5);ell(0,1.08,.35,.15,.36,.19,col(fur,1.05),.4,8,5);ell(0,1.42,.54,.12,.15,.25,fur,-.12,8,5);ell(0,1.35,.73,.11,.08,.08,dark,0,7,4);ell(0,.87,-.59,.13,.11,.05,cream,0,7,4);
-   for(let s of [-1,1]){ell(s*.105,1.45,.62,.021,.024,.021,dark,0,6,3);tube([s*.07,1.5,.42],[s*.21,1.73,.39],.066,.015,fur,6);for(let f of [-1,1]){let off=(s+f)*1.57,zz=f*.34,b=.10*sin(moving+off),k=.10*Math.max(0,cos(moving+off));tube([s*.15,.80,zz],[s*.15,.38,zz+b*.6],.065,.038,fur,6);tube([s*.15,.38,zz+b*.6],[s*.15,.04+k,zz+b],.038,.029,col(dark,1.1),6);ell(s*.15,.045+k,zz+b,.042,.042,.056,dark,0,6,3)}}
+   for(let s of [-1,1]){ell(s*.105,1.45,.62,.021,.024,.021,dark,0,6,3);tube([s*.07,1.5,.42],[s*.21,1.73,.39],.066,.015,fur,6);for(let f of [-1,1])pawPair(p,s,f,.15,.34,.8,.065,fur,dark)}
  } else if(a.type==='fox'){
    let red=rgba(181,83,40),dark=rgba(60,47,38),cream=rgba(229,212,182);
    ell(0,.37,0,.14,.18,.36,red,0,10,6);ell(0,.44,.28,.14,.16,.17,red,0,9,5);ell(0,.47,.43,.09,.08,.16,red,.10,7,4);ell(0,.45,.56,.05,.04,.055,dark,0,6,4);ell(0,.36,.35,.10,.08,.15,cream,0,7,4);
-   ell(.04,.32,-.53,.145,.122,.31,red,-.18,9,5);ell(.05,.29,-.77,.10,.09,.13,cream,-.18,7,4);
-   for(let side of [-1,1]){tube([side*.09,.53,.27],[side*.12,.72,.24],.077,.009,red,5);ell(side*.103,.49,.39,.023,.02,.023,dark,0,6,3);for(let f of [-1,1]){let z=f*.22+sin(moving+side+f)*.075;tube([side*.105,.32,f*.22],[side*.105,.035,z],.05,.034,dark,5)}}
+   ell(.04+.07*sin(moving),.32,-.53,.145,.122,.31,red,-.18,9,5);ell(.05+.13*sin(moving),.29,-.77,.10,.09,.13,cream,-.18,7,4);
+   for(let side of [-1,1]){tube([side*.09,.53,.27],[side*.12,.72,.24],.077,.009,red,5);ell(side*.103,.49,.39,.023,.02,.023,dark,0,6,3);for(let f of [-1,1])pawPair(p,side,f,.105,.22,.32,.05,red,dark)}
  } else {
    let fur=rgba(126,114,87),light=rgba(204,190,154),dark=rgba(49,44,36);
-   ell(0,.21,-.03,.13,.15,.20,fur,0,8,5);ell(0,.28,.12,.102,.105,.115,fur,0,8,5);ell(0,.17,-.23,.07,.07,.055,light,0,7,4);for(let side of [-1,1]){tube([side*.048,.34,.105],[side*.065,.56,.04],.035,.013,fur,6);ell(side*.092,.31,.16,.018,.018,.018,dark,0,6,4);ell(side*.10,.055,-.09,.061,.045,.095,fur,0,6,4)}
+   ell(0,.21,-.03,.13,.15,.20,fur,0,8,5);ell(0,.28,.12,.102,.105,.115,fur,0,8,5);ell(0,.17,-.23,.07,.07,.055,light,0,7,4);for(let side of [-1,1]){tube([side*.048,.34,.105],[side*.065,.56,.04],.035,.013,fur,6);ell(side*.092,.31,.16,.018,.018,.018,dark,0,6,4);for(let f of [-1,1])pawPair(p,side,f,.083,.094,.18,.043,fur,dark)}
  }
  transform=null;
 }
 const birdHomes=[[58,50],[188,-78],[10,-196],[-212,183],[10,230],[196,204]];
-function birdPoses(){let out=[];for(let j=0;j<birdHomes.length;j++){let home=birdHomes[j];if(Math.hypot(state.x-home[0],state.z-home[1])>115)continue;for(let i=0;i<5;i++){let t=natureClock*.20+j*2+i*.18,x=home[0]+sin(t)*15+i*.9,z=home[1]+cos(t)*13+i*.8,y=height(x,z)+(j%2===0?8:11)+.85*sin(t*.8+i);out.push({x,y,z,h:Math.atan2(cos(t),-sin(t)),flap:sin(natureClock*7+i*2)})}}return out}
+function birdPoses(){
+ const out=[];
+ for(let [j,[cx,cz]] of birdHomes.entries()){
+   if(Math.hypot(state.x-cx,state.z-cz)>120)continue;
+   for(let i=0;i<5;i++){
+     const a=natureClock*(.32+.015*i)+j*2+i*.68,r=16+i*1.6;
+     const x=cx+sin(a)*r,z=cz+cos(a)*r*.77;
+     const y=height(cx,cz)+15+i*.84+1.8*sin(a*1.6);
+     const flap=mix(.16,sin(natureClock*14+i*2),clamp(2*sin(a*3)+.45,0,1));
+     out.push({x,y,z,h:Math.atan2(cos(a),-.77*sin(a)),flap});
+   }
+ }
+ return out;
+}
 function birdMesh(b){let {x,y,z,h,flap}=b,cp=cos(h),sp=sin(h);transform=p=>[x+(p[0]*cp+p[2]*sp)*1.6,y+p[1]*1.6,z+(-p[0]*sp+p[2]*cp)*1.6];let c=rgba(43,48,42);ell(0,0,0,.05,.045,.13,c,0,6,4);for(let s of [-1,1]){let a=[s*.035,0,.04],m=[s*.18,.095*flap,.015],tip=[s*.34,.20*flap,-.07],tail=[s*.11,0,-.10];tri(a,m,tail,c,false);tri(m,tip,tail,col(c,.90),false)}tri([-.04,0,-.07],[.04,0,-.07],[0,0,-.22],c,false);transform=null}
-function nearbyWildlife(){return wildlife.map(animalPose).filter(p=>Math.hypot(p.x-state.x,p.z-state.z)<(mobile?62:85))}
+function nearbyWildlife(){return wildlife.filter(a=>Math.abs((a.pose||a).x-state.x)<(mobile?62:85)&&Math.abs((a.pose||a).z-state.z)<(mobile?62:85)).map(animalPose)}
 const visitors=[{path:1,start:23,span:6,side:-3.1,type:'walker',coat:rgba(60,102,121)},{path:2,start:100,span:25,side:2.9,type:'rider',coat:rgba(157,111,70)},{path:5,start:160,span:18,side:2.8,type:'rider',coat:rgba(81,112,86)},{path:3,start:24,span:20,side:-2.7,type:'walker',coat:rgba(139,87,68)},{path:6,start:22,span:19,side:2.8,type:'walker',coat:rgba(64,93,105)},{path:4,start:38,span:24,side:-2.8,type:'rider',coat:rgba(87,99,128)}];
 function visitorPoses(all=false,base=false){
  let out=[];for(let a of visitors){let pts=paths[a.path].pts,t=natureClock*(a.type==='rider'?.8:.40)+a.start,q=Math.max(1,Math.min(pts.length-2,a.start-a.span*.35+a.span*.5*(1+sin(t*.07)))),i=Math.floor(q),u=q-i,p=pts[i],b=pts[i+1],dx=b[0]-p[0],dz=b[1]-p[1],h=Math.atan2(dx,dz);
  let side=a.side+(base?0:Math.sign(a.side)*(a.avoidSide||0)),x=mix(p[0],b[0],u)+cos(h)*side,z=mix(p[1],b[1],u)-sin(h)*side;
- if(all||Math.hypot(x-state.x,z-state.z)<(mobile?57:95))out.push({a,x,z,y:height(x,z),h:h+(cos(t*.07)<0?PI:0),moving:natureClock*(a.type==='rider'?4:6)});
+
+  const stride=a.type==='rider'?1.68:.88;
+  const facing=h+PI*clamp(.5-4*cos(t*.07),0,1);
+  if(!base){
+    if(a.last&&a.last.time!==natureClock){
+       const dt=natureClock-a.last.time;
+       const motion=Math.atan2(x-a.last.x,z-a.last.z);
+       const goal=Math.hypot(x-a.last.x,z-a.last.z)>dt*.12?motion:facing;
+       a.facing=(a.facing??facing)+clamp(headingDiff(goal,a.facing??facing),-3*dt,3*dt);
+       const d=Math.hypot(x-a.last.x,z-a.last.z);a.odometer=(a.odometer||0)+d;a.walk=mix(a.walk||0,clamp(d/Math.max(.0001,natureClock-a.last.time)*2,0,1),.18)}
+    a.last={x,z,time:natureClock};
+  }
+  if(all||Math.hypot(x-state.x,z-state.z)<(mobile?57:95))out.push({a,x,z,y:ridingSurface(x,z),h:a.facing??facing,moving:(a.odometer||0)*TAU/stride,weight:a.walk||0,stride});
+
  }return out
 }
 function visitorMesh(p){let {a,x,y,z,h,moving}=p,cp=cos(h),sp=sin(h);transform=q=>[x+q[0]*cp+q[2]*sp,y+q[1],z-q[0]*sp+q[2]*cp];let trousers=rgba(66,70,64),skin=rgba(200,158,121),shoe=rgba(50,44,37);
- function human(X,Y,Z,rider){ell(X,Y+.98,Z,.22,.33,.15,a.coat,0,9,5);ell(X,Y+1.43,Z,.105,.14,.105,skin,0,8,5);ell(X,Y+1.52,Z,.12,.09,.13,rgba(60,60,52),0,8,4);for(let k of [-1,1]){let b=.19*sin(moving+k*1.57);tube([X+k*.11,Y+.72,Z],[X+k*(rider?.34:.12),rider?Y+.20:Y+.38,Z+b],.085,.06,trousers,6);tube([X+k*(rider?.34:.12),rider?Y+.20:Y+.38,Z+b],[X+k*(rider?.35:.12),rider?Y-.16:Y+.02,Z+b*.6],.058,.047,shoe,6);tube([X+k*.20,Y+1.17,Z],[X+k*.25,Y+.79,Z+(rider?.25:-b)],.065,.047,a.coat,6)}}
- if(a.type==='walker'){human(0,0,0,false);let xx=.79,zz=.87,fur=rgba(153,108,66);ell(xx,.39,zz,.15,.19,.33,fur,0,8,5);ell(xx,.54,zz+.31,.105,.12,.15,fur,0,8,5);ell(xx,.50,zz+.43,.075,.075,.10,shoe,0,7,4);for(let k of [-1,1])for(let f of [-1,1])tube([xx+k*.11,.36,zz+f*.23],[xx+k*.11,.035,zz+f*.23+.065*sin(moving+k+f)],.045,.027,fur,5);tube([xx,.45,zz-.31],[xx,.70,zz-.47],.044,.015,fur,5);tube([.25,.78,.02],[xx,.53,zz+.15],.011,.011,rgba(86,69,48),4)}
- else {let coat=rgba(111,95,80),mane=rgba(55,50,45);ell(0,1.26,-.1,.37,.45,.82,coat,0,10,6);ell(0,1.66,.58,.21,.53,.27,coat,.53,9,5);ell(0,1.99,.92,.17,.22,.32,coat,.16,9,5);for(let k of [-1,1])for(let f of [-1,1]){let b=.16*sin(moving+k+f);tube([k*.25,1.14,f*.56],[k*.25,.55,f*.56+b],.095,.055,coat,6);tube([k*.25,.55,f*.56+b],[k*.25,.03,f*.56+b*.65],.055,.045,mane,6)}tube([0,1.40,-.79],[0,.58,-1.03],.09,.042,mane,6);ell(0,1.61,-.04,.42,.12,.37,mane,0,8,4);human(0,1.01,-.05,true)}
+ function human(X,Y,Z,rider){ell(X,Y+.98,Z,.22,.33,.15,a.coat,0,9,5);ell(X,Y+1.43,Z,.105,.14,.105,skin,0,8,5);ell(X,Y+1.52,Z,.12,.09,.13,rgba(60,60,52),0,8,4);for(let k of [-1,1]){let b=rider?0:.19*p.weight*sin(moving+k*1.57);tube([X+k*.11,Y+.72,Z],[X+k*(rider?.34:.12),rider?Y+.20:Y+.38,Z+b],.085,.06,trousers,6);tube([X+k*(rider?.34:.12),rider?Y+.20:Y+.38,Z+b],[X+k*(rider?.35:.12),rider?Y-.16:Y+.02,Z+b*.6],.058,.047,shoe,6);tube([X+k*.20,Y+1.17,Z],[X+k*.25,Y+.79,Z+(rider?.25:-b)],.065,.047,a.coat,6)}}
+ if(a.type==='walker'){human(0,0,0,false);let xx=.79,zz=.87,fur=rgba(153,108,66);ell(xx,.39,zz,.15,.19,.33,fur,0,8,5);ell(xx,.54,zz+.31,.105,.12,.15,fur,0,8,5);ell(xx,.50,zz+.43,.075,.075,.10,shoe,0,7,4);for(let k of [-1,1])for(let f of [-1,1])pawPair(p,k,f,.11,.23,.36,.046,fur,shoe,xx,zz);tube([xx,.45,zz-.31],[xx,.70,zz-.47],.044,.015,fur,5);tube([.25,.78,.02],[xx,.53,zz+.15],.011,.011,rgba(86,69,48),4)}
+ else {let coat=rgba(111,95,80),mane=rgba(55,50,45);ell(0,1.26,-.1,.37,.45,.82,coat,0,10,6);ell(0,1.66,.58,.21,.53,.27,coat,.53,9,5);ell(0,1.99,.92,.17,.22,.32,coat,.16,9,5);for(let k of [-1,1])for(let f of [-1,1])pawPair(p,k,f,.25,.56,1.14,.097,coat,mane);tube([0,1.40,-.79],[0,.58,-1.03],.09,.042,mane,6);ell(0,1.61,-.04,.42,.12,.37,mane,0,8,4);human(0,1.01,-.05,true)}
  transform=null;
 }
 const JANNE={x:3.2,z:7.7};
@@ -460,13 +558,11 @@ function encounterBodies(){
 function updateEncounters(dt){
  const anticipate=[state.x+sin(state.heading)*Math.min(5,state.speed*1.1),state.z+cos(state.heading)*Math.min(5,state.speed*1.1)];
  for(let a of wildlife){
-  const base=animalPose(a,true),dx=base.x-anticipate[0],dz=base.z-anticipate[1],d=Math.hypot(dx,dz),f=clamp((11-d)/8,0,1)*5.5;
-  let ux=dx/(d||1),uz=dz/(d||1);if(d<.1){ux=cos(a.phase);uz=sin(a.phase)}
-  a.avoidX=mix(a.avoidX||0,ux*f,1-Math.exp(-dt*(f?1.55:.36)));a.avoidZ=mix(a.avoidZ||0,uz*f,1-Math.exp(-dt*(f?1.55:.36)));
+  stepFauna(a,dt,anticipate);
  }
  for(let p of visitorPoses(true,true)){
   const a=p.a,d=Math.hypot(p.x-anticipate[0],p.z-anticipate[1]),f=clamp((11-d)/6,0,1)*2.65;
-  a.avoidSide=mix(a.avoidSide||0,f,1-Math.exp(-dt*(f?2.3:.45)));
+  a.avoidSide=(a.avoidSide||0)+clamp(f-(a.avoidSide||0),-.65*dt,1.3*dt);
  }
  encounterCache=encounterBodies();
 }
@@ -500,7 +596,7 @@ function greetAtFarm(){
  if(d>45){leftFarm=true;welcomed=false}
  if(leftFarm&&!welcomed&&d<12){welcomed=true;notice('Janne: Välkomna hem!');speakLine('Välkomna hem!')}
 }
-function wildlifeMesh(){let visible=p=>{let dx=p.x-state.x,dz=p.z-state.z,d=dx*sin(state.heading)+dz*cos(state.heading),l=dx*cos(state.heading)-dz*sin(state.heading);return d>-12&&Math.abs(l)<Math.max(14,d*.95+5)};for(let p of nearbyWildlife())if(visible(p))animalMesh(p);for(let b of birdPoses())if(visible(b))birdMesh(b);for(let p of visitorPoses())if(visible(p))visitorMesh(p)}
+function wildlifeMesh(viewHeading){let visible=p=>{let dx=p.x-state.x,dz=p.z-state.z,d=dx*sin(viewHeading)+dz*cos(viewHeading),l=dx*cos(viewHeading)-dz*sin(viewHeading);return d>-12&&Math.abs(l)<Math.max(14,d*.95+5)};for(let p of nearbyWildlife())if(visible(p))animalMesh(p);for(let b of birdPoses())if(visible(b))birdMesh(b);for(let p of visitorPoses())if(visible(p))visitorMesh(p)}
 // Bend the horse's spine into the actual turn, rather than rotating a rigid model.
 // The barrel bends a little, the neck flexes more; the entire mesh (including
 // the mane, bridle and reins) shares this continuous transformation.
@@ -533,16 +629,16 @@ function ridingSurface(x,z){
  const groundY=Math.max(height(x,z),meshHeight(x,z));
  const trail=nearestTrail(x,z);
  const verge=trail?clamp((trail.seg.path.w/2+.38-trail.d)/.68,0,1):0;
- return groundY+Math.max(verge*.16,inArena(x,z)||farmyard(x,z)?.06:0);
+ return groundY+Math.max(verge*.16,inArena(x,z)||paved(x,z)?.06:0);
 }
 function horse(){
  const breed=currentHorse(),arab=horseKey==='mirre',pony=horseKey==='qimra',scale=breed.scale,sx=scale*breed.width,sz=scale*breed.length;
  const bay=rgba(...breed.coat),bayLight=rgba(...breed.light),bayDark=rgba(...breed.dark),maneColor=rgba(...breed.mane),pink=rgba(...breed.muzzle);
- let phase=state.phase,g=state.gait,A=[0,.24,.43,.58][g]*clamp(state.speed/1.5,0,1),bounce=state.speed>.2?Math.abs(sin(phase*(g===3?.5:1)))*[0,.045,.095,.15][g]:0,y=ridingSurface(state.x,state.z)+state.air+bounce;
- let h=state.heading,cp=cos(h),sp=sin(h),flight=jumpPlan&&jumpPlan.phase==='flight',pitch=flight?.145*sin(jumpPlan.progress*TAU):0;
- if(flight)A*=.12;
- let rollCos=cos(state.roll),rollSin=sin(state.roll);
- transform=p=>{let q=bendPose(p,state.bend,rollCos,rollSin),yy=1.42+(q[1]-1.42)*cos(pitch)+q[2]*sin(pitch),zz=q[2]*cos(pitch)-(q[1]-1.42)*sin(pitch);return [state.x+q[0]*sx*cp+zz*sz*sp,yy*scale+y,state.z-q[0]*sx*sp+zz*sz*cp]};
+ let phase=state.phase,g=state.gait,bounce=clamp(state.speed/1.5,0,1)*[0,.027,.063,.078][g]*sin(phase*(g===3?1:2)),y=ridingSurface(state.x,state.z)+state.air+bounce;
+ let h=state.heading,cp=cos(h),sp=sin(h),flight=jumpPlan&&jumpPlan.phase==='flight',pitch=flight?.185*sin(jumpPlan.progress*TAU):jumpTime>=0?.135*sin(TAU*jumpTime/1.12):.032*sin(phase)*clamp(state.speed/8,0,1);
+
+ const pose=poseSpine(phase,clamp(state.speed/3,0,1));let rollCos=cos(state.roll),rollSin=sin(state.roll);
+ transform=p=>{let q=bendPose(pose(p),state.bend,rollCos,rollSin),yy=1.42+(q[1]-1.42)*cos(pitch)+q[2]*sin(pitch),zz=q[2]*cos(pitch)-(q[1]-1.42)*sin(pitch);return [state.x+q[0]*sx*cp+zz*sz*sp,yy*scale+y,state.z-q[0]*sx*sp+zz*sz*cp]};
 
  // One continuous barrel, deep chest, gently rounded croup and shoulder.
  const coatTint=(i,a,p,c)=>{let top=sin(a);return c.map((v,k)=>mix(v,(top<0?bayDark:bayLight)[k],Math.abs(top)*.34))};
@@ -583,20 +679,8 @@ function horse(){
   tip=[off*1.75+tailSwing+.025*sin(phase*.4+k),tailDrop+.045*sin(k*2),tailZ-.035*k];
   tube(root,mid,.037,.041,c,7);tube(mid,mid2,.041,.035,c,7);tube(mid2,tip,.035,.008,c,7);
  }
- // Four independently articulated legs with stockings and hooves.
- for(let front of [true,false])for(let s of [-1,1]){
- let zz=front?.52:-.91,xx=.25*s,off=(front?0:PI)+(s===1?PI:0);if(g===1)off=(front?0:PI/2)+(s===1?PI:0);if(g===3)off=(front?0:2.05)+(s===1?.70:0);
- let a=sin(phase+off)*A,k=Math.max(0,cos(phase+off))*A*.65;
- let hip=[xx,1.42,zz],knee=[xx,.82+k*.12,zz+a*.75+(front?0:-.14)],ankle=[xx,.24+k*.52,zz+a*1.2+(front?0:.05)],hoof=[xx,.07+k*.52,zz+a*1.22+.045];
- if(state.air>.04){let tuck=flight?Math.pow(Math.max(0,sin(PI*jumpPlan.progress)),.6):1;let fold=(front?.43:.34)*tuck;knee[2]+=(front?.11:-.09)*tuck;ankle[1]+=fold;ankle[2]+=(front?-.48:.27)*tuck;hoof[1]+=fold;hoof[2]+=(front?-.48:.27)*tuck}
- if(state.air<.01){
-   const wx=state.x+hoof[0]*sx*cp+hoof[2]*sz*sp,wz=state.z-hoof[0]*sx*sp+hoof[2]*sz*cp;
-   const lift=clamp((ridingSurface(wx,wz)-y)/scale,-.25,.25);
-   hoof[1]+=lift;ankle[1]+=lift;knee[1]+=lift*.43;
- }
- tube(hip,knee,front?.117:.158,.071,bayDark,10);ell(...knee,.077,.092,.084,bayDark,0,10,6);
- let stocking=breed.stockings?(s===-1?white:black):arab?rgba(207,206,198):black;let middle=add(ankle,mul(sub(knee,ankle),.57));tube(knee,middle,.071,.047,arab?bayDark:black,8);tube(middle,ankle,.047,.051,stocking,8);tube(ankle,hoof,.051,.069,stocking,8);ell(hoof[0],hoof[1]+.015,hoof[2],.082,.071,.11,arab?rgba(126,122,113):breed.stockings&&s===-1?rgba(132,125,109):rgba(46,45,41),0,8,5);
- }
+ horseLegs(breed,bay,bayDark);
+ saddleMesh(barrel,depth);
  // Tack: saddlecloth, close-fitting bridle, snaffle rings and two leather reins.
  const tack=rgba(43,34,28),metal=rgba(151,153,146);
  const reinHand=s=>state.dismounted?[s*.13,1.98,.12]:state.first?[s*.248,2.42+.012*sin(phase+s*.5),.72+(g===3?.055:0)]:[s*.184,2.30,.46+(g===3?.05:0)];
@@ -615,10 +699,7 @@ function horse(){
  }
  for(let s of [-1,1]){
 
-    quad([s*.413,1.77,-.79],[s*.42,1.77,.36],[s*.45,1.23,.30],[s*.44,1.24,-.79],pad);
-    strap([[s*.418,1.77,-.79],[s*.445,1.24,-.79],[s*.455,1.23,.30]],.014,rgba(236,186,99));
-    for(let i=0;i<6;i++)strap([[s*.445,1.25,-.77+i*.14],[s*.43,1.73,-.60+i*.14]],.008,rgba(191,63,59));
-   // Headpiece and cheekpiece sit on the horse's head, ending at the bit ring.
+    // Headpiece and cheekpiece sit on the horse's head, ending at the bit ring.
    const ring=[s*.201,2.285,1.655];
    strap([[s*.151,2.67,1.22],[s*.199,2.58,1.31],[s*.219,2.47,1.42],[s*.203,2.36,1.57],ring],.015);
    let ringPoints=[];
@@ -634,13 +715,13 @@ function horse(){
  // Browband and crownpiece follow the contours between the ears.
  strap([[-.198,2.58,1.31],[-.14,2.62,1.49],[0,2.635,1.53],[.14,2.62,1.49],[.198,2.58,1.31]],.014);
  strap([[-.151,2.67,1.22],[-.09,2.70,1.17],[0,2.704,1.16],[.09,2.70,1.17],[.151,2.67,1.22]],.014);
- ell(0,1.91,-.21,.33,.15,.57,leather,0,12,7);
+
  if(state.first&&!state.dismounted){
    for(let s of [-1,1]){let hand=reinHand(s),elbow=[s*.323,2.13,-.04];grip(s,hand,elbow)}
  }
  // Rider, with helmet and blonde hair, in a brown jacket and grey breeches.
  if(!state.first&&!state.dismounted){
- let lean=flight?.12+.17*sin(PI*jumpPlan.progress):state.gait===3?.10+.025*sin(phase):.018*sin(natureClock*1.8),ry=2.06,rz=-.26;
+ let lean=flight?.12+.17*sin(PI*jumpPlan.progress):state.gait===3?.10+.025*sin(phase):.018*sin(natureClock*1.8),ry=2.124+(g===2?.046*(1-cos(phase)):0),rz=-.24;
  const horseTransform=transform;const humanLocal=p=>[p[0]/sx,ry+(p[1]-ry)/scale,rz+(p[2]-rz)/sz];transform=p=>horseTransform(humanLocal(p));
  ell(0,ry,rz,.27,.16,.25,breeches,0,10,6);ell(0,ry+.35,rz+lean,.24,.43,.17,jacket,.12,12,8);
  ell(0,ry+.80,rz+lean,.11,.14,.11,rgba(224,188,153),0,10,6);
@@ -667,9 +748,9 @@ function horse(){
   }
  transform=horseTransform;
  for(let s of [-1,1]){
- let hip=[s*.18,2.07,-.24],knee=[s*.495,1.57,.14],foot=[s*.50,.97,-.02];tube(hip,knee,.116,.094,breeches,8);tube(knee,foot,.092,.068,black,8);ell(s*.50,.96,.08,.10,.076,.17,black,0,8,5);
+ let hip=[s*.18,ry,-.24],knee=[s*(.47*barrel+.06),1.57,.14],foot=[s*(.47*barrel+.06),.97,-.02];tube(hip,knee,.116,.094,breeches,8);tube(knee,foot,.092,.068,black,8);ell(foot[0],.96,.08,.10,.076,.17,black,0,8,5);
  strap([[s*.53,1.6,.02],[s*.59,.94,.06],[s*.58,.885,.06],[s*.415,.885,.06]],.014,metal);
- let shoulder=humanLocal([s*.22,2.47,rz+lean]),elbow=[s*.27,2.24,.07],hand=reinHand(s);tube(shoulder,elbow,.085,.070,jacket,7);grip(s,hand,elbow);
+ let shoulder=humanLocal([s*.22,ry+.36,rz+lean]),elbow=[s*.27,2.24,.07],hand=reinHand(s);tube(shoulder,elbow,.085,.070,jacket,7);grip(s,hand,elbow);
  }
  }
  transform=null;
@@ -688,16 +769,20 @@ function treeVisibility(tree,eye){
  return 2;
 }
 function drawLandscape(eye){
- let begin=0;
+ draw(staticBuffer,groundStart);
+ gl.uniform1f(loc.terrain,2);
+ draw(staticBuffer,groundEnd-groundStart,groundStart);
+ gl.uniform1f(loc.terrain,1);
+ let begin=groundEnd;
  for(let t of treeRanges){let visibility=treeVisibility(t.tree,eye);if(visibility===2)continue;
    let end=visibility===1?t.trunkEnd:t.start;draw(staticBuffer,end-begin,begin);begin=t.end;
  }
  draw(staticBuffer,staticCount-begin,begin);
 }
-let guideOn=true,manualTrail=0,trailChoice=null,trailDir=1,trailSwitchAt=-Infinity,manualRouteUntil=-Infinity;
+let guideOn=false,manualTrail=0,trailChoice=null,trailDir=1,trailSwitchAt=-Infinity,manualRouteUntil=-Infinity;
 let held={},joyX=0,joyPointer=null,joyLastGait=null,jumpTime=-1,jumpRun=null,pendingJump=null,jumpPlan=null,score=0,courseMessageTimer=null,last=performance.now(),camHeading=state.heading,camX=null,camY=null,camZ=null,frames=0;
-function reset(){orbit=0;orbitDrag=null;held={};timingId=null;routeVisualAt=-Infinity;shownRoute=[];routeSigns=[];leftFarm=false;welcomed=false;setDismounted(false);resetJoystick();trailChoice=null;trailDir=1;trailSwitchAt=-Infinity;manualRouteUntil=-Infinity;manualTrail=0;Object.assign(state,{...HOME,gait:0,speed:0,distance:0,phase:0,air:0,bend:0,roll:0,turnRate:0});jumpTime=-1;jumpRun=null;pendingJump=null;jumpPlan=null;camX=null;camHeading=state.heading;selectGait(0);updateCourseHUD();showHint('Tillbaka vid gården');saveRide()}
-function selectGait(g){if(state.dismounted&&g>0)return;state.gait=clamp(g,0,3);if(state.gait===0&&!jumpPlan){pendingJump=null;timingId=null}document.querySelectorAll('[data-gait]').forEach(b=>b.classList.toggle('selected',+b.dataset.gait===state.gait));$('#gaitLabel').textContent=gaitNames[state.gait];if(state.gait)showHint(gaitNames[state.gait]+' · följ stigen eller rid fritt',1500)}
+function reset(){orbit=0;orbitDrag=null;held={};equine.feet.clear();timingId=null;routeVisualAt=-Infinity;shownRoute=[];routeSigns=[];leftFarm=false;welcomed=false;setDismounted(false);resetJoystick();trailChoice=null;trailDir=1;trailSwitchAt=-Infinity;manualRouteUntil=-Infinity;manualTrail=0;Object.assign(state,{...HOME,gait:0,speed:0,distance:0,phase:0,air:0,bend:0,roll:0,turnRate:0});jumpTime=-1;jumpRun=null;pendingJump=null;jumpPlan=null;camX=null;camHeading=state.heading;selectGait(0);updateCourseHUD();showHint('Tillbaka vid gården');saveRide()}
+function selectGait(g){if(state.dismounted&&g>0)return;state.gait=clamp(g,0,3);if(state.gait===0&&!jumpPlan){pendingJump=null;timingId=null}document.querySelectorAll('[data-gait]').forEach(b=>b.classList.toggle('selected',+b.dataset.gait===state.gait));$('#gaitLabel').textContent=gaitNames[state.gait];if(state.gait)showHint(gaitNames[state.gait]+(guideOn?' · följer leden':' · fri ridning'),1100);else $('#hint').style.opacity=0}
 function turnCamera(){orbit=0;if(state.dismounted)return;state.first=!state.first;camX=null;updateCameraButton();showHint(state.first?'Ur sadeln':'Se '+horseName()+' och dig',1500)}
 function updateCameraButton(){let b=$('#camera');b.setAttribute('aria-pressed',String(state.first));b.setAttribute('aria-label',state.first?'Sadelvy – byt till vy utifrån':'Vy utifrån – byt till sadelvy');b.title=state.first?'Byt till vy utifrån':'Byt till sadelvy';b.innerHTML='◉ <span>'+(state.first?'Sadel':'Utifrån')+'</span>'}
 // Signed position relative to an obstacle's crossing plane and lateral span.
@@ -738,7 +823,7 @@ function beginTargetJump(o){
 }
 function jump(automatic=false){
  if(!state.started||state.paused||mapOpen||state.dismounted||pendingJump||jumpTime>=0||jumpPlan)return;
- const next=aheadObstacle(18,true);
+ const next=aheadObstacle(guideOn?18:12,true);
  if(next){
   timingId=!automatic&&state.speed>1&&next.distance>=6&&next.distance<=11?next.o.id:null;
   const approach=Math.abs(longitudinal(next.o,state.x,state.z));
@@ -778,7 +863,7 @@ function stepTargetJump(dt){
  }
 }
 function updateCourseHUD(){
- const close=aheadObstacle(18,true),next=close||aheadObstacle(46),el=$('#nextObstacle'),button=$('#jump');
+ const close=aheadObstacle(guideOn?18:12,true),next=close||(guideOn?aheadObstacle(46):null),el=$('#nextObstacle'),button=$('#jump');
  button.classList.remove('perfect');
   $('#rideTime').textContent=rideTime(elapsed);
   $('#points').textContent=score;$('#courseCount').textContent=course.filter(o=>o.done).length+'/'+course.length+' hinder';
@@ -786,6 +871,10 @@ function updateCourseHUD(){
  button.disabled=false;
  if(pendingJump){el.textContent=pendingJump.name+' · hopp förbereds';el.classList.add('ready');button.classList.add('ready');return}
  if(course.every(o=>o.done)&&!close){el.textContent=state.finished?(Math.hypot(state.x-FINISH.x,state.z-FINISH.z)<5?'I mål vid stallet!':'Hinderrundan klar · fri ridning'):'Mål: stallet · '+Math.round(Math.hypot(state.x-FINISH.x,state.z-FINISH.z))+' m fågelvägen';el.classList.remove('ready');button.classList.remove('ready');return}
+ if(!guideOn&&!next){
+   el.textContent='Fri ridning · '+ridePrefs.visited.length+'/8 platser';
+   el.classList.remove('ready');button.classList.remove('ready');return
+ }
  if(next){let ready=next.distance<=18;
   if(next.distance>=6&&next.distance<=11&&state.speed>1&&!ridePrefs.auto&&!next.o.done){
     el.textContent='Hoppa nu! · '+next.o.name;button.classList.add('ready','perfect');el.classList.add('ready');return
@@ -827,7 +916,7 @@ function setDismounted(on){
 function leaveFinish(){ $('#finished').classList.add('hidden');state.paused=false;selectGait(0);updateStableButton();showHint('Rid vidare precis som du vill',2400); }
 
 let ht;function showHint(msg,ms=2500){let el=$('#hint');el.textContent=msg;el.style.opacity=1;clearTimeout(ht);ht=setTimeout(()=>el.style.opacity=0,ms)}
-function allowed(x,z){if(Math.abs(x)>274||Math.abs(z)>274)return false;for(let o of obstacles){if(o.r){if(Math.abs(x-o.x)<o.r+.32&&Math.abs(z-o.z)<o.r+.32&&Math.hypot(x-o.x,z-o.z)<o.r+.32)return false}else if(Math.abs(x-o.x)<o.rx&&Math.abs(z-o.z)<o.rz)return false}return true}
+function allowed(x,z){if(Math.abs(x)>LIMIT||Math.abs(z)>LIMIT)return false;for(let o of obstacles){if(o.r){if(Math.abs(x-o.x)<o.r+.32&&Math.abs(z-o.z)<o.r+.32&&Math.hypot(x-o.x,z-o.z)<o.r+.32)return false}else if(Math.abs(x-o.x)<o.rx&&Math.abs(z-o.z)<o.rz)return false}return true}
 // Position along a trail is measured by arc length. With stighjälp on,
 // Maggie moves along the selected trail instead of extrapolating a straight line.
 function pathPoint(path,s,dir){
@@ -988,31 +1077,31 @@ function guidedPlan(dt,steer){
  let yaw=clamp(delta*(1-Math.exp(-dt*5.2)),-2.8*dt,2.8*dt);
  return {x:next.x+next.tz*nextSide,z:next.z-next.tx*nextSide,heading:state.heading+yaw,turn,speed,path:next.path,dir:next.dir,ended:next.ended,current,next};
 }
-function refreshTrailUI(){let p=nearestTrail(state.x,state.z);let lost=!p||p.d>p.seg.path.w/2+2.7;$('#findTrail').classList.toggle('hidden',!lost);$('#trailToggle').textContent=guideOn?'Stighjälp på':'Stighjälp av';$('#trailToggle').setAttribute('aria-pressed',String(guideOn))}
+function refreshTrailUI(){let p=nearestTrail(state.x,state.z);let lost=!p||p.d>p.seg.path.w/2+2.7;$('#findTrail').classList.toggle('hidden',!guideOn||!lost);$('#trailToggle').textContent=guideOn?'Rid fritt':'Följ leden';$('#trailToggle').setAttribute('aria-pressed',String(guideOn))}
 function findTrail(){routeVisualAt=-Infinity;let p=nearestTrail(state.x,state.z,true,state.heading);if(!p)return;state.x=p.x;state.z=p.z;state.speed=0;state.air=0;state.bend=0;state.roll=0;state.turnRate=0;jumpTime=-1;pendingJump=null;jumpRun=null;jumpPlan=null;let t=p.seg.tx*sin(state.heading)+p.seg.tz*cos(state.heading)>=0?1:-1;state.heading=Math.atan2(p.seg.tx*t,p.seg.tz*t);camX=null;trailChoice=p.seg.path;trailDir=t;trailSwitchAt=-Infinity;selectGait(0);refreshTrailUI();showHint('Tillbaka på stigen')}
 function update(dt){
  if(!state.started||state.paused||mapOpen)return;
  if(!state.finished&&(state.speed>.1||jumpPlan))elapsed+=dt;
- natureClock+=dt;updateEncounters(dt);
+ natureClock+=dt;state.pivot+=dt*Math.abs(state.turnRate)*clamp(1-state.speed/1.5,0,1);updateEncounters(dt);discover();
  if(jumpPlan){state.bend=mix(state.bend,0,1-Math.exp(-dt*12));state.roll=mix(state.roll,0,1-Math.exp(-dt*12));state.turnRate=0;stepTargetJump(dt);}
  else{
  let left=held.ArrowLeft||held.KeyA,right=held.ArrowRight||held.KeyD;
  let turn=clamp((left?1:0)-(right?1:0)-joyX,-1,1);
  if(Math.abs(turn)>.6&&pendingJump){pendingJump=null;timingId=null}
- state.speed=mix(state.speed,gaitSpeed[state.gait],Math.min(1,dt*2.7));state.speed=yieldForEncounters(state.speed);
+ state.speed=mix(state.speed,gaitSpeed[state.gait],Math.min(1,dt*(guideOn?2.7:state.gait?4.7:9)));state.speed=yieldForEncounters(state.speed);
  let plan=guidedPlan(dt,turn);
  if(plan){turn=plan.turn;state.speed=plan.speed;}
  let targetBend=clamp(turn*1.85,-1,1),lean=targetBend*(.028+.095*clamp(state.speed/8.5,0,1));
  if(jumpTime>=0){targetBend*=.28;lean*=.3}
  state.bend=mix(state.bend,targetBend,1-Math.exp(-dt*4.8));
  state.roll=mix(state.roll,lean,1-Math.exp(-dt*4.4));
- if(plan){state.heading=plan.heading;state.turnRate=0}else{let wantedRate=turn*(state.speed>5?1.35:state.speed>1?1.65:1.85);state.turnRate=mix(state.turnRate,wantedRate,1-Math.exp(-dt*7));state.heading+=state.turnRate*dt}
+ if(plan){state.heading=plan.heading;state.turnRate=0}else{let wantedRate=turn*(state.speed>5?3.15:state.speed>1?4.05:4.7)*(state.air>.15?.37:1);state.turnRate=mix(state.turnRate,wantedRate,1-Math.exp(-dt*17));state.heading+=state.turnRate*dt}
  // As soon as the horse reaches the obstacle's safe takeoff line, either honour
  // the queued command or quietly halt. No ground-level clipping through logs.
  const next=aheadObstacle(20,true);
  if(pendingJump&&(!next||next.o!==pendingJump)){pendingJump=null;timingId=null}
  if(ridePrefs.auto&&next&&next.distance<=10&&state.gait&&jumpTime<0&&!pendingJump)jump(true);
- if(!jumpPlan&&next&&Math.abs(longitudinal(next.o,state.x,state.z))<=next.o.depth+HORSE_CLEARANCE+.25&&jumpTime<0){
+ if(!jumpPlan&&next&&(guideOn||pendingJump||Math.abs(lateral(next.o,state.x,state.z))<next.o.width)&&Math.abs(longitudinal(next.o,state.x,state.z))<=next.o.depth+HORSE_CLEARANCE+.25&&jumpTime<0){
    if(pendingJump===next.o)beginTargetJump(next.o);
    else if(state.gait>0&&state.speed>.15){state.speed=0;selectGait(0);showHint(horseName()+' väntar framför '+next.o.name.toLowerCase()+' — tryck Hoppa',4000);updateCourseHUD()}
  }
@@ -1035,7 +1124,7 @@ function update(dt){
  weather(dt);if(natureClock>=hudAt){hudAt=natureClock+.065;updateCourseHUD();refreshTrailUI()}
 }
 function resize(){let ratio=Math.min(devicePixelRatio||1,mobile?1.55:software?1.1:1.6,mobile?Math.sqrt(960000/Math.max(1,canvas.clientWidth*canvas.clientHeight)):2),w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h)}}
-const mc=$('#map').getContext('2d'),mapScale=.425,mapxy=(x,z)=>[120-x*mapScale,120-z*mapScale];
+const mc=$('#map').getContext('2d'),mapScale=.269,mapxy=(x,z)=>[120-x*mapScale,120-z*mapScale];
 function mapPoly(pts,color){mc.fillStyle=color;mc.beginPath();pts.forEach((v,i)=>{let q=mapxy(...v);if(i)mc.lineTo(...q);else mc.moveTo(...q)});mc.closePath();mc.fill()}
 let mapCache=null;
 mc.canvas.width=mc.canvas.height=480;mc.scale(2,2);
@@ -1056,7 +1145,7 @@ function drawMap(){
  mc.font='bold 11px system-ui';mc.fillStyle='#fff0c8';mc.textAlign='center';mc.fillText('Gården',132,134);
  let goal=mapxy(FINISH.x,FINISH.z);mc.save();mc.fillStyle='#f6e1ab';mc.strokeStyle='#25382a';mc.lineWidth=1.5;mc.beginPath();mc.arc(...goal,5.7,0,TAU);mc.fill();mc.stroke();mc.fillStyle='#25382a';mc.fillRect(goal[0]-2,goal[1]-3,1,6);for(let i=0;i<2;i++)for(let j=0;j<2;j++)if((i+j)%2===0)mc.fillRect(goal[0]-1+2*i,goal[1]-3+2*j,2,2);mc.font='bold 10px system-ui';mc.textAlign='left';mc.strokeStyle='#25382a';mc.lineWidth=3;mc.strokeText('Mål',goal[0]+8,goal[1]+3);mc.fillStyle='#f8efd5';mc.fillText('Mål',goal[0]+8,goal[1]+3);mc.restore();
  mc.font='bold 10px system-ui';mc.fillStyle='#dbe3c2';mc.fillText('Granskog',48,104);mc.fillText('Hagar',110,181);mc.fillText('Skog',200,75);
- let p=mapxy(state.x,state.z);mc.save();mc.translate(...p);mc.rotate(-state.heading);mc.fillStyle='#fff4c8';mc.strokeStyle='#152a21';mc.lineWidth=2;mc.beginPath();mc.moveTo(0,-8);mc.lineTo(5,5);mc.lineTo(0,2.5);mc.lineTo(-5,5);mc.closePath();mc.stroke();mc.fill();mc.restore();
+ if(!guideOn||mapOpen)mapPlaces();let p=mapxy(state.x,state.z);mc.save();mc.translate(...p);mc.rotate(-state.heading);mc.fillStyle='#fff4c8';mc.strokeStyle='#152a21';mc.lineWidth=2;mc.beginPath();mc.moveTo(0,-8);mc.lineTo(5,5);mc.lineTo(0,2.5);mc.lineTo(-5,5);mc.closePath();mc.stroke();mc.fill();mc.restore();
  mc.fillStyle='#f0ead3';mc.font='bold 10px system-ui';mc.fillText('N',222,14);mc.beginPath();mc.moveTo(222,20);mc.lineTo(222,31);mc.strokeStyle='#e3dfbf';mc.stroke();
 }
 function softRender(eye,target){
@@ -1081,6 +1170,10 @@ function softRender(eye,target){
  for(let p of visitorPoses()){let d=view([p.x,p.y,p.z])[2];if(d>.3&&d<105)scenery.push({d,visitor:p})}
  let janneDepth=view([JANNE.x,height(JANNE.x,JANNE.z),JANNE.z])[2];if(janneDepth>.2&&janneDepth<65)scenery.push({d:janneDepth,janne:true});
  for(let f of scenicFaces){let d=view([f.centre[0],height(...f.centre),f.centre[1]])[2];if(d>0&&d<160&&Math.abs(view([f.centre[0],height(...f.centre),f.centre[1]])[0])<d*W/F*.7+4)scenery.push({d,scenic:f})}
+ for(const landmark of softLandmarks){
+   let d=view(ground(landmark.x,landmark.z))[2];
+   if(d>0&&d<160)scenery.push({d,landmark});
+ }
  for(let b of birdPoses()){let d=view([b.x,b.y,b.z])[2];if(d>1&&d<140&&Math.abs(view([b.x,b.y,b.z])[0])<d*W/F*.65+3)scenery.push({d,bird:b})}
  if(guideOn&&!state.dismounted){
    refreshRouteVisual();
@@ -1089,9 +1182,10 @@ function softRender(eye,target){
      if(root[2]>1&&root[2]<66)scenery.push({d:root[2],sign:s,root});
    }
  }
- scenery.sort((a,b)=>b.d-a.d);
+ meadow(eye,target,view,project);scenery.sort((a,b)=>b.d-a.d);
  function ellipse(x,y,rx,ry,c){if(rx<=0||ry<=0)return;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,TAU);ctx.fillStyle=c;ctx.fill()}
  for(let item of scenery){
+ if(item.landmark){paintMesh(item.landmark.mesh);if(item.landmark.z===-348){data=[];transform=p=>p;drawMill();transform=null;paintMesh(data)}continue}
  if(item.sign){
    const s=item.sign,[x,y]=project(item.root),scale=F/item.d;
    ctx.fillStyle='#704529';ctx.fillRect(x-.08*scale,y-2.12*scale,.16*scale,2.12*scale);
@@ -1135,12 +1229,25 @@ for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.add
  if(orbitDrag?.id===e.pointerId)orbitDrag=null;
 });
 window.addEventListener('blur',()=>{orbitDrag=null});
-function render(now){if(mobile&&now-last<32){requestAnimationFrame(render);return}let dt=clamp((now-last)/1000,0,.16);last=now;if(!state.started||document.hidden){requestAnimationFrame(render);return}for(let remaining=dt;remaining>0;remaining-=1/30)update(Math.min(remaining,1/30));syncHoofMedia();resize();let y=ridingSurface(state.x,state.z)+state.air,h=state.heading,delta=Math.atan2(sin(h-camHeading),cos(h-camHeading));camHeading+=delta*(1-Math.exp(-dt*7.0));if(!orbitDrag)orbit*=Math.exp(-dt*4);
+function render(now){if(mobile&&now-last<32){requestAnimationFrame(render);return}let dt=clamp((now-last)/1000,0,.16);last=now;if(!state.started||document.hidden){requestAnimationFrame(render);return}for(let remaining=dt;remaining>0;remaining-=1/30)update(Math.min(remaining,1/30));syncHoofMedia();resize();let y=ridingSurface(state.x,state.z)+state.air,h=state.heading,delta=Math.atan2(sin(h-camHeading),cos(h-camHeading));camHeading+=delta*(1-Math.exp(-dt*(guideOn?7:15)));if(!orbitDrag)orbit*=Math.exp(-dt*4);
  const cameraYaw=camHeading+(state.first?0:orbit);
  let f=[sin(cameraYaw),0,cos(cameraYaw)],side=[cos(cameraYaw),0,-sin(cameraYaw)],portrait=canvas.clientWidth<canvas.clientHeight,eye,target;
  if(state.dismounted){let back=portrait?6.0:5.0;eye=[state.x-back,height(state.x-back,state.z-2.3)+1.7,state.z-2.3];target=[state.x,y+1.43,state.z+.05];}
- else if(state.first){let moving=state.speed>.2,step=moving&&!ridePrefs.steady?Math.abs(sin(state.phase*(state.gait===3?.5:1)))*[0,.045,.095,.15][state.gait]:0,sway=ridePrefs.steady?0:(moving?.016*sin(state.phase):0)+state.roll*.85,chin=.014*sin(state.phase)*clamp(state.speed,0,1),back=-.45;eye=[state.x+f[0]*back+side[0]*sway,y+3.19*currentHorse().scale+step+chin,state.z+f[2]*back+side[2]*sway];target=[state.x+f[0]*18+side[0]*state.bend*.38,y+1.45*currentHorse().scale+step,state.z+f[2]*18+side[2]*state.bend*.38]}else{let back=(portrait?7.2:6.7)-Math.min(1,Math.abs(orbit))*(portrait?.6:1.55);eye=[state.x-f[0]*back+side[0]*(portrait?-1.35:-2.7),y+4.0,state.z-f[2]*back+side[2]*(portrait?-1.35:-2.7)];target=[state.x+f[0]*2.8,y+1.65,state.z+f[2]*2.8]}
- if(camX===null){[camX,camY,camZ]=eye}else{let a=Math.min(dt*(state.first?16:9),1);camX=mix(camX,eye[0],a);camY=mix(camY,eye[1],a);camZ=mix(camZ,eye[2],a)}
+ else if(state.first){let moving=state.speed>.2,step=moving&&!ridePrefs.steady?Math.abs(sin(state.phase*(state.gait===3?.5:1)))*[0,.045,.095,.15][state.gait]:0,sway=ridePrefs.steady?0:(moving?.016*sin(state.phase):0)+state.roll*.85,chin=.014*sin(state.phase)*clamp(state.speed,0,1),back=-.45;eye=[state.x+f[0]*back+side[0]*sway,y+3.19*currentHorse().scale+step+chin,state.z+f[2]*back+side[2]*sway];target=[state.x+f[0]*18+side[0]*state.bend*.38,y+1.45*currentHorse().scale+step,state.z+f[2]*18+side[2]*state.bend*.38]}else{let back=(portrait?7.8:7.1)-Math.min(1,Math.abs(orbit))*(portrait?.6:1.55);eye=[state.x-f[0]*back+side[0]*(portrait?-1.35:-2.7),y+4.0,state.z-f[2]*back+side[2]*(portrait?-1.35:-2.7)];target=[state.x+f[0]*2.8,y+1.65,state.z+f[2]*2.8]}
+ if(!state.first&&!state.dismounted){
+   // Move the chase camera inside the unobstructed segment instead of filming through a barn.
+   for(let b of buildings){
+     if(Math.abs(b.x-state.x)>b.w*.5+11||Math.abs(b.z-state.z)>b.d*.5+11)continue;
+     for(let k=1;k<=15;k++){
+       const t=k/15;
+       if(Math.abs(mix(state.x,eye[0],t)-b.x)<b.w*.5+.28&&Math.abs(mix(state.z,eye[2],t)-b.z)<b.d*.5+.28){
+         eye[0]=mix(state.x,eye[0],(k-1)/15);eye[2]=mix(state.z,eye[2],(k-1)/15);
+         eye[1]+=1.7*(1-t);camX=null;break;
+       }
+     }
+   }
+ }
+ if(camX===null){[camX,camY,camZ]=eye}else{let a=1-Math.exp(-dt*(state.first?28:guideOn?12:19));camX=mix(camX,eye[0],a);camY=mix(camY,eye[1],a);camZ=mix(camZ,eye[2],a)}
  eye=[camX,camY,camZ];eye[1]=Math.max(eye[1],height(eye[0],eye[2])+1.5);
  if(software){softRender(eye,target)}else{gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(loc.vp,false,matMul(perspective((portrait?70:60)*PI/180,canvas.width/canvas.height,.075,360),look(eye,target)));gl.uniform3fv(loc.eye,eye);
 gl.uniform1f(loc.clockTime,natureClock%2000);
@@ -1148,10 +1255,13 @@ gl.uniform1f(loc.wet,rainAmount);
 gl.uniform2f(loc.mount,state.x,state.z);
 gl.uniform2f(loc.direction,sin(h),cos(h));
 gl.uniform1f(loc.terrain,1);
+gl.uniform1f(loc.wind,natureClock);
+gl.uniform2f(loc.riderXZ,state.x,state.z);
 drawLandscape(eye);
+meadow(eye,target);
 gl.uniform1f(loc.terrain,0);
 drawWaymarks();
-data=[];wildlifeMesh();if(Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<65)janneMesh();horse();gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/6)}paintRain(now);if(frames++%(mobile?9:5)===0)drawMap();requestAnimationFrame(render)}
+data=[];drawMill();wildlifeMesh(cameraYaw);if(Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<65)janneMesh();horse();gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/6)}paintRain(now);if(frames++%(mobile?9:5)===0)drawMap();requestAnimationFrame(render)}
 // Field recordings are mixed at their native tempo, with independently adjustable ambience.
 const soundFiles={walk:'audio/skritt.wav',trot:'audio/trav.wav',canter:'audio/galopp.wav',forest:'audio/forest.mp3',leaves:'audio/leaves.mp3',rain:'audio/rain.mp3',land:'audio/landning.wav'};
 const gaitTracks=['','walk','trot','canter'];
@@ -1342,11 +1452,12 @@ $('#mapToggle').onclick=()=>{if(state.paused)return;let big=$('.map').classList.
 let mapOpen=false;
 function pause(){orbitDrag=null;if(mapOpen)$('#mapToggle').click();if(!state.started||state.dismounted||!$('#finished').classList.contains('hidden'))return;state.paused=!state.paused;held={};resetJoystick();updateStats();saveRide();$('#paused').classList.toggle('hidden',!state.paused)}
 let hudAt=0,elapsed=0,accurate=0,chain=0,bonus=0,timingId=null,recorded=false;
-const ridePrefs={auto:false,steady:matchMedia('(prefers-reduced-motion: reduce)').matches,mute:false,best:0,rounds:0};
+const ridePrefs={visited:[],auto:false,steady:matchMedia('(prefers-reduced-motion: reduce)').matches,mute:false,best:0,rounds:0};
 try{Object.assign(ridePrefs,JSON.parse(localStorage.getItem('mt-prefs-v1')))}catch{}
 function storePrefs(){try{localStorage.setItem('mt-prefs-v1',JSON.stringify(ridePrefs))}catch{}}
 function rideTime(t){return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')}
 function updateStats(){
+ $('#places').textContent='Upptäckta platser · '+ridePrefs.visited.length+'/8'+(ridePrefs.visited.length?' — '+ridePrefs.visited.join(', '):' · Följ de blå diamanterna på kartan.');
  $('#stats').textContent=rideTime(elapsed)+' i rörelse · '+accurate+' perfekta hopp · '+bonus+' bonuspoäng';
  $('#badges').textContent=[
    [ridePrefs.first,'Första hoppet'],[ridePrefs.triple,'Tre i rad'],[ridePrefs.rounds,'Hela leden'],[ridePrefs.all,'Full pott']
@@ -1367,11 +1478,11 @@ for(const option of ['auto','steady']){
 }
 updateStats();
 const RIDE_KEY='magic-trail-ride-v11';
-function saveRide(){if(!state.started||jumpPlan||state.air>.05)return;try{localStorage.setItem(RIDE_KEY,JSON.stringify({elapsed,chain,bonus,accurate,horse:horseKey,x:state.x,z:state.z,heading:state.heading,first:state.first,finished:state.finished,dismounted:state.dismounted,done:course.filter(o=>o.done).map(o=>o.id)}))}catch(e){}}
-let savedRide=null;try{let r=JSON.parse(localStorage.getItem(RIDE_KEY));if(r&&[r.x,r.z,r.heading].every(Number.isFinite)&&Math.abs(r.x)<=274&&Math.abs(r.z)<=274&&Array.isArray(r.done))savedRide=r}catch(e){}
+function saveRide(){if(!state.started||jumpPlan||state.air>.05)return;try{localStorage.setItem(RIDE_KEY,JSON.stringify({guideOn,elapsed,chain,bonus,accurate,horse:horseKey,x:state.x,z:state.z,heading:state.heading,first:state.first,finished:state.finished,dismounted:state.dismounted,done:course.filter(o=>o.done).map(o=>o.id)}))}catch(e){}}
+let savedRide=null;try{let r=JSON.parse(localStorage.getItem(RIDE_KEY));if(r&&[r.x,r.z,r.heading].every(Number.isFinite)&&Math.abs(r.x)<=LIMIT&&Math.abs(r.z)<=LIMIT&&Array.isArray(r.done))savedRide=r}catch(e){}
 if(savedRide){horseKey=Object.hasOwn(HORSES,savedRide.horse)?savedRide.horse:'maggie';leftFarm=Math.hypot(savedRide.x-FINISH.x,savedRide.z-FINISH.z)>20;$('#record').textContent=horseName()+' · '+savedRide.done.length+'/12 hinder · '+rideTime(savedRide.elapsed||0);$('#start').innerHTML='Fortsätt ridturen <span>→</span>';$('#startHome').classList.remove('hidden')}
 function restoreRide(){if(!savedRide)return;
- elapsed=Number(savedRide.elapsed)||0;chain=Number(savedRide.chain)||0;
+ guideOn=savedRide.guideOn??false;elapsed=Number(savedRide.elapsed)||0;chain=Number(savedRide.chain)||0;
  accurate=Number(savedRide.accurate)||0;bonus=Number(savedRide.bonus)||0;
  Object.assign(state,{x:savedRide.x,z:savedRide.z,heading:savedRide.heading,first:savedRide.first!==false,gait:0,speed:0});trailChoice=null;for(let o of course)o.done=savedRide.done.includes(o.id);score=course.reduce((n,o)=>n+(o.done?o.points:0),bonus);state.finished=savedRide.finished===true&&course.every(o=>o.done);if(savedRide.dismounted===true&&Math.hypot(state.x-FINISH.x,state.z-FINISH.z)<3.2)setDismounted(true);camX=null;camHeading=state.heading;updateCameraButton();savedRide=null}
 window.addEventListener('pagehide',saveRide);document.addEventListener('visibilitychange',()=>{if(document.hidden){if(!state.paused)pause();saveRide();syncHoofMedia()}else if(soundOn){if(audioMode==='native')startNative(false);else {ensureAudio();syncHoofMedia()}}});setInterval(saveRide,4000);
@@ -1386,8 +1497,12 @@ document.querySelectorAll('input[name="horse-start"]').forEach(r=>r.addEventList
 }));
 $('#stableHorse').onchange=()=>{if(state.dismounted){setHorse($('#stableHorse').value);saveRide();showHint('Du valde '+horseName())}};
 $('#startHome').onclick=()=>{if(savedRide?.done.length&&!confirm('Börja om och ta bort den sparade rundan?'))return;savedRide=null;try{localStorage.removeItem(RIDE_KEY)}catch(e){}$('#start').click()};
-$('#start').onclick=()=>{if(savedRide?.done.length&&horseKey!==savedRide.horse&&!confirm('Börja om med '+horseName()+'? Din sparade runda ersätts.'))return;if(savedRide&&horseKey!==(savedRide.horse||'maggie')){savedRide=null;leftFarm=false;welcomed=false;try{localStorage.removeItem(RIDE_KEY)}catch(e){}}restoreRide();state.started=true;$('#place').textContent=horseName()+' · Vid gården';$('#welcome').classList.add('hidden');setSound(!ridePrefs.mute);drawMap();updateCourseHUD();if(!state.dismounted)showHint(state.finished?'Rid vidare när du vill':'Dra joysticken uppåt eller välj skritt',3500);updateStableButton()};
-$('#trailToggle').onclick=()=>{guideOn=!guideOn;manualTrail=0;trailChoice=null;trailSwitchAt=-Infinity;refreshTrailUI();showHint(guideOn?'Stighjälp på — styr vid korsningarna':'Fri ridning')};$('#findTrail').onclick=findTrail;
+$('#start').onclick=()=>{if(savedRide?.done.length&&horseKey!==savedRide.horse&&!confirm('Börja om med '+horseName()+'? Din sparade runda ersätts.'))return;if(savedRide&&horseKey!==(savedRide.horse||'maggie')){savedRide=null;leftFarm=false;welcomed=false;try{localStorage.removeItem(RIDE_KEY)}catch(e){}}restoreRide();state.started=true;$('#place').textContent=horseName()+' · Vid gården';$('#welcome').classList.add('hidden');setSound(!ridePrefs.mute);drawMap();updateCourseHUD();refreshTrailUI();if(!state.dismounted)showHint(guideOn?'Välj gångart för att följa leden':'Rid fritt · Blå diamanter visar utflyktsmål',3500);updateStableButton()};
+$('#trailToggle').onclick=()=>{
+ if(jumpPlan||jumpTime>=0)return;
+ guideOn=!guideOn;routeVisualAt=-Infinity;
+ if(guideOn&&nearestTrail(state.x,state.z,true).d>4)findTrail();
+ saveRide();manualTrail=0;trailChoice=null;trailSwitchAt=-Infinity;refreshTrailUI();showHint(guideOn?'Stighjälp på — styr vid korsningarna':'Fri ridning')};$('#findTrail').onclick=findTrail;
 $('#finishContinue').onclick=leaveFinish;
 $('#finishDismount').onclick=()=>setDismounted(true);
 $('#finishNew').onclick=()=>resetCourse();
@@ -1412,8 +1527,8 @@ function moveJoystick(e){
  joyX=Math.sign(x)*Math.pow(Math.max(0,(Math.abs(x)-.045)/.955),.76);
  // Vertical intent changes the gait. Releasing keeps the chosen gait, so long rides
  // do not require holding the thumb down.
- if(Math.abs(y)>.43&&Math.abs(y)>Math.abs(x)*1.45){
-   let g=y<-.43?0:y>.88?3:y>.67?2:1;
+ if(Math.abs(y)>.43&&Math.abs(y)>Math.abs(x)*1.13){
+   let g=y<-.43?0:y>.84?3:y>.63?2:1;
    if(g!==joyLastGait){joyLastGait=g;if(g!==state.gait){selectGait(g);resumeGameSound()}}
  }else joyLastGait=null;
 }
