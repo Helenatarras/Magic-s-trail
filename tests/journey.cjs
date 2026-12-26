@@ -6,7 +6,9 @@ const path=require('node:path');
 (async()=>{
  const browser=await chromium.launch({channel:process.env.CHANNEL||undefined,executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,args:['--enable-unsafe-swiftshader']});
  try{
-  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+  const desktop=process.argv.includes('--desktop');
+  const page=await browser.newPage({viewport:desktop?{width:1280,height:720}:{width:390,height:844},hasTouch:!desktop});
+  const press=selector=>desktop?page.click(selector):page.tap(selector);
   const errors=[];
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
   page.setDefaultTimeout(90000);
@@ -15,15 +17,13 @@ const path=require('node:path');
   const benchmark=process.argv.includes('--benchmark');
   for(let trial=1;trial<=(benchmark?3:1);trial++){
    await page.goto(url);
-   await page.evaluate(()=>{localStorage.clear()});
-   await page.reload();
-   await page.tap('#start');
+   await press('#start');
    await page.evaluate(()=>{
     setSound(false);ridePrefs.auto=true;
     const ext=gl.getExtension('WEBGL_debug_renderer_info');
     window.measurement={renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):'unknown',at:performance.now(),frames};
    });
-   await page.tap('[data-gait="3"]');
+   await press('[data-gait="3"]');
    let last=-1,stalled=0;
    for(;;){
     await page.waitForTimeout(10000);
@@ -43,15 +43,16 @@ const path=require('node:path');
      assert.equal(r.done,12);
      assert.equal(r.score,1540);
      await snap('homecoming');
-     await page.tap('#finishFree');
+     await press('#finishFree');
      await page.waitForSelector('#welcome:not(.hidden)');
      assert.equal(await page.getAttribute('[data-ride=free]','aria-pressed'),'true');
-     await page.tap('#start');
+     await press('#start');
      assert.equal(await page.evaluate(()=>freeRide&&score===0),true);
      console.log('PASS real-time ride and handoff to free ride');
      break;
     }
    }
+   await page.evaluate(()=>{state.started=false;localStorage.clear()});
    await page.goto('about:blank');
   }
  }finally{await browser.close()}

@@ -72,14 +72,45 @@ function drawMill(){
 }
 const fieldNotes=[
  'Vid strandkanten flyter näckrosorna i små grupper.',
- 'Här går det att följa stranden runt viken.',
+ 'Håll utkik efter en räv mellan vattnet och träden.',
  'Nio stenar står i en cirkel. Prova att rida in i mitten.',
  'Titta upp mellan de ljusa björkstammarna.',
  'Stanna en stund och följ kvarnvingarna med blicken.',
- 'Mellan tuvorna blommar ljungen i lila.',
+ 'När vädret är milt fladdrar fjärilar över ljungen.',
  'Här hörs vinden i tallarna.',
- 'Vänd hästen mot gården och se ut över dalen.'
+ 'Titta efter den blågula vimpeln högst upp på tornet.'
 ];
+function outingDetails(index){
+ const [x,z]=places[index];
+ if(index===7){
+   const y=height(x,z)+6.9;
+   tube([x,y,z],[x,y+2.35,z],.05,.035,bark,5);
+   const point=(u,v)=>[x+u*2.35,y+2.18-.26*u+v*(1-u),z+.29*u*sin(9*u-natureClock*4)];
+   for(let j=0;j<10;j++){
+     const a=j/10,b=(j+1)/10;
+     quad(point(a,0),point(a,-.88),point(b,-.88),point(b,0),j<3?rgba(249,202,73):rgba(41,104,161),false);
+   }
+ }
+ if(index===5&&rainAmount<.35&&atmosphere.night<.4){
+   for(let j=0;j<12;j++){
+     const t=natureClock*(.82+.13*sin(j))+j*3.1;
+     const u=x+6*sin(8*j)+1.4*cos(t),v=z+7*cos(2.4*j)+sin(t*1.7);
+     const y=height(u,v)+.93+.26*sin(t*3);
+     const f=.7+.65*sin(24*natureClock+j*4);
+     const wing=j%2?rgba(251,187,78):rgba(220,237,254);
+     for(const side of [-1,1]){
+       const w=.13*cos(f)*side,h=.13*sin(f);
+       quad([u,y,v-.05],[u+w,y+h,v-.08],[u+w*1.12,y+h,v+.065],[u,y,v+.04],wing,false);
+     }
+   }
+ }
+}
+function drawOutings(){
+ for(const i of [5,7]){
+   const [x,z]=places[i];
+   if(Math.hypot(state.x-x,state.z-z)<(i===7?160:28))outingDetails(i);
+ }
+}
 let excursionGoal='';
 function excursionPoint(name){
  if(name==='Stallet')return [FINISH.x,FINISH.z,name];

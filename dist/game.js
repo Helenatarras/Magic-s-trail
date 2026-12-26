@@ -266,7 +266,8 @@ for(let p of ponds){
 }
 const waterEnd=meshCount();
 // Groups of pads with a wedge cut out, flowers floating above the water plane.
-if(!software){
+{
+ if(software){data=[];transform=p=>p}
  const y=ponds[0].level+.15;
  for(let j=0;j<29;j++){
    const a=j*2.4,r=j>=21?.42+.23*(j%4):.5+.3*(j%6);
@@ -283,6 +284,7 @@ if(!software){
      ell(cx,y+.085,cz,.06,.04,.06,rgba(251,187,69),0,6,3);
    }
  }
+ if(software){softLandmarks.push({x:91,z:123,mesh:data});data=[];transform=null}
 }
 // Woodland hunting stands with platforms, sloping roofs, railings and ladders.
 const scenicFaces=[],scenicCentres=[];
@@ -612,6 +614,12 @@ function animalClear(x,z){
   }
  }
 })();
+// A resident fox stays on dry ground at Rävudden.
+for(let i=0;i<20;i++){
+ const x=-100-4*cos(i*2.4),z=85+6*sin(i*2.4);
+ if(!animalClear(x,z)||nearWater(x,z,1)||nearPath(x,z,1)||fenceClearance(x,z)<2)continue;
+ wildlife.push({type:'fox',phase:2.1,x,z,shore:true});break;
+}
 function stepFauna(a,dt,anticipate){
  if(!a.pose)a.pose={x:a.x,z:a.z,h:a.phase,v:0,phase:0,goal:a.phase,until:0};
  const p=a.pose,dx=p.x-state.x,dz=p.z-state.z,d=dx*dx+dz*dz;
@@ -636,7 +644,7 @@ function stepFauna(a,dt,anticipate){
  const hop=a.type==='hare'?(1-.78*cos(p.phase)):1;
  const travel=dt*p.v*hop,xx=p.x+sin(p.h)*travel,zz=p.z+cos(p.h)*travel;
  if(travel>.00001){
-   if(animalClear(xx,zz)&&!fenceCrossing(p.x,p.z,xx,zz)&&Math.max(Math.abs(xx),Math.abs(zz))<LIMIT-1){
+ if(animalClear(xx,zz)&&(!a.shore||!nearWater(xx,zz,.6))&&!fenceCrossing(p.x,p.z,xx,zz)&&Math.max(Math.abs(xx),Math.abs(zz))<LIMIT-1){
      p.x=xx;p.z=zz;p.phase+=TAU*travel/stride;
    }else{
      if(!(p.blocked>natureClock)){p.detour=p.h+2.32;p.blocked=natureClock+1.15}
@@ -1444,7 +1452,11 @@ function softRender(eye,target){
  meadow(eye,target,view,project);scenery.sort((a,b)=>b.d-a.d);
  function ellipse(x,y,rx,ry,c){if(rx<=0||ry<=0)return;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,TAU);ctx.fillStyle=c;ctx.fill()}
  for(let item of scenery){
- if(item.landmark){paintMesh(item.landmark.mesh);if(item.landmark.z===-348){data=[];transform=p=>p;drawMill();transform=null;paintMesh(data)}continue}
+ if(item.landmark){paintMesh(item.landmark.mesh);if(item.landmark.z===-348||item.landmark.z===-243||item.landmark.z===351){
+    data=[];transform=p=>p;
+    if(item.landmark.z===-348)drawMill();else outingDetails(item.landmark.z===351?7:5);
+    transform=null;paintMesh(data)
+  }continue}
  if(item.sign){
    const s=item.sign,[x,y]=project(item.root),scale=F/item.d;
    ctx.fillStyle='#704529';ctx.fillRect(x-.08*scale,y-2.12*scale,.16*scale,2.12*scale);
@@ -1557,7 +1569,7 @@ drawLandscape(eye,target);
 meadow(eye,target);
 gl.uniform1f(loc.terrain,0);
 if(!janneFocus)drawWaymarks();
-data=riderMesh;drawMill();wildlifeMesh(state.profile&&!state.first?cameraYaw+PI/2:cameraYaw);if(Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<65)janneMesh();gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/6)}paintRain(now);renderJanneUI(eye,target);if(frames++%(mobile?9:5)===0)drawMap();requestAnimationFrame(render)}
+data=riderMesh;drawMill();drawOutings();wildlifeMesh(state.profile&&!state.first?cameraYaw+PI/2:cameraYaw);if(Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<65)janneMesh();gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/6)}paintRain(now);renderJanneUI(eye,target);if(frames++%(mobile?9:5)===0)drawMap();requestAnimationFrame(render)}
 // Field recordings are mixed at their native tempo, with independently adjustable ambience.
 const soundFiles={walk:'audio/mixkit-walk.mp3',trot:'audio/mixkit-trot.mp3',canter:'audio/mixkit-canter.mp3',forest:'audio/dag.mp3',night:'audio/natt.mp3',leaves:'audio/leaves.mp3',rain:'audio/latt-regn.mp3',heavy:'audio/kraftigt-regn.mp3',thunder:'audio/aska.mp3',land:'audio/mixkit-land.mp3',horse1:'audio/mixkit-snort.mp3',horse2:'audio/mixkit-breath.mp3',horse3:'audio/mixkit-neigh.mp3'};
 const gaitTracks=['','walk','trot','canter'];
