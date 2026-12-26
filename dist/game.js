@@ -874,13 +874,13 @@ let lastEncounterHint=-10;
 function greetAtFarm(gesture=false){
  const d=Math.hypot(state.x-FINISH.x,state.z-FINISH.z);
  if(d>28){leftFarm=true;welcomed=false}
- if(!welcomed&&d<13&&state.started){welcomed=true;
+ if(leftFarm&&!welcomed&&d<13&&state.started){welcomed=true;
  const hello=freeRide?'Vilken fin tur ni fick, Helena och '+horseName()+'!':'Välkomna hem, Helena och '+horseName()+'!';
  $('#janneGreeting p').textContent='Janne: '+hello;janneLookUntil=performance.now()+14000;notice('Janne: '+hello);speakJanne(gesture)}
 }
 function lookAtJanne(){selectGait(0);state.speed=0;held={};resetJoystick();janneLookUntil=performance.now()+14000;camX=null;}
 function returnToJanne(gesture=true){
- reset();Object.assign(state,{x:-3.2,z:8.5,heading:Math.atan2(JANNE.x+3.2,JANNE.z-8.5),gait:0,speed:0});
+ reset();leftFarm=true;Object.assign(state,{x:-3.2,z:8.5,heading:Math.atan2(JANNE.x+3.2,JANNE.z-8.5),gait:0,speed:0});
  camX=null;camHeading=state.heading;updateCourseHUD();updateStableButton();greetAtFarm(gesture);saveRide();
 }
 function wildlifeMesh(viewHeading){let visible=p=>{let dx=p.x-state.x,dz=p.z-state.z,d=dx*sin(viewHeading)+dz*cos(viewHeading),l=dx*cos(viewHeading)-dz*sin(viewHeading);return d>-12&&Math.abs(l)<Math.max(14,d*.95+5)};for(let p of nearbyWildlife())if(visible(p))animalMesh(p);for(let b of birdPoses())if(visible(b))birdMesh(b);for(let p of visitorPoses())if(visible(p))visitorMesh(p)}
@@ -1385,8 +1385,8 @@ function drawMap(){
  let h=mapxy(ARENA.x,ARENA.z);mc.fillStyle='#d5bc8b';mc.beginPath();mc.ellipse(...h,ARENA.rx*mapScale,ARENA.rz*mapScale,0,0,TAU);mc.fill();
  for(let b of buildings){let q=mapxy(b.x,b.z);mc.save();mc.translate(...q);mc.rotate(b.angle||0);mc.fillStyle=b.kind==='red'?'#9b5143':b.kind==='home'?'#514c44':'#999c90';mc.fillRect(-b.w*mapScale/2,-b.d*mapScale/2,b.w*mapScale,b.d*mapScale);mc.restore()}
  if(!freeRide)for(let o of course){let q=mapxy(o.x,o.z);mc.beginPath();mc.arc(...q,4.6,0,TAU);mc.fillStyle=o.done?'#a2d59b':'#f1cb73';mc.strokeStyle='#263a29';mc.lineWidth=1.2;mc.fill();mc.stroke();if(!o.done&&mapOpen){mc.textAlign='center';mc.font='bold 6px Arial';mc.fillStyle='#17281b';mc.fillText(o.id,...[q[0],q[1]+2])}if(o.done){mc.strokeStyle='#233f28';mc.beginPath();mc.moveTo(q[0]-1.7,q[1]-.3);mc.lineTo(q[0]-.2,q[1]+1.5);mc.lineTo(q[0]+2,q[1]-1.7);mc.stroke()}}
- mc.font='bold 11px system-ui';mc.fillStyle='#fff0c8';mc.textAlign='center';mc.fillText('Gården',132,134);
- let goal=mapxy(FINISH.x,FINISH.z);mc.save();mc.fillStyle='#f6e1ab';mc.strokeStyle='#25382a';mc.lineWidth=1.5;mc.beginPath();mc.arc(...goal,5.7,0,TAU);mc.fill();mc.stroke();mc.fillStyle='#25382a';mc.fillRect(goal[0]-2,goal[1]-3,1,6);for(let i=0;i<2;i++)for(let j=0;j<2;j++)if((i+j)%2===0)mc.fillRect(goal[0]-1+2*i,goal[1]-3+2*j,2,2);mc.font='bold 10px system-ui';mc.textAlign='left';mc.strokeStyle='#25382a';mc.lineWidth=3;mc.strokeText('Mål',goal[0]+8,goal[1]+3);mc.fillStyle='#f8efd5';mc.fillText('Mål',goal[0]+8,goal[1]+3);mc.restore();
+ mc.font='bold 11px system-ui';mc.fillStyle='#fff0c8';mc.textAlign='center';if(!freeRide)mc.fillText('Gården',132,134);
+ let goal=mapxy(FINISH.x,FINISH.z);mc.save();mc.fillStyle='#f6e1ab';mc.strokeStyle='#25382a';mc.lineWidth=1.5;mc.beginPath();mc.arc(...goal,5.7,0,TAU);mc.fill();mc.stroke();mc.fillStyle='#25382a';if(freeRide){mc.translate(...goal);mc.beginPath();mc.moveTo(-4,-.5);mc.lineTo(0,-4);mc.lineTo(4,-.5);mc.lineTo(3,-.5);mc.lineTo(3,3);mc.lineTo(1,3);mc.lineTo(1,0);mc.lineTo(-1,0);mc.lineTo(-1,3);mc.lineTo(-3,3);mc.lineTo(-3,-.5);mc.fill();mc.translate(-goal[0],-goal[1]);}else{mc.fillRect(goal[0]-2,goal[1]-3,1,6);for(let i=0;i<2;i++)for(let j=0;j<2;j++)if((i+j)%2===0)mc.fillRect(goal[0]-1+2*i,goal[1]-3+2*j,2,2);}mc.font='bold 10px system-ui';mc.textAlign='left';mc.strokeStyle='#25382a';mc.lineWidth=3;const label=freeRide?'Stallet':'Mål';if(mapOpen||!freeRide){mc.strokeText(label,goal[0]+8,goal[1]+3);mc.fillStyle='#f8efd5';mc.fillText(label,goal[0]+8,goal[1]+3)}mc.restore();
  mc.font='bold 10px system-ui';mc.fillStyle='#dbe3c2';mc.fillText('Granskog',48,104);mc.fillText('Hagar',110,181);mc.fillText('Skog',200,75);
  if(freeRide||!guideOn||mapOpen)mapPlaces();let p=mapxy(state.x,state.z);mc.save();mc.translate(...p);mc.rotate(-state.heading);mc.fillStyle='#fff4c8';mc.strokeStyle='#152a21';mc.lineWidth=2;mc.beginPath();mc.moveTo(0,-8);mc.lineTo(5,5);mc.lineTo(0,2.5);mc.lineTo(-5,5);mc.closePath();mc.stroke();mc.fill();mc.restore();
  mc.fillStyle='#f0ead3';mc.font='bold 10px system-ui';mc.fillText('N',222,14);mc.beginPath();mc.moveTo(222,20);mc.lineTo(222,31);mc.strokeStyle='#e3dfbf';mc.stroke();
@@ -1493,7 +1493,18 @@ for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.add
  if(orbitDrag?.id===e.pointerId)orbitDrag=null;
 });
 window.addEventListener('blur',()=>{orbitDrag=null});
-function render(now){if(mobile&&now-last<32){requestAnimationFrame(render);return}let dt=clamp((now-last)/1000,0,.16);last=now;if(!state.started||document.hidden){requestAnimationFrame(render);return}for(let remaining=dt;remaining>0;remaining-=1/30)update(Math.min(remaining,1/30));syncHoofMedia();resize();let y=ridingSurface(state.x,state.z)+state.air,h=state.heading,delta=Math.atan2(sin(h-camHeading),cos(h-camHeading));camHeading+=delta*(1-Math.exp(-dt*3.2));if(!orbitDrag)orbit*=Math.exp(-dt*4);
+let nextMobileFrame=0;
+function render(now){
+ if(!state.started||document.hidden){last=now;nextMobileFrame=0;requestAnimationFrame(render);return}
+ // Pace against the original deadline. A late refresh should not lose another whole frame.
+ if(mobile){
+   if(now+.75<nextMobileFrame){requestAnimationFrame(render);return}
+   const interval=1000/30;
+   if(now-nextMobileFrame>=interval)nextMobileFrame=now;
+   nextMobileFrame+=interval;
+ }
+ let dt=clamp((now-last)/1000,0,.16);last=now;
+ for(let remaining=dt;remaining>0;remaining-=1/30)update(Math.min(remaining,1/30));syncHoofMedia();resize();let y=ridingSurface(state.x,state.z)+state.air,h=state.heading,delta=Math.atan2(sin(h-camHeading),cos(h-camHeading));camHeading+=delta*(1-Math.exp(-dt*3.2));if(!orbitDrag)orbit*=Math.exp(-dt*4);
  const cameraYaw=camHeading+(state.first?0:orbit);
  let f=[sin(cameraYaw),0,cos(cameraYaw)],side=[cos(cameraYaw),0,-sin(cameraYaw)],portrait=canvas.clientWidth<canvas.clientHeight,eye,target;
  if(state.dismounted){let back=portrait?6.0:5.0;eye=[state.x-back,height(state.x-back,state.z-2.3)+1.7,state.z-2.3];target=[state.x,y+1.43,state.z+.05];}
@@ -1891,7 +1902,23 @@ $('#voiceFile').onchange=async e=>{
  }catch(err){status.textContent='Kunde inte läsa filen. Välj ett kort MP3-, M4A- eller WAV-klipp.'}
 };
 $('#sound').onclick=()=>{if(soundOn&&audioMode==='native'&&(nativeBlocked||nativeNatureBlocked)){nativeBlocked=false;nativeKey='';startNative(true)}else setSound(!soundOn)};
-$('#mapToggle').onclick=()=>{if(state.paused)return;let big=$('.map').classList.toggle('expanded');mapOpen=big;held={};resetJoystick();drawMap();$('#mapToggle').setAttribute('aria-expanded',String(big));$('#mapToggle').setAttribute('aria-label',big?'Förminska kartan':'Förstora kartan')};
+$('#mapToggle').onclick=e=>{
+ if(state.paused)return;
+ if(mapOpen&&freeRide&&e.detail>0&&!e.target.closest('.map-expand')){
+   const rect=mc.canvas.getBoundingClientRect();
+   const x=(e.clientX-rect.left)*240/rect.width,y=(e.clientY-rect.top)*240/rect.height;
+   let closest=null,best=Math.max(10,22*240/rect.width);
+   for(const p of [...places,excursionPoint('Stallet')]){
+     const [u,v]=mapxy(p[0],p[1]),d=Math.hypot(u-x,v-y);
+     if(d<best){best=d;closest=p}
+   }
+   if(closest){
+     excursionGoal=excursionGoal===closest[2]?'':closest[2];
+     updateCourseHUD();saveRide();
+     showHint(excursionGoal?'Mot '+excursionGoal+' · avstånd fågelvägen':'Vägvisaren är av',2500);
+   }
+ }
+ let big=$('.map').classList.toggle('expanded');mapOpen=big;held={};resetJoystick();drawMap();$('#mapToggle').setAttribute('aria-expanded',String(big));$('#mapToggle').setAttribute('aria-label',big?(freeRide?'Tryck på en plats för vägvisning eller stäng kartan':'Förminska kartan'):'Förstora kartan')};
 function pause(){orbitDrag=null;if(mapOpen)$('#mapToggle').click();if(!state.started||state.dismounted||!$('#finished').classList.contains('hidden'))return;state.paused=!state.paused;if(!state.paused){stopJanneRecording();stopSoundPreview();}$('#pauseActionStatus').textContent='';held={};resetJoystick();updateStats();saveRide();$('#paused').classList.toggle('hidden',!state.paused)}
 let hudAt=0,elapsed=0,accurate=0,chain=0,bonus=0,timingId=null,recorded=false;
 const ridePrefs={visited:[],auto:false,steady:matchMedia('(prefers-reduced-motion: reduce)').matches,mute:false,best:0,rounds:0};
@@ -1905,7 +1932,7 @@ if(ridePrefs.audioMode==='native')useNativeMode(false);else useLayeredMode();
 function storePrefs(){try{localStorage.setItem('mt-prefs-v1',JSON.stringify(ridePrefs))}catch{}}
 function rideTime(t){return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')}
 function updateStats(){
- if(freeRide)updateExcursions();
+ if(freeRide){updateExcursions();$('#excursionNote').textContent=excursionGoal?'Pilen visar riktningen fågelvägen. Välj själv en väg förbi staket och vatten.':'Välj här eller tryck på en diamant på den stora kartan.'}
  const remaining=course.filter(o=>!o.done).length;
  $('#nextGoal').textContent=state.finished?'Du är i mål!':!remaining?'Rid hem till Janne vid stallet.':!ridePrefs.first?'Första hoppet · klara ditt första hinder':!ridePrefs.triple&&!ridePrefs.auto&&remaining+chain>=3?'Tre i rad · '+chain+'/3 perfekta hopp':remaining+' hinder kvar till hemritten';
  $('#places').textContent='Upptäckta platser · '+ridePrefs.visited.length+'/8'+(ridePrefs.visited.length?' — '+ridePrefs.visited.join(', '):' · Följ de blå diamanterna på kartan.');
@@ -1945,7 +1972,7 @@ function readRide(key){
 function rideSummary(r,free){
  if(!r)return free?'Utforska i egen takt':'Hoppa tolv hinder';
  const place=nearbyPlace(r.x,r.z)||(Math.hypot(r.x-FINISH.x,r.z-FINISH.z)<20?'Vid gården':'Ute i Toarp');
- return r.horse[0].toUpperCase()+r.horse.slice(1)+' · '+(free?place:r.done.length+'/12 hinder');
+ return HORSES[r.horse].name+' · '+(free?place:r.done.length+'/12 hinder');
 }
 function startLabels(){
  const same=savedRide&&horseKey===savedRide.horse;
@@ -1966,7 +1993,7 @@ function chooseMode(free){
    btn.querySelector('small').textContent=rideSummary(readRide(isFree?FREE_KEY:ADVENTURE_KEY),isFree);
  }
  guideOn=!free;
- leftFarm=!!savedRide&&Math.hypot(savedRide.x-FINISH.x,savedRide.z-FINISH.z)>20;
+ leftFarm=!!savedRide;
  setHorse(savedRide?.horse||horseKey);
  $('.course-hud').setAttribute('aria-label',free?'Fri ridning':'Hinderpoäng');
  $('#reset').textContent=free?'Till gården':'Till gården · behåll poäng';
@@ -1990,7 +2017,7 @@ function switchHorseAtStable(){
  const status=$('#pauseActionStatus');
  if(jumpPlan||state.air>.05){status.textContent='Landa först och pausa sedan igen för att byta häst.';return}
  // Return to the stable without resetting the completed obstacles or points.
- reset();const exit=pathPoint(paths[FINISH.pathId],Math.max(0,paths[FINISH.pathId].len-5),-1);Object.assign(state,{x:FINISH.x,z:FINISH.z,heading:Math.atan2(exit.x-FINISH.x,exit.z-FINISH.z),gait:0,speed:0});camX=null;camHeading=state.heading;
+ reset();leftFarm=true;const exit=pathPoint(paths[FINISH.pathId],Math.max(0,paths[FINISH.pathId].len-5),-1);Object.assign(state,{x:FINISH.x,z:FINISH.z,heading:Math.atan2(exit.x-FINISH.x,exit.z-FINISH.z),gait:0,speed:0});camX=null;camHeading=state.heading;
  setDismounted(true);greetAtFarm(true);updateCourseHUD();saveRide();
  $('#stableActionStatus').textContent='Välj häst och tryck på Sitt upp igen.';
  $('#stableHorse').focus({preventScroll:true});
@@ -2011,7 +2038,7 @@ function beginRide(newRide){
    if(!confirm('Ersätt '+(freeRide?'den fria turen':'äventyret')+' med en ny tur på '+horseName()+'? Det andra spelläget påverkas inte.'))return;
    savedRide=null;leftFarm=false;welcomed=false;
  }
- restoreRide();state.started=true;const firstSave=saveRide();$('#place').textContent=horseName()+' · Vid gården';$('#welcome').classList.add('hidden');setSound(!ridePrefs.mute);greetAtFarm(true);drawMap();updateCourseHUD();refreshTrailUI();if(!firstSave)notice('Ritten kan inte sparas på denna enhet.');if(!state.dismounted)showHint(guideOn?'Välj gångart för att följa leden':'Rid fritt · Blå diamanter visar utflyktsmål',3500);updateStableButton()};
+ restoreRide();state.started=true;const firstSave=saveRide();$('#place').textContent=horseName()+' · '+(nearbyPlace(state.x,state.z)||(Math.hypot(state.x,state.z)<48?'Vid gården':'Ute i Toarp'));$('#welcome').classList.add('hidden');setSound(!ridePrefs.mute);greetAtFarm(true);drawMap();updateCourseHUD();refreshTrailUI();if(!firstSave)notice('Ritten kan inte sparas på denna enhet.');if(!state.dismounted)showHint(freeRide?'Tryck på kartan för att välja utflyktsmål':guideOn?'Välj en gångart för att följa leden':'Styr själv eller slå på stighjälpen',3500);updateStableButton()};
 $('#trailToggle').onclick=()=>{
  if(jumpPlan||jumpTime>=0)return;
  guideOn=!guideOn;routeVisualAt=-Infinity;
@@ -2037,7 +2064,16 @@ $('#finishFree').onclick=()=>{
 $('#finishSaveExit').onclick=()=>saveAndExit('#finishActionStatus');
 $('#stableSaveExit').onclick=()=>saveAndExit('#stableActionStatus');
 $('#switchHorse').onclick=switchHorseAtStable;
-$('#restartCourse').onclick=()=>{if(score&&!confirm('Starta om hinderbanan och nollställa poängen?'))return;resetCourse();$('#paused').classList.add('hidden');state.paused=false};$('#resume').onclick=()=>{pause();resumeGameSound()};$('#menu').onclick=pause;$('#reset').onclick=()=>{returnToJanne(true);pause()};$('#home').onclick=()=>returnToJanne(true);$('#jump').onclick=()=>{resumeGameSound();jump()};$('#camera').onclick=()=>chooseCamera('saddle');$('#cameraTeam').onclick=()=>chooseCamera('team');$('#cameraSide').onclick=()=>chooseCamera('side');updateCameraButton();
+$('#restartCourse').onclick=()=>{if(score&&!confirm('Starta om hinderbanan och nollställa poängen?'))return;resetCourse();$('#paused').classList.add('hidden');state.paused=false};$('#resume').onclick=()=>{pause();resumeGameSound()};$('#menu').onclick=pause;$('#reset').onclick=()=>{returnToJanne(true);pause()};$('#home').onclick=()=>returnToJanne(true);
+const jumpButton=$('#jump');
+// A second finger does not synthesize a click while another finger steers.
+jumpButton.addEventListener('pointerdown',e=>{
+ if(e.pointerType==='touch'&&!e.isPrimary&&!jumpButton.disabled){
+   e.preventDefault();resumeGameSound();jump();
+ }
+});
+jumpButton.onclick=()=>{resumeGameSound();jump()};
+$('#camera').onclick=()=>chooseCamera('saddle');$('#cameraTeam').onclick=()=>chooseCamera('team');$('#cameraSide').onclick=()=>chooseCamera('side');updateCameraButton();
 document.querySelectorAll('[data-gait]').forEach(b=>b.onclick=()=>{selectGait(+b.dataset.gait);resumeGameSound()});
 const joystick=$('#joystick'),joyKnob=$('#joyKnob');
 function resetJoystick(){
