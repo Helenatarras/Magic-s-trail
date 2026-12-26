@@ -138,6 +138,7 @@ function makeTile(ix,iz){
 function meadow(eye,target,view,project){
  const X=Math.floor(eye[0]/8),Z=Math.floor(eye[2]/8),forward=norm(sub(target,eye));
  const radius=software?18:mobile?26:34;
+ const palette=software?[[.58,.72,.28],[.43,.59,.26],[.31,.48,.23]].map(c=>skyRgb(c.map((v,i)=>v*atmosphere.light[i]))):null;
  for(let [key,t] of meadowTiles)if(Math.hypot(t.x-X,t.z-Z)>radius/8+3){
    if(t.buffer)gl.deleteBuffer(t.buffer);
    meadowTiles.delete(key);
@@ -154,8 +155,16 @@ function meadow(eye,target,view,project){
      const root=view([u,y,v]);if(root[2]<1||root[2]>radius)continue;
      const [a,b]=project(root),[l,m]=project(view([u+.09*sin(natureClock*2+u),y+h,v]));
      if(a<0||a>canvas.width)continue;
-     ctx.fillStyle=c>.77?'#96bc4f':c>.56?'#709f45':'#508244';
-     ctx.beginPath();ctx.moveTo(a-(b-m)*.25,b);ctx.lineTo(l,m);ctx.lineTo(a+(b-m)*.25,b);ctx.fill();
+     ctx.fillStyle=palette[c>.77?0:c>.56?1:2];
+     const scale=b-m;
+     ctx.beginPath();
+     for(let k=-1;k<=1;k++){
+       const base=a+k*scale*.13;
+       ctx.moveTo(base-scale*.095,b);
+       ctx.lineTo(l+k*scale*.29,m+Math.abs(k)*scale*(.18+.23*c));
+       ctx.lineTo(base+scale*.095,b);
+     }
+     ctx.fill();
    }
  }
 }

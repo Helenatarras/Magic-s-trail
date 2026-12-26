@@ -72,12 +72,24 @@ void main(){
   if(lettering)src=texture2D(paint,col.xy).rgb;
   vec3 light=lightColor;
   vec3 mist=fogColor;
+  if(col.r<-.5)src=vec3(1.,.785,.55)*col.b;
   if(terrain>1.5)src=vec3(.40,.54,.24)*col.r;
   if(terrain>.5 && fog<.48){
     vec2 p=pos.xz+pos.y*vec2(.46,.29);
     float broad=noise(p*.24);
     float patches=noise(p*1.52+clockTime*.035);
     float sun=smoothstep(.34,.72,broad*.65+patches*.35);
+    if(col.r<-.5){
+      float grit=noise(p*13.);
+      float offset=abs(col.g+.074*(patches-.5));
+      float shoulder=smoothstep(.70,1.04,offset+.24*(grit-.5)+.22*(patches-.5));
+      float worn=1.-smoothstep(.06,.32,abs(offset-.46));
+      float gravel=smoothstep(.74,.87,grit)*.095*(1.-smoothstep(.04,.16,fog));
+      vec3 soil=vec3(1.,.785,.55)*col.b*(.89+.14*worn+.1*broad+.11*(grit-.5))+gravel;
+      float puddle=smoothstep(.62,.85,broad*.63+patches*.37)*groundWet*worn;
+      soil=mix(soil*.99,skyHorizon*.74,puddle*.63);
+      src=mix(soil,meadowPaint(pos.xz,noise(pos.xz*.052),noise(pos.xz*.29),wet,clockTime),shoulder);
+    }
     if(blade>-.5||terrain>1.5){
       src=meadowPaint(pos.xz,noise(pos.xz*.052),noise(pos.xz*.29),wet,clockTime)*luma*(terrain>1.5?col.r:1.);
       sun=.5*step(.26,sun)+.5*step(.66,sun);
