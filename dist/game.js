@@ -132,7 +132,7 @@ function fir(x,z,h){
  flareRoots(x,z,h);
  const start=meshCount(),y=height(x,z),c=greens[Math.floor(rand()*greens.length)];
  const shape=skyHash(x+4*z),width=.14+.115*shape,skirt=.18+.28*skyHash(x-z);
- tube([x,y,z],[x,y+h*.96,z],.18+h*.009,.046,brownbark,7);
+ tube([x,y,z],[x,y+h*.96,z],.18+h*.009,.046,[brownbark[0],-brownbark[1],brownbark[2]],7);
  const trunkEnd=meshCount();
  for(let i=0;i<5;i++){
   const k=i/5,yy=y+h*(skirt+k*(.94-skirt)),r=h*width*(1-.89*k);
@@ -170,7 +170,7 @@ function leafTree(x,z,h){
  const start=meshCount(),y=height(x,z),c=beech[Math.floor(rand()*beech.length)];
  const seed=x+z*13,birch=skyHash(seed)<.33,width=birch?.135:.18+.07*skyHash(z-x);
  const wood=birch?rgba(207,200,170):rgba(101,79,59);
- tube([x,y,z],[x+.22,y+h*.82,z],birch?.19:.33,.09,wood,7);const trunkEnd=meshCount();
+ tube([x,y,z],[x+.22,y+h*.82,z],birch?.19:.33,.09,[wood[0],-wood[1],wood[2]],7);const trunkEnd=meshCount();
  const phase=skyHash(seed+3)*TAU;
  for(let i=0;i<4;i++){
   let a=phase+i*2.4+rand()*.5,r=h*width*.84,xx=x+sin(a)*r,zz=z+cos(a)*r,yy=y+h*(.54+i*.082+rand()*.09);
@@ -481,7 +481,7 @@ function makeCourseObstacle(pathId,target,kind){
  return o;
 }
 courseSpecs.forEach(([path,target,kind])=>makeCourseObstacle(path,geo(...target),kind));
-plantVerge();outerForest();if(!software){bindTurf();bindCanopy()}
+plantVerge();outerForest();indexWoodland();if(!software){bindTurf();bindCanopy()}
 // Static geometry uploaded once.
 const staticBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,staticBuffer);const staticCount=staticUsed/6;
 if(!software){gl.bufferData(gl.ARRAY_BUFFER,staticUsed*4,gl.STATIC_DRAW);let offset=0;for(let chunk of staticChunks){gl.bufferSubData(gl.ARRAY_BUFFER,offset,chunk);offset+=chunk.byteLength}if(chunkUsed)gl.bufferSubData(gl.ARRAY_BUFFER,offset,staticChunk.subarray(0,chunkUsed))}
@@ -1374,6 +1374,10 @@ function softRender(eye,target){
  // Trees, buildings and logs share a depth-sorted natural landscape.
  const scenery=[];
  for(let [x1,z1,x2,z2] of fences){let n=Math.ceil(Math.hypot(x2-x1,z2-z1)/4);for(let i=0;i<n;i++){let t=i/n,t2=(i+1)/n,x=mix(x1,x2,t),z=mix(z1,z2,t),xx=mix(x1,x2,t2),zz=mix(z1,z2,t2),y=height(x,z),yy=height(xx,zz);if(view([x,y,z])[2]<.2)continue;const face=(points,c)=>scenery.push({d:faceDepth(points,view),buildingFace:[points,c]});face([[x-.07,y,z],[x+.07,y,z],[x+.07,y+1.2,z],[x-.07,y+1.2,z]],[.39,.31,.19]);for(let k of [.43,.91])face([[x,y+k,z],[xx,yy+k,zz],[xx,yy+k+.1,zz],[x,y+k+.1,z]],[.45,.36,.23])}}
+ for(const bush of thickets){
+  const b=view([bush.x,bush.y,bush.z]);
+  if(b[2]>2&&b[2]<125&&Math.abs(b[0])<b[2]*W/F*.6+3)scenery.push({d:b[2],b,bush});
+ }
  for(let tree of forests){let [x,z,h,type]=tree,b=view([x,height(x,z),z]),visibility=treeVisibility(tree,eye);if(visibility&&b[2]>.4&&b[2]<330&&Math.abs(b[0])<b[2]*W/F*.68+h)scenery.push({d:b[2],tree,b,visibility})}
  for(let b of buildings){let d=view([b.x,height(b.x,b.z),b.z])[2];if(d>-8)for(let face of b.faces)scenery.push({d:faceDepth(face[0],view),buildingFace:face})}
  for(let o of course){let d=view([o.x,height(o.x,o.z),o.z])[2];if(d>-6&&d<220)scenery.push({d,obstacle:o})}
@@ -1402,6 +1406,11 @@ function softRender(eye,target){
    ctx.fillStyle='#704529';ctx.fillRect(x-.08*scale,y-2.12*scale,.16*scale,2.12*scale);
    ctx.drawImage(boardTexture(s),x-1.05*scale,y-1.96*scale,2.1*scale,.525*scale);
    continue;
+ }
+ if(item.bush){
+  const [x,y]=project(item.b),r=item.bush.size*F/item.d;
+  for(let j=0;j<3;j++)ellipse(x+(j-1)*r*.66,y-r*(j===1?.83:.44),r*.78,r*.63,css(fog(col(item.bush.green,j===1?1.12:.9),item.d)));
+  continue;
  }
  if(item.tree){let [x,z,h,type]=item.tree,b=item.b,base=project(b),top=project(view([x,height(x,z)+h,z])),px=base[0],py=base[1],t=top[1],hh=py-t;if(hh<2||hh>H*15)continue;let w=h*(type?.19+.08*skyHash(x-z):.14+.115*skyHash(x+4*z))*F/b[2],tr=Math.max(1,.38*F/b[2]),variation=(sin(x*14+z*2)+1)*.5;
  ellipse(px,py,w*.62,Math.max(1,w*.15),'rgba(26,41,20,.14)');

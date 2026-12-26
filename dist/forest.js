@@ -63,6 +63,15 @@ float noise(vec2 p){
 }
 void main(){
   vec3 src=col;
+  if(col.g<0.&&col.r>=0.){
+    src.g=-src.g;
+    vec2 bark=pos.xz*vec2(23.,17.)+pos.y*vec2(.55,.38);
+    float grain=noise(bark+noise(bark*.28)*1.8);
+    float notch=noise(pos.xz*4.+vec2(pos.y*22.,pos.y*7.));
+    float birch=step(.49,src.r);
+    src*=.76+.41*grain+.13*notch;
+    src*=1.-birch*.74*smoothstep(.71,.84,notch);
+  }
   float luma=1.;
   if(blade>-.5){
     vec4 tuft=texture2D(turf,col.xy);
@@ -101,7 +110,15 @@ void main(){
     vec2 shift=sunDir.xz*11./max(.39,sunDir.y);
     vec2 uv=pos.xz/960.+.5;
     float shade=texture2D(canopy,uv+shift/960.,.65).r;
-    float contact=texture2D(canopy,uv,1.3).g;
+    vec3 canopySample=texture2D(canopy,uv,1.3).rgb;
+    float contact=canopySample.g;
+    if(terrain>1.5||blade>-.5){
+      float wood=smoothstep(.12,.86,canopySample.b+.29*(broad-.5)+.19*(patches-.5));
+      vec3 moss=mix(vec3(.15,.239,.132),vec3(.39,.45,.184),broad);
+      vec3 litter=mix(moss,vec3(.35,.294,.15),smoothstep(.41,.78,patches*.68+broad*.32));
+      src=mix(src,litter*luma,wood*.91);
+      if(blade>-.5&&blade*wood>.28+.36*patches)discard;
+    }
     float direct=(1.-nightAmount)*(1.-wet*.88);
     float shadow=max(shade*.95,cover*.54)*direct;
     src*=mix(vec3(1.),vec3(.49,.65,.82),max(shadow,contact*.68));
@@ -272,6 +289,13 @@ function bindCanopy(){
  brush.globalCompositeOperation='lighter';
  for(const [x,z,h,type] of forests){
   const r=h*(type?.264:.17),phase=skyHash(x+4*z)*TAU;
+  // Blue stores woodland cover. Overlapping crowns accumulate a deeper floor.
+  const skirt=h*(type?.48:.40);
+  const cover=brush.createRadialGradient(x,z,0,x,z,skirt);
+  cover.addColorStop(0,'rgba(0,0,255,1)');
+  cover.addColorStop(.52,'rgba(0,0,255,.72)');
+  cover.addColorStop(1,'rgba(0,0,255,0)');
+  brush.fillStyle=cover;brush.fillRect(x-skirt,z-skirt,skirt*2,skirt*2);
   brush.fillStyle='rgba(0,200,0,.8)';
   brush.beginPath();brush.arc(x,z,r*.58,0,TAU);brush.fill();
   brush.fillStyle='rgba(255,24,0,.83)';
