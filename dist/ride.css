@@ -210,3 +210,38 @@ summary{cursor:pointer}
 .free-ride .course-next{font-weight:600;line-height:1.25}
 
 #wonBadges,#nextGoal{color:#f3d498;font-weight:600;line-height:1.55}
+
+.free-ride .map.expanded:before{content:'Välj ett mål på kartan eller tryck för att stänga';font-size:12px}
+.free-ride .map.expanded{width:min(520px,94vw,calc(94dvh - 90px))}
+@media(max-width:600px) and (orientation:portrait){
+ .free-ride .course-hud #trailToggle{display:inline-flex;align-items:center}
+ .free-ride .trail-actions{display:flex;flex-wrap:wrap;gap:3px}
+ .free-ride .trail-actions button{font-size:11px;padding-inline:7px}
+}
+
+#jump{touch-action:none}
+.intro{overflow:auto;overscroll-behavior:contain}
+@media (max-width:600px) and (orientation:portrait) and (max-height:730px){
+ .intro-content{padding:12px 15px}
+ .intro .photo{height:clamp(110px,calc(100dvh - 405px),205px)}
+ .intro:has(#startHome:not(.hidden)) .photo{height:clamp(88px,calc(100dvh - 450px),170px)}
+ .intro .photo img{object-position:center 13%}
+ .intro h2{margin-bottom:5px}
+ .intro .eyebrow{margin-bottom:6px}
+ .ride-modes{margin:8px 0}
+ .horse-choices label{padding:6px 5px}
+ .intro .small{margin:7px 0 0;font-size:12px}
+ .intro .primary{min-height:45px}
+}
+@media(max-height:380px) and (orientation:landscape){
+ .intro{grid-template-columns:37% 63%}
+ .intro-content{padding:7px 12px}
+ .intro h2{font-size:27px;margin-bottom:2px}
+ .ride-modes{margin:4px 0}
+ .ride-modes button{padding:6px 3px}
+ .horse-choices label{padding:5px;gap:2px}
+ .horse-swatch{height:18px;width:18px}
+ .intro .small{display:none}
+ .intro .primary{min-height:42px}
+ .intro .horse-picker{margin-bottom:6px}
+}
