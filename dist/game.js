@@ -21,7 +21,7 @@ let data=[],transform=null;
 let staticBuild=!software,staticChunks=[],staticChunk=new Float32Array(262140),staticUsed=0,chunkUsed=0;
 function meshCount(){return staticBuild?staticUsed/6:data.length/6}
 function vertex(p,c){if(software&&!transform)return;if(transform)p=transform(p);if(!staticBuild){data.push(...p,...c);return}if(chunkUsed===staticChunk.length){staticChunks.push(staticChunk);staticChunk=new Float32Array(262140);chunkUsed=0}staticChunk[chunkUsed++]=p[0];staticChunk[chunkUsed++]=p[1];staticChunk[chunkUsed++]=p[2];staticChunk[chunkUsed++]=c[0];staticChunk[chunkUsed++]=c[1];staticChunk[chunkUsed++]=c[2];staticUsed+=6}
-function tri(a,b,c,base,light=true){if(software&&!transform)return;let n=norm(cross(sub(b,a),sub(c,a)));if(n[1]<-.1)n=mul(n,-1);const shade=light?.73+.24*Math.abs(dot(n,[.42,.84,.34])):1;let color=col(base,shade);vertex(a,color);vertex(b,color);vertex(c,color)}
+function tri(a,b,c,base,light=true){if(software&&!transform)return;if(!light){vertex(a,base);vertex(b,base);vertex(c,base);return}let n=norm(cross(sub(b,a),sub(c,a)));if(n[1]<-.1)n=mul(n,-1);const shade=.73+.24*Math.abs(dot(n,[.42,.84,.34]));let color=col(base,shade);vertex(a,color);vertex(b,color);vertex(c,color)}
 function quad(a,b,c,d,base,light=true){tri(a,b,c,base,light);tri(a,c,d,base,light)}
 function ell(x,y,z,rx,ry,rz,c,tilt=0,steps=12,rows=7){if((software||mobile)&&transform){steps=Math.min(steps,10);rows=Math.min(rows,6)}let P=(i,j)=>{let a=i*TAU/steps,b=j*PI/rows-PI/2;let yy=ry*sin(b),zz=rz*cos(b)*sin(a);return [x+rx*cos(b)*cos(a),y+yy*cos(tilt)-zz*sin(tilt),z+yy*sin(tilt)+zz*cos(tilt)]};for(let j=0;j<rows;j++)for(let i=0;i<steps;i++)quad(P(i,j),P(i+1,j),P(i+1,j+1),P(i,j+1),col(c,.94+.15*(j/rows)))}
 function tube(a,b,r1,r2,c,n=8){if(mobile)n=Math.min(n,6);const v=norm(sub(b,a)),u=norm(cross(v,Math.abs(v[1])>.86?[1,0,0]:[0,1,0])),w=cross(v,u);let P=(p,r,i)=>add(p,mul(add(mul(u,cos(i*TAU/n)),mul(w,sin(i*TAU/n))),r));for(let i=0;i<n;i++){quad(P(a,r1,i),P(a,r1,i+1),P(b,r2,i+1),P(b,r2,i),c);if(r2>0)tri(b,P(b,r2,i),P(b,r2,i+1),c);tri(a,P(a,r1,i+1),P(a,r1,i),c)}}
@@ -90,7 +90,12 @@ for(const path of paths){
  const pos=(row,t)=>{let x=row.p[0]+row.n[0]*t,z=row.p[1]+row.n[1]*t;return [x,height(x,z)+.16,z]};
  for(let i=0;i<rows.length-1;i++){let a=rows[i],b=rows[i+1],base=path.road?rgba(151,149,137):path.yard?yardGravel:rgba(153,115,75),c=col(base,.96+.045*sin(i*.27));let full=[pos(a,-width),pos(b,-width),pos(b,width),pos(a,width)];trailFaces.push({points:full,c,centre:[(a.p[0]+b.p[0])/2,(a.p[1]+b.p[1])/2]});
   // Subdividing across the width prevents the road from being buried under hills.
-  for(let j=0;j<5;j++){let lo=mix(-width,width,j/5),hi=mix(-width,width,(j+1)/5);quad(pos(a,lo),pos(b,lo),pos(b,hi),pos(a,hi),c,false)}
+  for(let j=0;j<5;j++){let lo=mix(-width,width,j/5),hi=mix(-width,width,(j+1)/5);
+   if(path.road||path.yard){quad(pos(a,lo),pos(b,lo),pos(b,hi),pos(a,hi),c,false);continue}
+   // Trail material uses negative red and carries the lateral coordinate in green.
+   const point=(row,v)=>vertex(pos(row,v),[-1,v/width,c[0]]);
+   point(a,lo);point(b,lo);point(b,hi);point(a,lo);point(b,hi);point(a,hi);
+  }
  }
 }
 
@@ -136,10 +141,10 @@ function fir(x,z,h){
    const a=ang+j*TAU/8,span=.43+.12*sin(j*13+x),length=r*(.83+rand()*.32);
    const v=(angle,f,dy)=>[x+length*f*cos(angle),yy+dy*h,z+length*f*sin(angle)];
    const left=v(a-span,.68,.019),right=v(a+span,.67,.011),tip=v(a,1,-.036-.034*sin(j*3.1+z));
-   const ridge=v(a,.56,.091),tone=.75+.31*k+.13*cos(a-.8);
-   tri(left,tip,ridge,col(c,tone));tri(tip,right,ridge,col(c,tone*1.17));
-   tri(left,ridge,top,col(c,tone*1.16));tri(ridge,right,top,col(c,tone));
-   tri(left,right,tip,col(c,.59));tri(left,top,right,col(c,.65));
+   const tone=.70+.29*k+.13*cos(a-.8);
+   tri(left,tip,top,col(c,tone),false);
+   tri(tip,right,top,col(c,tone*1.14),false);
+   tri(left,right,tip,col(c,.59),false);
   }
  }
  const tree=[x,z,h,0];forests.push(tree);treeRanges.push({tree,start,trunkEnd,end:meshCount()});obstacles.push({x,z,r:.55})
@@ -171,7 +176,7 @@ function leafTree(x,z,h){
   let a=phase+i*2.4+rand()*.5,r=h*width*.84,xx=x+sin(a)*r,zz=z+cos(a)*r,yy=y+h*(.54+i*.082+rand()*.09);
   tube([x,y+h*(.33+.068*i),z],[xx,yy,zz],.125,.04,wood,5);
   leafCrown(xx,yy,zz,r,h*.165,col(c,.78+.23*rand()+i*.06),seed+i);
-  leafCrown(xx+r*.69*sin(a+.54),yy-h*.06,zz+r*.69*cos(a+.54),r*.62,h*.092,col(c,.93+i*.064),seed-i);
+  if(!mobile||i%2===0)leafCrown(xx+r*.69*sin(a+.54),yy-h*.06,zz+r*.69*cos(a+.54),r*.62,h*.092,col(c,.93+i*.064),seed-i);
  }
  leafCrown(x,y+h*.85,z,h*width,h*.19,col(c,1.14),seed*3);
  const tree=[x,z,h,1];forests.push(tree);treeRanges.push({tree,start,trunkEnd,end:meshCount()});obstacles.push({x,z,r:.6})
