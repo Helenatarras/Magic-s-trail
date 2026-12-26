@@ -107,6 +107,76 @@ function mapPlaces(){
 // Generate a fixed world grid in small reusable patches. Never move the grass with the camera.
 const meadowTiles=new Map();
 function paved(x,z){return x>-15&&x<18&&z>-12&&z<21}
+
+// Map the same occupied cells used for the woodland edge to streamed meadow
+// tiles. Register individual plants once; only nearby leaves need geometry.
+const understory=new Map(),thickets=[];
+function indexWoodland(){
+ const cells=new Set(),cell=(x,z)=>Math.floor(x/16)*1024+Math.floor(z/16);
+ for(const [x,z] of forests)cells.add(cell(x,z));
+ for(const [x,z,h,type] of forests){
+  if(farmyard(x,z))continue;
+  const edge=[[-16,0],[16,0],[0,-16],[0,16]].some(([u,v])=>!cells.has(cell(x+u,z+v)));
+  const seed=x*47+z*13;
+  for(let i=0;i<(edge?6:4);i++){
+   const k=seed+29*i,angle=skyHash(k)*TAU,radius=1+skyHash(k+1)*h*.29;
+   const a=x+radius*cos(angle),b=z+radius*sin(angle);
+   if(paved(a,b)||inArena(a,b)||nearPath(a,b,.72)||nearWater(a,b,.28))continue;
+   if(i<2&&skyHash(seed+12)<(edge?.64:.42)&&!nearPath(a,b,1.8)&&!nearWater(a,b,1.2)){
+    const size=.67+skyHash(k+4)*.68;
+    const base=height(a,b),green=type?rgba(89,133,51):rgba(51,105,66);
+    thickets.push({x:a,z:b,y:base,size,green});
+    if(!software){
+     for(let j=0;j<3;j++){
+      const bearing=angle+j*2.39,d=j===0?0:.73*size;
+      const X=a+cos(bearing)*d,Z=b+sin(bearing)*d;
+      const crown=height(X,Z)+size*(j===0?.85:.46);
+      leafCrown(X,crown,Z,size*.81,size*.68,col(green,1.14-j*.115),k+j);
+     }
+    }
+   }
+   const key=Math.floor(a/8)*1024+Math.floor(b/8);
+   if(!understory.has(key))understory.set(key,[]);
+   understory.get(key).push([a,height(a,b)-.06,b,.63+skyHash(k+2)*.59,angle,edge&&type&&i%3===0]);
+  }
+ }
+}
+function woodlandLeaves(values,plants){
+ for(const [x,y,z,s,phase,gold] of plants){
+  const count=mobile?6:9;
+  for(let i=0;i<count;i++){
+   const a=phase+i*2.4,dx=cos(a),dz=sin(a),wide=.105*s;
+   const size=s*(.72+.38*sin(i*1.7+phase));
+   const point=(r,v,w)=>[x+dx*r*size-dz*w*wide,y+v*size,z+dz*r*size+dx*w*wide];
+   const root=point(0,0,0),tip=point(.79,.43+.15*cos(i),0);
+   const left=point(.39,.55,1),right=point(.39,.55,-1),vein=point(.41,.62,0);
+   const tint=.85+.22*cos(a);
+   const leaf=gold?[.54,.64,.19]:[.29,.53,.21];
+   const face=(a,b,c,k)=>{
+    const colour=col(leaf,k*tint);
+    values.push(...a,...colour,...b,...colour,...c,...colour);
+   };
+   face(root,left,vein,.69);face(root,vein,right,.94);
+   face(vein,left,tip,1.08);face(vein,tip,right,1.26);
+  }
+ }
+}
+function paintWoodland(plants,view,project){
+ for(const [x,y,z,s,phase,gold] of plants){
+  const base=view([x,y,z]);
+  if(base[2]<1||base[2]>17)continue;
+  const [a,b]=project(base);
+  if(a<0||a>canvas.width)continue;
+  const size=b-project(view([x,y+s,z]))[1];
+  for(let i=0;i<6;i++){
+   const u=cos(phase+i*2.4),h=size*(.35+.3*skyHash(i+x));
+   ctx.fillStyle=skyRgb((gold?[.54,.64,.19]:[.22,.47,.21]).map((v,j)=>v*atmosphere.light[j]*(.72+i*.083)));
+   ctx.beginPath();ctx.moveTo(a,b);
+   ctx.quadraticCurveTo(a+size*u*.36,b-h*1.7,a+size*u*.78,b-h*.72);
+   ctx.quadraticCurveTo(a+size*u*.33,b-h*1.19,a,b);ctx.fill();
+  }
+ }
+}
 function makeTile(ix,iz){
  const values=[],samples=[];
  let seed=((ix*73856093)^(iz*19349663))>>>0;
@@ -130,7 +200,9 @@ function makeTile(ix,iz){
      corner(0,0);corner(1,0);corner(1,1);corner(0,0);corner(1,1);corner(0,1);
    }
  }
- if(software)return {samples};
+ const plants=understory.get(ix*1024+iz)||[];
+ if(software)return {samples,plants};
+ woodlandLeaves(values,plants);
  const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(values),gl.STATIC_DRAW);
  return {buffer,count:values.length/6};
@@ -166,6 +238,7 @@ function meadow(eye,target,view,project){
      }
      ctx.fill();
    }
+   paintWoodland(t.plants,view,project);
  }
 }
 
