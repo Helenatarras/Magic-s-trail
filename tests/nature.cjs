@@ -4,7 +4,12 @@ const assert=require('node:assert/strict');
 (async()=>{
  const browser=await chromium.launch({channel:process.env.CHANNEL||undefined,args:['--enable-unsafe-swiftshader']});
  try{
- const page=await browser.newPage({viewport:{width:900,height:520}});
+ const touch=!!process.env.TOUCH;
+ const page=await browser.newPage({viewport:touch?{width:390,height:844}:{width:900,height:520},hasTouch:touch});
+ if(process.env.SOFT)await page.addInitScript(()=>{
+   const get=HTMLCanvasElement.prototype.getContext;
+   HTMLCanvasElement.prototype.getContext=function(mode,...args){return mode==='webgl'?null:get.call(this,mode,...args)};
+ });
  const errors=[];
  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
  await page.goto(pathToFileURL(require('path').resolve('dist/index.html')).href);
@@ -18,7 +23,11 @@ const assert=require('node:assert/strict');
    },[time,yaw,rain,name]);
    await page.evaluate(()=>new Promise(res=>requestAnimationFrame(()=>requestAnimationFrame(()=>res()))));
    if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/'+name+'.jpg',quality:92,timeout:60000});
-   console.log(name,await page.evaluate(()=>[software,atmosphere.night,software?null:gl.getError()]));
+   const report=await page.evaluate(()=>({software,night:atmosphere.night,error:software?0:gl.getError(),trees:forests.length}));
+   console.log(name,report);
+   assert.equal(report.software,!!process.env.SOFT);
+   assert.equal(report.error,0);
+   assert.equal(report.night,name==='moon'?1:0);
  }
  assert.deepEqual(errors,[]);
  }finally{await browser.close()}

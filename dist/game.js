@@ -122,7 +122,9 @@ for(let i=0;i<192*192;i++)rand();
 const groundStart=meshCount();
 // Like Medvind's lund, vary crown width and habit independently of height.
 // Retain the old layout RNG sequence (1+5*9 fir, 1+4*3 broadleaf).
-function fir(x,z,h){flareRoots(x,z,h);
+function fir(x,z,h){
+ if(software){for(let i=0;i<46;i++)rand();forests.push([x,z,h,0]);obstacles.push({x,z,r:0.55});return}
+ flareRoots(x,z,h);
  const start=meshCount(),y=height(x,z),c=greens[Math.floor(rand()*greens.length)];
  const shape=skyHash(x+4*z),width=.14+.115*shape,skirt=.18+.28*skyHash(x-z);
  tube([x,y,z],[x,y+h*.96,z],.18+h*.009,.046,brownbark,7);
@@ -157,7 +159,9 @@ function leafCrown(x,y,z,r,h,c,seed){
   tri(upper[i],top,upper[j],col(c,tone*1.24),false);
  }
 }
-function leafTree(x,z,h){flareRoots(x,z,h);
+function leafTree(x,z,h){
+ if(software){for(let i=0;i<13;i++)rand();forests.push([x,z,h,1]);obstacles.push({x,z,r:0.6});return}
+ flareRoots(x,z,h);
  const start=meshCount(),y=height(x,z),c=beech[Math.floor(rand()*beech.length)];
  const seed=x+z*13,birch=skyHash(seed)<.33,width=birch?.135:.18+.07*skyHash(z-x);
  const wood=birch?rgba(207,200,170):rgba(101,79,59);
@@ -1352,12 +1356,12 @@ function softRender(eye,target){
    ctx.drawImage(boardTexture(s),x-1.05*scale,y-1.96*scale,2.1*scale,.525*scale);
    continue;
  }
- if(item.tree){let [x,z,h,type]=item.tree,b=item.b,base=project(b),top=project(view([x,height(x,z)+h,z])),px=base[0],py=base[1],t=top[1],hh=py-t;if(hh<2||hh>H*15)continue;let w=h*.19*F/b[2],tr=Math.max(1,.38*F/b[2]),variation=(sin(x*14+z*2)+1)*.5;
+ if(item.tree){let [x,z,h,type]=item.tree,b=item.b,base=project(b),top=project(view([x,height(x,z)+h,z])),px=base[0],py=base[1],t=top[1],hh=py-t;if(hh<2||hh>H*15)continue;let w=h*(type?.19+.08*skyHash(x-z):.14+.115*skyHash(x+4*z))*F/b[2],tr=Math.max(1,.38*F/b[2]),variation=(sin(x*14+z*2)+1)*.5;
  ellipse(px,py,w*.62,Math.max(1,w*.15),'rgba(26,41,20,.14)');
  ctx.fillStyle=css(fog([.31+variation*.08,.23+variation*.07,.15+variation*.05],b[2]));ctx.fillRect(px-tr*.5,t+hh*.18,tr,hh*.82);
  ctx.fillStyle=css(fog([.51,.39,.24],b[2]));ctx.fillRect(px-tr*.5,t+hh*.28,tr*.23,hh*.72);
  if(item.visibility===1)continue;
- if(type===0){for(let j=0;j<6;j++){let q=j/6,yy=t+hh*(.22+.42*q),peak=t+hh*q*.49,r=w*(.28+q*.9);ctx.beginPath();ctx.moveTo(px,peak);ctx.lineTo(px-r,yy);ctx.lineTo(px-r*.45,yy-hh*.025);ctx.lineTo(px-r*.65,yy+hh*.03);ctx.lineTo(px,yy+hh*.018);ctx.lineTo(px+r*.79,yy+hh*.04);ctx.lineTo(px+r*.46,yy-hh*.025);ctx.lineTo(px+r,yy);ctx.closePath();ctx.fillStyle=css(fog([.14+variation*.09+j*.009,.28+variation*.12+j*.009,.17+variation*.07],b[2]));ctx.fill();ctx.beginPath();ctx.moveTo(px,peak);ctx.lineTo(px+r,yy);ctx.lineTo(px,yy+hh*.018);ctx.closePath();ctx.fillStyle=css(fog([.12+variation*.06,.24+variation*.07,.14+variation*.05],b[2]));ctx.fill()}}
+ if(type===0){for(let j=0;j<6;j++){let q=j/6,yy=t+hh*(.22+(.36+.24*skyHash(x-z))*q),peak=t+hh*q*.49,r=w*(.28+q*.9);ctx.beginPath();ctx.moveTo(px,peak);ctx.lineTo(px-r,yy);ctx.lineTo(px-r*.45,yy-hh*.025);ctx.lineTo(px-r*.65,yy+hh*.03);ctx.lineTo(px,yy+hh*.018);ctx.lineTo(px+r*.79,yy+hh*.04);ctx.lineTo(px+r*.46,yy-hh*.025);ctx.lineTo(px+r,yy);ctx.closePath();ctx.fillStyle=css(fog([.14+variation*.09+j*.009,.28+variation*.12+j*.009,.17+variation*.07],b[2]));ctx.fill();ctx.beginPath();ctx.moveTo(px,peak);ctx.lineTo(px+r,yy);ctx.lineTo(px,yy+hh*.018);ctx.closePath();ctx.fillStyle=css(fog([.12+variation*.06,.24+variation*.07,.14+variation*.05],b[2]));ctx.fill()}}
  else{for(let j=0;j<8;j++){let angle=j*2.39,xoff=cos(angle)*w*.67,yoff=sin(angle)*hh*.16,r=w*(.75+j%3*.08);ellipse(px+xoff,t+hh*.23+yoff,r,hh*.15,css(fog([.29+variation*.18+j*.009,.42+variation*.12+j*.007,.18+variation*.07],b[2])))}}
  }else if(item.buildingFace){let [points,color]=item.buildingFace;polygon(points,fog(color,item.d));
  }else if(item.scenic){polygon(item.scenic.points,fog(item.scenic.c,item.d));
@@ -1580,7 +1584,7 @@ let nativeNatureLast=performance.now(),nativeNatureBlocked=false;
 function natureLevels(){
  const t=((natureClock%1200)+1200)%1200;
  const night=clamp(Math.min((t-420)/180,(1040-t)/180),0,1);
- const storm=stormLevel();
+ const storm=weatherMode==='storm'?rainAmount:weatherMode==='auto'&&Math.floor(natureClock/540)%4===2?clamp((rainAmount-.65)/.35,0,1):0;
  const n=state.paused?.35:1, rain=rainAmount;
  return {forest:n*(1-night)*(1-.70*rain)*.75,night:n*night*(1-.45*rain)*.65,leaves:n*.24*(1-.2*rain),rain:n*clamp(rain*2,0,1)*(1-storm*.6)*.35,heavy:n*clamp((rain-.35)/.65,0,1)*(1-storm*.65)*.42,thunder:n*storm*.48};
 }
