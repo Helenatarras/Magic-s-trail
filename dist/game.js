@@ -11,7 +11,7 @@ gl.attachShader(prog,shader(gl.VERTEX_SHADER,forestVertex));
 gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,forestFragment));
 gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));gl.useProgram(prog);
 const loc={p:gl.getAttribLocation(prog,'p'),c:gl.getAttribLocation(prog,'c'),vp:gl.getUniformLocation(prog,'vp'),eye:gl.getUniformLocation(prog,'eye')};gl.enableVertexAttribArray(loc.p);gl.enableVertexAttribArray(loc.c);gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);
-for(const key of ['wind','riderXZ','terrain','wet','clockTime','mount','direction','lettering','fogColor','lightColor','waterMode','waterTime','skyTop','skyHorizon','sunDir','moonDir','nightAmount','rainStrength','groundWet'])loc[key]=gl.getUniformLocation(prog,key);
+for(const key of ['wind','riderXZ','terrain','wet','clockTime','mount','direction','lettering','fogColor','lightColor','waterMode','waterTime','skyTop','skyHorizon','sunDir','moonDir','nightAmount','rainStrength','groundWet','lakeColor','overcast'])loc[key]=gl.getUniformLocation(prog,key);
 const PI=Math.PI,TAU=2*PI,sin=Math.sin,cos=Math.cos,clamp=(v,a,b)=>Math.max(a,Math.min(v,b)),mix=(a,b,t)=>a+(b-a)*t;
 let seed=5721;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
 const rgba=(r,g,b)=>[r/255,g/255,b/255],col=(c,f)=>c.map(x=>Math.min(1,x*f));
@@ -116,25 +116,61 @@ function openLand(x,z){return pasture(x,z)||clearcut(x,z)||farmyard(x,z)}
 const ARENA={x:29,z:5,rx:11.5,rz:16};
 function inArena(x,z){return ((x-ARENA.x)/ARENA.rx)**2+((z-ARENA.z)/ARENA.rz)**2<1}
 const forests=[], treeRanges=[], obstacles=[], course=[], buildings=[], fences=[];
-const groundColor=rgba(88,115,57),moss=rgba(86,106,52),grass=rgba(109,141,72),bark=rgba(94,71,44),brownbark=rgba(91,70,53),greens=[rgba(44,83,56),rgba(52,98,63),rgba(64,107,55),rgba(74,114,62),rgba(89,122,61)],beech=[rgba(103,133,61),rgba(128,142,58),rgba(80,113,49),rgba(154,137,64)];
+const groundColor=rgba(88,115,57),moss=rgba(86,106,52),grass=rgba(109,141,72),bark=rgba(94,71,44),brownbark=rgba(91,70,53),greens=[rgba(39,87,76),rgba(49,104,75),rgba(64,107,55),rgba(74,114,62),rgba(89,122,61)],beech=[rgba(103,133,61),rgba(139,163,66),rgba(80,113,49),rgba(105,151,72)];
 // Preserve the original tree and wildlife layout when changing ground resolution.
 for(let i=0;i<192*192;i++)rand();
 const groundStart=meshCount();
+// Like Medvind's lund, vary crown width and habit independently of height.
+// Retain the old layout RNG sequence (1+5*9 fir, 1+4*3 broadleaf).
 function fir(x,z,h){flareRoots(x,z,h);
- let start=meshCount(),y=height(x,z),c=greens[Math.floor(rand()*greens.length)];
- tube([x,y,z],[x,y+h*.94,z],.18+h*.009,.06,brownbark,7);
- let trunkEnd=meshCount();
- for(let i=0;i<5;i++){let k=i/5,yy=y+h*(.38+k*.46),r=h*(.19*(1-k)+.04),top=[x,y+h*(.62+k*.38),z],ang=rand()*6.28,n=8;
-  for(let j=0;j<n;j++){let a=ang+j*TAU/n,b=ang+(j+1)*TAU/n,p=[x+r*cos(a),yy+(j%2?.02:-.16),z+r*sin(a)],q=[x+r*cos(b),yy+((j+1)%2?.02:-.16),z+r*sin(b)];tri(p,q,top,col(c,.82+rand()*.32));tri([x,yy+.15,z],q,p,col(c,.63))}
+ const start=meshCount(),y=height(x,z),c=greens[Math.floor(rand()*greens.length)];
+ const shape=skyHash(x+4*z),width=.14+.115*shape,skirt=.18+.28*skyHash(x-z);
+ tube([x,y,z],[x,y+h*.96,z],.18+h*.009,.046,brownbark,7);
+ const trunkEnd=meshCount();
+ for(let i=0;i<5;i++){
+  const k=i/5,yy=y+h*(skirt+k*(.94-skirt)),r=h*width*(1-.89*k);
+  const ang=rand()*TAU,top=[x,y+h*(skirt+(1-skirt)*(.36+.8*k)),z];
+  for(let j=0;j<8;j++){
+   const a=ang+j*TAU/8,span=.43+.12*sin(j*13+x),length=r*(.83+rand()*.32);
+   const v=(angle,f,dy)=>[x+length*f*cos(angle),yy+dy*h,z+length*f*sin(angle)];
+   const left=v(a-span,.68,.019),right=v(a+span,.67,.011),tip=v(a,1,-.036-.034*sin(j*3.1+z));
+   const ridge=v(a,.56,.091),tone=.75+.31*k+.13*cos(a-.8);
+   tri(left,tip,ridge,col(c,tone));tri(tip,right,ridge,col(c,tone*1.17));
+   tri(left,ridge,top,col(c,tone*1.16));tri(ridge,right,top,col(c,tone));
+   tri(left,right,tip,col(c,.59));tri(left,top,right,col(c,.65));
+  }
  }
- let tree=[x,z,h,0];forests.push(tree);treeRanges.push({tree,start,trunkEnd,end:meshCount()});obstacles.push({x,z,r:.55})
+ const tree=[x,z,h,0];forests.push(tree);treeRanges.push({tree,start,trunkEnd,end:meshCount()});obstacles.push({x,z,r:.55})
+}
+function leafCrown(x,y,z,r,h,c,seed){
+ const bottom=[x,y-h*.77,z],top=[x+r*.17,y+h,z],lower=[],upper=[];
+ for(let i=0;i<8;i++){
+  const a=i*TAU/8,variation=skyHash(seed+i);
+  lower.push([x+r*cos(a)*(.85+.3*variation),y-h*(.09+.42*variation),z+r*sin(a)]);
+  upper.push([x+r*.81*cos(a+.32),y+h*(.37+.4*variation),z+r*.83*sin(a+.32)]);
+ }
+ for(let i=0;i<8;i++){
+  const j=(i+1)%8,tone=.95+.19*cos(i*TAU/8-.7);
+  tri(bottom,lower[i],lower[j],col(c,.62),false);
+  tri(lower[i],upper[i],lower[j],col(c,tone*.88),false);
+  tri(upper[i],upper[j],lower[j],col(c,tone),false);
+  tri(upper[i],top,upper[j],col(c,tone*1.24),false);
+ }
 }
 function leafTree(x,z,h){flareRoots(x,z,h);
- let start=meshCount(),y=height(x,z),c=beech[Math.floor(rand()*beech.length)];
- tube([x,y,z],[x+.22,y+h*.82,z],.28,.10,rgba(117,113,90),7);let trunkEnd=meshCount();
- for(let i=0;i<4;i++){let a=rand()*TAU,r=h*.14,xx=x+sin(a)*r,zz=z+cos(a)*r,yy=y+h*(.74+rand()*.12);tube([x,y+h*.59,z],[xx,yy,zz],.12,.06,bark,5);ell(xx,yy,zz,h*.19,h*.15,h*.19,col(c,.87+.23*rand()),0,7,4)}
- ell(x,y+h*.89,z,h*.20,h*.14,h*.19,c,0,8,4);
- let tree=[x,z,h,1];forests.push(tree);treeRanges.push({tree,start,trunkEnd,end:meshCount()});obstacles.push({x,z,r:.6})
+ const start=meshCount(),y=height(x,z),c=beech[Math.floor(rand()*beech.length)];
+ const seed=x+z*13,birch=skyHash(seed)<.33,width=birch?.135:.18+.07*skyHash(z-x);
+ const wood=birch?rgba(207,200,170):rgba(101,79,59);
+ tube([x,y,z],[x+.22,y+h*.82,z],birch?.19:.33,.09,wood,7);const trunkEnd=meshCount();
+ const phase=skyHash(seed+3)*TAU;
+ for(let i=0;i<4;i++){
+  let a=phase+i*2.4+rand()*.5,r=h*width*.84,xx=x+sin(a)*r,zz=z+cos(a)*r,yy=y+h*(.54+i*.082+rand()*.09);
+  tube([x,y+h*(.33+.068*i),z],[xx,yy,zz],.125,.04,wood,5);
+  leafCrown(xx,yy,zz,r,h*.165,col(c,.78+.23*rand()+i*.06),seed+i);
+  leafCrown(xx+r*.69*sin(a+.54),yy-h*.06,zz+r*.69*cos(a+.54),r*.62,h*.092,col(c,.93+i*.064),seed-i);
+ }
+ leafCrown(x,y+h*.85,z,h*width,h*.19,col(c,1.14),seed*3);
+ const tree=[x,z,h,1];forests.push(tree);treeRanges.push({tree,start,trunkEnd,end:meshCount()});obstacles.push({x,z,r:.6})
 }
 // Preserve deep forest, but keep a generous open riding corridor around every track.
 for(let i=0;i<1210;i++){let x=rand()*548-274,z=rand()*548-274;if(openLand(x,z)||nearPath(x,z,7.8)||nearWater(x,z,2))continue;let h=10+rand()*11;if((x< -35&&z<80&&rand()<.65)||rand()<.16)leafTree(x,z,h);else fir(x,z,h)}
@@ -417,7 +453,7 @@ function makeCourseObstacle(pathId,target,kind){
  return o;
 }
 courseSpecs.forEach(([path,target,kind])=>makeCourseObstacle(path,geo(...target),kind));
-plantVerge();outerForest();if(!software)bindTurf();
+plantVerge();outerForest();if(!software){bindTurf();bindCanopy()}
 // Static geometry uploaded once.
 const staticBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,staticBuffer);const staticCount=staticUsed/6;
 if(!software){gl.bufferData(gl.ARRAY_BUFFER,staticUsed*4,gl.STATIC_DRAW);let offset=0;for(let chunk of staticChunks){gl.bufferSubData(gl.ARRAY_BUFFER,offset,chunk);offset+=chunk.byteLength}if(chunkUsed)gl.bufferSubData(gl.ARRAY_BUFFER,offset,staticChunk.subarray(0,chunkUsed))}
@@ -1399,7 +1435,9 @@ function render(now){if(mobile&&now-last<32){requestAnimationFrame(render);retur
    target=[JANNE.x,height(JANNE.x,JANNE.z)+.98,JANNE.z];
  }
  paintSky(eye,target,portrait);if(software){softRender(eye,target)}else{gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(loc.vp,false,matMul(perspective((portrait?70:60)*PI/180,canvas.width/canvas.height,.075,360),look(eye,target)));gl.uniform3fv(loc.eye,eye);gl.uniform3fv(loc.fogColor,atmosphere.fog);gl.uniform3fv(loc.lightColor,atmosphere.light);gl.uniform1f(loc.waterTime,natureClock);gl.uniform3fv(loc.skyTop,atmosphere.top);gl.uniform3fv(loc.skyHorizon,atmosphere.horizon);gl.uniform3fv(loc.sunDir,atmosphere.sun);gl.uniform3fv(loc.moonDir,atmosphere.moon);gl.uniform1f(loc.nightAmount,atmosphere.night);gl.uniform1f(loc.rainStrength,rainAmount);gl.uniform1f(loc.groundWet,atmosphere.wet);
-gl.uniform1f(loc.clockTime,natureClock%2000);
+gl.uniform1f(loc.clockTime,natureClock);
+gl.uniform3fv(loc.lakeColor,atmosphere.water);
+gl.uniform1f(loc.overcast,atmosphere.cover);
 gl.uniform1f(loc.wet,rainAmount);
 gl.uniform2f(loc.mount,state.x,state.z);
 gl.uniform2f(loc.direction,sin(h),cos(h));

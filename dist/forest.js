@@ -39,14 +39,16 @@ uniform mediump vec3 eye;
 uniform vec3 fogColor,lightColor,skyTop,skyHorizon,sunDir,moonDir;
 uniform float waterMode,waterTime,nightAmount,rainStrength,groundWet;
 uniform vec2 mount, direction;
-uniform sampler2D paint,turf;
+uniform sampler2D paint,turf,canopy;
+uniform vec3 lakeColor;
+uniform float overcast;
 varying float blade;
 // Keep meadow paint continuous between the blades and the grass below.
 vec3 meadowPaint(vec2 p,float field,float patchTone,float damp,float time){
  float wave=sin(dot(p,vec2(.45,.24))+patchTone*3.-time*1.6);
  float glow=smoothstep(.23,.76,.47*field+.53*patchTone-.15*damp+.038*wave);
  glow=floor(glow*4.+.5)/4.;
- return mix(vec3(.235,.437,.196),vec3(.585,.738,.253),glow);
+ return mix(vec3(.206,.405,.222),vec3(.655,.748,.305),glow);
 }
 uniform bool lettering;
 float hash(vec2 p){
@@ -65,7 +67,7 @@ void main(){
   if(blade>-.5){
     vec4 tuft=texture2D(turf,col.xy);
     if(tuft.r<.51)discard;
-    luma=(.77+.28*tuft.a)*(.72+.38*step(.33,blade)+.12*step(.7,blade));
+    luma=(.77+.28*tuft.a)*(.83+.27*smoothstep(.03,.85,blade));
   }
   if(lettering)src=texture2D(paint,col.xy).rgb;
   vec3 light=lightColor;
@@ -80,11 +82,23 @@ void main(){
       src=meadowPaint(pos.xz,noise(pos.xz*.052),noise(pos.xz*.29),wet,clockTime)*luma*(terrain>1.5?col.r:1.);
       sun=.5*step(.26,sun)+.5*step(.66,sun);
     }
-    src*=mix(vec3(.67,.8,.91),vec3(1.19,1.14,1.03),mix(sun,.45,wet));
+    src*=mix(vec3(.82,.89,.98),vec3(1.13,1.09,1.01),mix(sun,.45,wet));
+    // Clouds cross pastures in the same direction as the moving banks.
+    float field=noise((pos.xz-vec2(1.35,.63)*clockTime)*.016);
+    float cover=smoothstep(.51,.68,field+.48*(overcast-.52));
+    vec2 shift=sunDir.xz*11./max(.39,sunDir.y);
+    vec2 uv=pos.xz/960.+.5;
+    float shade=texture2D(canopy,uv+shift/960.,.65).r;
+    float contact=texture2D(canopy,uv,1.3).g;
+    float direct=(1.-nightAmount)*(1.-wet*.88);
+    float shadow=max(shade*.95,cover*.54)*direct;
+    src*=mix(vec3(1.),vec3(.49,.65,.82),max(shadow,contact*.68));
+    src*=mix(vec3(1.),vec3(1.15,.88,.69),direct*(1.-smoothstep(.0,.32,sunDir.y))*(1.-shadow));
+    src=mix(src,src.brg*vec3(.5,.8,1.1),nightAmount*.32);
     if(fog<.22){
       float detail=noise(p*8.);
       src*=1.+(.5-detail)*.23*(1.-smoothstep(.06,.22,fog));
-      if(col.b>col.r*1.35 && col.b>col.g*.85){
+      if(waterMode>.5 && col.b>col.r*1.35 && col.b>col.g*.85){
         float wave=noise(p*vec2(1.5,6.)+vec2(clockTime*.28,clockTime*.76));
         float swell=noise(p*.63-vec2(clockTime*.19,.0));
         src=mix(vec3(.065,.344,.385),vec3(.20,.64,.65),smoothstep(.33,.64,swell*.73+wave*.27));
@@ -111,8 +125,12 @@ void main(){
    vec3 reflected=reflect(-viewDir,normal);
    vec3 sky=mix(skyHorizon,skyTop,smoothstep(-.05,.70,reflected.y));
    float ripples=sin(a)*.5+sin(b)*.3+sin(c)*.2;
-   src*=.85+.11*ripples;
-   src=mix(src,sky,.18+.40*fresnel);
+   src=mix(src,lakeColor,.39)*(.94+.11*ripples);
+   vec2 cell=p*2.7;
+   float phase=fract(t*1.92+hash(floor(cell)));
+   float ring=abs(length(fract(cell)-.5)-phase*.48);
+   src+=vec3(.24,.31,.32)*rainStrength*(1.-phase)*(1.-smoothstep(.01,.055,ring))*(1.-smoothstep(.03,.12,fog));
+   src=mix(src,sky,.16+.49*fresnel);
    float sunVisible=smoothstep(-.06,.08,sunDir.y)*(1.-nightAmount)*(1.-rainStrength*.78);
    float shine=pow(max(0.,dot(reflected,normalize(sunDir))),105.);
    float sheen=pow(max(0.,dot(reflected,normalize(sunDir))),12.);
@@ -122,7 +140,15 @@ void main(){
    src+=sunVisible*(vec3(1.,.79,.52)*shine*(.20+.50*glitter)+skyHorizon*sheen*.09);
    src+=vec3(.39,.55,.72)*moonshine*.58;
   }
-  gl_FragColor=vec4(mix(src*light,mist,min(.96,fog*(.96+.38*wet))),1.);
+  vec3 ray=normalize(pos-eye);
+  float veil=pow(max(0.,dot(ray,sunDir)),6.)*(1.-nightAmount)*(1.-wet);
+  float lowSun=1.-smoothstep(.02,.39,sunDir.y);
+  mist=mix(mist,vec3(1.,.69,.34),veil*lowSun*.58);
+  float distanceFog=smoothstep(.025,.88,fog);
+  float mistAmount=mix(fog*.78,distanceFog,.58)+wet*.42*fog;
+  vec3 result=mix(src*light,mist,min(.98,mistAmount));
+  result+=vec3(1.,.59,.23)*veil*lowSun*smoothstep(.01,.39,fog)*.26;
+  gl_FragColor=vec4(result,1.);
 }`;
 
 const paints=new Map();
@@ -212,4 +238,35 @@ function plantVerge(){
       }
     }
   }
+}
+
+// Bake canopy and contact shade once. Project the crown layer along the
+// current sun direction, keeping the root layer anchored at each trunk.
+function bindCanopy(){
+ const size=mobile?1024:2048;
+ const map=document.createElement('canvas');map.width=map.height=size;
+ const brush=map.getContext('2d');
+ brush.fillStyle='#000';brush.fillRect(0,0,size,size);
+ brush.scale(size/960,size/960);brush.translate(480,480);
+ brush.globalCompositeOperation='lighter';
+ for(const [x,z,h,type] of forests){
+  const r=h*(type?.264:.17),phase=skyHash(x+4*z)*TAU;
+  brush.fillStyle='rgba(0,200,0,.8)';
+  brush.beginPath();brush.arc(x,z,r*.58,0,TAU);brush.fill();
+  brush.fillStyle='rgba(255,24,0,.83)';
+  brush.beginPath();
+  for(let i=0;i<16;i++){
+   const a=phase+i*TAU/16,d=r*(.71+.44*skyHash(i+x-z));
+   brush.lineTo(x+d*cos(a),z+d*sin(a));
+  }
+  brush.fill();
+ }
+ gl.activeTexture(gl.TEXTURE2);
+ gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,map);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+ gl.generateMipmap(gl.TEXTURE_2D);
+ gl.uniform1i(gl.getUniformLocation(prog,'canopy'),2);
+ gl.activeTexture(gl.TEXTURE0);
 }

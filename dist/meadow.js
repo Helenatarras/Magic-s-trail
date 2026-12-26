@@ -17,8 +17,15 @@ function outerForest(){
  // Ridge silhouettes form a continuous rim outside the riding area.
  for(let i=0;i<4;i++)for(let j=-480;j<480;j+=21){
    const x=i<2?j:(i===2?455:-455),z=i>=2?j:(i?455:-455);
-   const y=height(x,z);
-   tube([x,y-26,z],[x+roll()*19,y+26+roll()*51,z],53,2,rgba(86,120,119),8);
+   // Rolling wooded ridges, softened by distance haze.
+   const ridge=u=>{
+     const X=i<2?u:x,Z=i>=2?u:z;
+     const Y=height(X,Z)+15+8*sin(u*.024+i)+4*sin(u*.056)+2*sin(u*.14);
+     return [[X,Y,Z],[X,Y-90,Z]];
+   };
+   const [a,b]=ridge(j),[c,d]=ridge(j+21);
+   quad(a,b,d,c,rgba(49,93,97),false);
+   roll();roll(); // keep subsequent landmark seeds unchanged
  }
  for(let [x,z,name] of places){
    const y=height(x,z);
