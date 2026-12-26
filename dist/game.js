@@ -1943,12 +1943,17 @@ $('#hoofVolume').value=Math.round(hoofVolume*100);
 if(ridePrefs.audioMode==='native')useNativeMode(false);else useLayeredMode();
 function storePrefs(){try{localStorage.setItem('mt-prefs-v1',JSON.stringify(ridePrefs))}catch{}}
 function rideTime(t){return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')}
+function performanceSummary(){
+ const time=rideTime(elapsed)+' i rörelse';
+ if(!accurate)return time;
+ return time+' · '+(accurate===1?'1 perfekt hopp':accurate+' perfekta hopp')+' · '+bonus+' bonuspoäng';
+}
 function updateStats(){
  if(freeRide){updateExcursions();$('#excursionNote').textContent=excursionGoal?'Pilen visar riktningen fågelvägen. Välj själv en väg förbi staket och vatten.':'Välj här eller tryck på en diamant på den stora kartan.'}
  const remaining=course.filter(o=>!o.done).length;
  $('#nextGoal').textContent=state.finished?'Du är i mål!':!remaining?'Rid hem till Janne vid stallet.':!ridePrefs.first?'Första hoppet · klara ditt första hinder':!ridePrefs.triple&&!ridePrefs.auto&&remaining+chain>=3?'Tre i rad · '+chain+'/3 perfekta hopp':remaining+' hinder kvar till hemritten';
  $('#places').textContent='Upptäckta platser · '+ridePrefs.visited.length+'/8'+(ridePrefs.visited.length?' — '+ridePrefs.visited.join(', '):' · Följ de blå diamanterna på kartan.');
- $('#stats').textContent=rideTime(elapsed)+' i rörelse · '+accurate+' perfekta hopp · '+bonus+' bonuspoäng';
+ $('#stats').textContent=performanceSummary();
  $('#badges').textContent=[
    [ridePrefs.first,'Första hoppet'],[ridePrefs.triple,'Tre i rad'],[ridePrefs.rounds,'Hela leden'],[ridePrefs.all,'Full pott']
  ].map(([won,title])=>(won?'★ ':'☆ ')+title).join('   ');
@@ -1960,8 +1965,9 @@ function finishStats(){
  const best=score>ridePrefs.best;
  if(accurate===course.length)ridePrefs.all=true;ridePrefs.rounds++;ridePrefs.best=Math.max(score,ridePrefs.best);
  storePrefs();updateStats();
- $('#wonBadges').textContent=['Hela leden',accurate===course.length?'Full pott':'',ridePrefs.triple?'Tre i rad':'',ridePrefs.first?'Första hoppet':''].filter(Boolean).map(name=>'★ '+name).join('   ');
- $('#result').textContent=(best?'Nytt personbästa! ':'')+rideTime(elapsed)+' i rörelse · '+accurate+' perfekta hopp · '+bonus+' bonuspoäng';
+ const won=['Hela leden',ridePrefs.all?'Full pott':'',ridePrefs.triple?'Tre i rad':'',ridePrefs.first?'Första hoppet':''].filter(Boolean);
+ $('#wonBadges').textContent='Dina märken · '+won.map(name=>'★ '+name).join('   ');
+ $('#result').textContent=(best?'Nytt personbästa! ':'')+performanceSummary();
 }
 for(const option of ['auto','steady']){
  const el=$('#'+option);el.checked=ridePrefs[option];
