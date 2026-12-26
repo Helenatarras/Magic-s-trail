@@ -195,3 +195,16 @@ summary{cursor:pointer}
 @media(max-width:600px) and (orientation:portrait){.course-hud{max-width:calc(100% - 112px)}.view-controls{padding:2px;gap:2px;margin:0 0 2px}.view-controls button{min-width:42px;padding:5px 7px;font-size:12px}.course-next{padding-block:3px}}
 @media(max-width:340px) and (orientation:portrait){.view-controls button{font-size:11px;padding-inline:5px;min-width:38px}}
 @media(max-height:500px) and (orientation:landscape){.view-controls button{min-height:36px;font-size:12px;padding:4px 7px}}
+
+.ride-modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.ride-modes button{padding:10px 4px;line-height:1.15;font-size:15px;font-weight:700;color:inherit;border:1px solid currentColor;border-radius:12px;background:transparent;height:auto}
+.ride-modes small{display:block;font-size:11px;font-weight:500;margin-top:5px}
+.ride-modes button[aria-pressed=true]{color:#fff8df;background:#305542;border-color:#deb866;box-shadow:inset 0 0 0 1px #deb866}
+.free-ride :is(.course-score,#stats,#badges,#restartCourse,.race-help,.options label:has(#auto)){display:none!important}
+
+.outing{display:none}
+.free-ride .outing{display:block;text-align:left;padding:.6rem 0}
+.outing label{display:block;font-weight:700;margin-bottom:6px}
+.outing select{width:100%;padding:10px 12px;font:inherit;color:#153529;background:#fff2cf;border-radius:10px;border:none}
+.outing p{font-size:13px;margin:6px 0}
+.free-ride .course-next{font-weight:600;line-height:1.25}

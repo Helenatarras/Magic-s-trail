@@ -1,0 +1,77 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const {pathToFileURL}=require('node:url');
+const path=require('node:path');
+(async()=>{
+ const browser=await chromium.launch({channel:process.env.CHANNEL||undefined,executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,args:['--enable-unsafe-swiftshader']});
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+  const errors=[];
+  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
+  page.setDefaultTimeout(12000);
+  const snap=async name=>{if(process.env.SHOTS)await page.screenshot({path:path.join(process.env.SHOTS,name+'.jpg'),quality:90})};
+  const free='[data-ride=free]';
+  const exit=async()=>{
+   await page.tap('#menu');
+   await Promise.all([page.waitForEvent('load'),page.tap('#saveExit')]);
+   await page.waitForSelector('#welcome',{state:'visible'});
+  };
+  await page.goto(pathToFileURL(path.resolve('dist/index.html')).href);
+  await page.tap('#start');
+  const beforePause=await page.evaluate(()=>{
+   setSound(false);ridePrefs.auto=true;selectGait(3);
+   for(let i=0;i<60000&&course.filter(o=>o.done).length<5;i++)update(1/30);
+   state.speed=0;selectGait(0);saveRide();
+   return readRide(ADVENTURE_KEY);
+  });
+  assert.equal(beforePause.done.length,5);
+  await exit();
+  const original=await page.evaluate(()=>readRide(ADVENTURE_KEY));
+  assert.equal(original.done.length,5);
+  await page.tap(free);
+  await page.check('[name=horse-start][value=mirre]',{force:true});
+  await page.tap('#start');
+  assert.equal(await page.isVisible('.course-score'),false);
+  await page.tap('#menu');
+  await page.selectOption('#excursion','Näckrosdammen');
+  await snap('waypoint');
+  await page.tap('#resume');
+  assert.match(await page.textContent('#nextObstacle'),/Näckrosdammen/);
+  const result=await page.evaluate(()=>{
+   const o=course[0];
+   Object.assign(state,{x:o.x+o.nx*4,z:o.z+o.nz*4,heading:Math.atan2(-o.nx,-o.nz)});
+   const initial=longitudinal(o,state.x,state.z);
+   jump();
+   for(let i=0;i<160;i++)update(1/30);
+   const landed=initial*longitudinal(o,state.x,state.z)<0&&!jumpPlan;
+   state.speed=0;selectGait(0);
+   Object.assign(state,{x:places[0][0],z:places[0][1]});
+   guideOn=true;discover();refreshRouteVisual(true);saveRide();
+   if(excursionGoal)throw Error('Destination was not cleared on arrival');
+   return {landed,freeRide,elapsed,score,done:course.some(o=>o.done),signs:routeSigns.length,found:ridePrefs.visited.includes(places[0][2])};
+  });
+  assert.deepEqual(result,{landed:true,freeRide:true,elapsed:0,score:0,done:false,signs:0,found:true});
+  await snap('dammen');
+  await exit();
+  await snap('two-saves');
+  assert.deepEqual(await page.evaluate(()=>readRide(ADVENTURE_KEY)),original);
+  await page.tap(free);
+  await page.check('[name=horse-start][value=qimra]',{force:true});
+  let declined=false;
+  page.once('dialog',async dialog=>{declined=true;await dialog.dismiss()});
+  await page.tap('#start');
+  assert(declined);
+  await page.reload();await page.tap(free);await page.tap('#start');
+  assert.deepEqual(await page.evaluate(()=>[horseKey,state.x,state.z,guideOn,ridePrefs.visited.includes(places[0][2])]),['mirre',102,126,true,true]);
+  await exit();await page.tap('#start');
+  assert.deepEqual(await page.evaluate(()=>[horseKey,state.x,state.z,course.filter(o=>o.done).length]),['maggie',original.x,original.z,5]);
+  await page.tap('#menu');
+  await page.evaluate(()=>{Storage.prototype.setItem=()=>{throw new Error('test quota')}});
+  await page.tap('#saveExit');
+  assert.match(await page.textContent('#pauseActionStatus'),/kunde inte sparas/);
+  await page.evaluate(()=>canvas.dispatchEvent(new Event('webglcontextlost',{cancelable:true})));
+  assert.match(await page.textContent('#error p'),/inte att spara/);
+  assert.deepEqual(errors,[]);
+  console.log('PASS 5/12, free jump, discovery, cancel, both restores, storage failure');
+ }finally{await browser.close()}
+})().catch(err=>{console.error(err);process.exitCode=1});

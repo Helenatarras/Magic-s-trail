@@ -44,7 +44,7 @@ const path=require('node:path');
  for(const [width,height] of [[320,568],[375,667],[430,932],[568,320],[844,390],[768,1024],[1024,768]]){
    await page.setViewportSize({width,height});
    await page.waitForTimeout(130);
-   const bad=await page.evaluate(()=>['#joystick','#jump','#mapToggle','#menu','#camera','#sound','#trailToggle','[data-gait="0"]','[data-gait="3"]'].filter(s=>{
+   const bad=await page.evaluate(()=>['#joystick','#jump','#mapToggle','#menu','#camera','#cameraTeam','#cameraSide','#sound','#trailToggle','[data-gait="0"]','[data-gait="3"]'].filter(s=>{
     const el=$(s),r=el.getBoundingClientRect();if(s==='#trailToggle'&&!r.width)return false;
     return r.x<0||r.y<0||r.right>innerWidth||r.bottom>innerHeight||!el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
    }));

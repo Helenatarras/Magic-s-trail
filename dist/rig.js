@@ -22,7 +22,7 @@ function sportHorse(visitor=null){
  const riderScale=npc?1:1/b.scale;
  const x=npc?visitor.x:state.x,z=npc?visitor.z:state.z,h=npc?visitor.h:state.heading;
  const base=ridingSurface(x,z),cp=cos(h),sp=sin(h);
- const phase=npc?visitor.moving*.55:state.phase,g=npc?1:state.gait||state.lastGait||1;
+ const phase=npc?visitor.moving*.55:state.phase,g=npc?1:motionGait();
  const speed=npc?visitor.weight*1.35:state.speed;
  const moving=clamp(speed/([1,1.8,4.4,8.5][g]*.85),0,1);
  const cycle=(phase/TAU)%1;
@@ -33,9 +33,12 @@ function sportHorse(visitor=null){
  const stride=g===3?sin(phase):sin(phase*2);
  const grade=clamp(incline(x,z,h,1.45),-.31,.31);
  const pitch=grade*(1-fold)*.88+(g===3?.038*sin(phase-.5):.009*sin(2*phase))*travel+.177*sin(flight*TAU);
- const bounce=([0,2.4,6,9][g]*stride*travel)+1.2*sin(natureClock*2.7)*(1-moving);
+ const quiet=(1-moving)*(1-fold),clock=natureClock+(grey?3.7:small?1.9:0);
+ const breath=sin(clock*(small?1.84:grey?1.68:1.55));
+ const bounce=([0,2.4,6,9][g]*stride*travel)+1.4*breath*quiet;
  const lean=npc?0:state.roll*.74,curve=npc?0:state.bend*.65;
- const nod=(g===1?10*sin(phase*2-.5):g===3?13*sin(phase+.2):4*stride)*travel+2*sin(natureClock*2.4);
+ const listen=quiet*Math.pow(.5+.5*cos(clock*(small?.74:grey?.63:.54)),10);
+ const nod=(g===1?10*sin(phase*2-.5):g===3?13*sin(phase+.2):4*stride)*travel+2*breath-6*listen;
  const coat=grey?rgba(191,188,181):small?rgba(65,49,47):rgba(142,81,48);
  const dark=grey?rgba(105,101,99):small?rgba(33,28,32):rgba(84,46,29);
  const mane=grey?rgba(134,127,116):rgba(26,23,27);
@@ -130,12 +133,14 @@ function sportHorse(visitor=null){
  },'up');
  for(const side of [-1,1]){
    const H=(u,v,d)=>head(u,v,side*d);
-   const ear=side*10+2*sin(natureClock*2+side);
+   const flick=quiet*Math.pow(.5+.5*cos(clock*1.15+side*1.8),32);
+   const ear=side*10+2*sin(clock*2+side)-flick*20+listen*7;
    skinMesh([[620,248,17,11,8],[622,232,20,10,7],[625+ear,218,23,7,5],[629+ear,205,27,1,1]]
      .map(([u,v,w,r,d])=>[...H(u,v,w),r,d]),ink,'bone',8);
    tri(H(623,231,26),H(627+ear,211,28),H(630,232,25),rgba(83,58,51),false);
-   ell(...H(635,291,32),8,5.1,3.8,ink,0,9,5);
-   bead(H(638,289,35),1.6,1.5,ivory);
+   const blink=Math.pow(.5+.5*cos(clock*1.37),360);
+   ell(...H(635,291,32),8,5.1-4.45*blink,3.8,ink,0,9,5);
+   if(blink<.4)bead(H(638,289,35),1.6,1.5,ivory);
    ell(...H(664,369,21),6.4,8.1,3.4,ink,0,8,4);
    cord([H(640,379,19),H(652,382,22),H(670,381,12)],1.35,ink);
    cord([H(608,237,20),H(604,266,28),H(614,311,31),H(625,337,23),H(630,355,20)],3.3,ink);
@@ -148,7 +153,8 @@ function sportHorse(visitor=null){
  }
  // The dock leads the tail, whose individual locks trail behind the gait.
  const lift=travel*30+fold*43+(grey?14:0);
- const sway=12*sin(natureClock*2.2)+15*travel*sin(phase-.8);
+ const swish=quiet*Math.pow(.5+.5*cos(clock*(grey?.91:small?.82:.7)),8);
+ const sway=4*sin(clock*1.9)+15*travel*sin(phase-.8)+swish*58*sin(clock*5.4);
  for(let k=0;k<(near?4:11);k++){
    const delta=sin(2.4*k),q=cos(k*2.4);
    const tail=[[218,346,0,8],[182,355,0,12],[157,384-lift*.49,4,12],[143-lift*.39,439-lift*.78,8,14],
@@ -170,23 +176,25 @@ function sportHorse(visitor=null){
    const w=side*(fore?39:42);
    let footX=stance+dx+side*9*(1-moving);
    const lift=recovery*([0,31,68,79][g]*moving+36*pivot)*(1+.18*sin(2*PI*swing));
-   const groundPoint=root([footX,660,w]);
    const contact=!npc&&t<duty&&moving>.26&&arc===0&&Math.abs(state.turnRate)<.75;
    const previous=equine.feet.get(id);
-   if(contact&&previous&&previous.t<=t){
-     const u=390+((previous.x-x)*sp+(previous.z-z)*cp)/(scale*depth);
-     if(Math.abs(u-footX)<35)footX=u;
+   let anchor=null;
+   if(contact&&previous&&previous.g===g&&previous.t<=t){
+     const intended=root([footX,649,w]);
+     const delta=((previous.x-intended[0])*sp+(previous.z-intended[2])*cp)/(scale*depth);
+     if(Math.abs(delta)<40){footX+=delta;anchor=previous}
    }
-   if(!npc){
-     if(contact){const p=root([footX,660,w]);equine.feet.set(id,{x:p[0],z:p[2],t})}
-     else equine.feet.delete(id);
-   }
+   const groundPoint=root([footX,649,w]);
    const surface=ridingSurface(groundPoint[0],groundPoint[2]);
    const level=clamp((base-surface)/scale,-105,105);
    const footY=649-lift+(level+bounce+pitch*(footX-390)-lean*w)*(1-.9*recovery);
    const tuck=fore?clamp(sin(PI*Math.pow(flight,.76))*1.18,0,1):clamp(sin(PI*flight**1.29)*1.13,0,1);
    const high=tuck*tuck*(3-2*tuck);
    const foot=blend(pt(footX,footY,w),fore?pt(529-side*12,535-side*5,w):pt(136-side*9,604+side*11,w),high);
+   if(!npc){
+     if(contact){const p=root(foot);equine.feet.set(id,{x:anchor?.x??p[0],z:anchor?.z??p[2],t,g})}
+     else equine.feet.delete(id);
+   }
    const ankle=blend(pt(footX-13,footY-25,w),fore?pt(554-side*11,531-side*4,w):pt(145-side*9,571+side*9,w),high);
    const upper=fore?pt(502+dx*.18,449-19*recovery*moving,side*43):pt(303+dx*.23,450-12*recovery*moving,side*42);
    const elbow=blend(upper,fore?pt(510,436,side*52):pt(264,447,side*46),high);
