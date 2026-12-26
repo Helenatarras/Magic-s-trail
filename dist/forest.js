@@ -42,6 +42,8 @@ uniform vec2 mount, direction;
 uniform sampler2D paint,turf,canopy;
 uniform vec3 lakeColor;
 uniform float overcast;
+uniform vec3 hoofCenters[4];
+uniform float liftOff;
 varying float blade;
 // Keep meadow paint continuous between the blades and the grass below.
 vec3 meadowPaint(vec2 p,float field,float patchTone,float damp,float time){
@@ -137,7 +139,20 @@ void main(){
       }
       vec2 d=pos.xz-mount;
       vec2 local=vec2(dot(d,direction),dot(d,vec2(direction.y,-direction.x)));
-      src*=.55+.45*smoothstep(.1,1.,length((local-vec2(.12,.22))*vec2(.48,1.25)));
+      float body=1.-smoothstep(.10,1.,length((local-vec2(.12,.22))*vec2(.48,1.25)));
+      src*=1.-body*mix(.45,.16,liftOff);
+      if(dot(d,d)<5. && liftOff<.95){
+        float shade=0.;
+        for(int i=0;i<4;i++){
+          vec3 hoof=hoofCenters[i];
+          vec2 offset=pos.xz-hoof.xz;
+          float gap=max(0.,hoof.y-pos.y-.05);
+          float radius=.17+.23*gap;
+          float contact=(1.-smoothstep(.0,.42,gap))*(1.-smoothstep(.0,radius*radius,dot(offset,offset)));
+          shade=max(shade,contact);
+        }
+        src*=1.-.48*shade;
+      }
     }
   }
   if(terrain>.5)src*=1.-groundWet*.10;
