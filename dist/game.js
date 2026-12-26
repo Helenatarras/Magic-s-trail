@@ -292,22 +292,33 @@ for(let i=0;i<22;i++){if(i===4||i===5||i===6)continue;let a=i*TAU/22,b=(i+1)*TAU
 // A dozen cross-country obstacles, laid perpendicular to existing riding tracks.
 // Streams flow along irregular banks through the forest into woodland pools.
 // Water sits just above the local terrain mesh, with a continuous ribbon and shoreline.
+// Surface metadata in the colour slots. Channel coordinates run along
+// the course, while pools use local offsets and an atlas row.
+function channel(i,l,r){
+ return [[Math.abs(l),i,1.5],[Math.abs(l),i+1,1.5],[Math.abs(r),i+1,1.5],[Math.abs(r),i,1.5]];
+}
 const waterStart=meshCount(),waterFaces=[],waterSet=new Set();
-function waterFace(points,c){let centre=points.reduce((a,p)=>[a[0]+p[0]/points.length,a[1]+p[2]/points.length],[0,0]);let item={points,c,centre};waterFaces.push(item);waterSet.add(item);for(let i=1;i<points.length-1;i++)tri(points[0],points[i],points[i+1],c,false)}
+function waterFace(points,c,material=null){let centre=points.reduce((a,p)=>[a[0]+p[0]/points.length,a[1]+p[2]/points.length],[0,0]);let item={points,c,centre,material};waterFaces.push(item);waterSet.add(item);
+ for(let i=1;i<points.length-1;i++){
+  if(!material){tri(points[0],points[i],points[i+1],c,false);continue}
+  for(const j of [0,i,i+1])vertex(points[j],material[j]);
+ }
+}
 function waterPoint(x,z,h=.23){return [x,height(x,z)+h,z]}
 for(let w of waterways){
  const rows=w.pts.map((p,i)=>{let a=w.pts[Math.max(0,i-1)],b=w.pts[Math.min(w.pts.length-1,i+1)],v=norm([b.x-a.x,0,b.z-a.z]);return {...p,ux:v[2],uz:-v[0]}});
  const P=(p,u,h=.23)=>waterPoint(p.x+p.ux*u,p.z+p.uz*u,h);
  for(let i=0;i<rows.length-1;i++){let a=rows[i],b=rows[i+1];
-  for(let sign of [-1,1]){waterFace([P(a,sign*a.w,.24),P(b,sign*b.w,.24),P(b,sign*(b.w+.45),.18),P(a,sign*(a.w+.45),.18)],col(rgba(103,99,69),.90+.13*sin(i*.7)));waterFace([P(a,sign*a.w*.785,.249),P(b,sign*b.w*.785,.249),P(b,sign*b.w,.245),P(a,sign*a.w,.245)],rgba(78,117,108))}
-  for(let k=0;k<4;k++){let l=mix(-1,1,k/4)*.79,r=mix(-1,1,(k+1)/4)*.79,c=col(rgba(64,127,140),.88+.20*sin(i*.25+k*1.6));waterFace([P(a,l*a.w,.25),P(b,l*b.w,.25),P(b,r*b.w,.25),P(a,r*a.w,.25)],c)}
-  if(i%5===0){let l=.48*sin(i*1.7),r=l+.04;waterFace([P(a,l*a.w,.263),P(b,(l+.04)*b.w,.263),P(b,(r+.04)*b.w,.263),P(a,r*a.w,.263)],rgba(143,183,181))}
+  for(let sign of [-1,1]){waterFace([P(a,sign*a.w,.24),P(b,sign*b.w,.24),P(b,sign*(b.w+.45),.18),P(a,sign*(a.w+.45),.18)],col(rgba(103,99,69),.90+.13*sin(i*.7)));waterFace([P(a,sign*a.w*.785,.249),P(b,sign*b.w*.785,.249),P(b,sign*b.w,.245),P(a,sign*a.w,.245)],rgba(78,117,108),channel(i,.785,1))}
+  for(let k=0;k<4;k++){let l=mix(-1,1,k/4)*.79,r=mix(-1,1,(k+1)/4)*.79,c=col(rgba(64,127,140),.88+.20*sin(i*.25+k*1.6));waterFace([P(a,l*a.w,.25),P(b,l*b.w,.25),P(b,r*b.w,.25),P(a,r*a.w,.25)],c,channel(i,l,r))}
   if(i%4===0){let sign=i%8?1:-1,x=a.x+a.ux*sign*(a.w+.32),z=a.z+a.uz*sign*(a.w+.32),y=height(x,z)+.06;let c=rgba(122,126,112);waterFace([[x-.22,y,z-.18],[x+.22,y,z-.12],[x+.17,y+.20,z+.16],[x-.17,y+.12,z+.19]],c)}
  }
 }
 for(let p of ponds){
  let N=32,point=(i,r,h)=>{let a=i*TAU/N,edge=1+.09*sin(a*3+1)+.06*cos(a*5),x=p.x+p.rx*cos(a)*edge*r,z=p.z+p.rz*sin(a)*edge*r;return [x,r>1?height(x,z)+.04:p.level+.11,z]};
- for(let i=0;i<N;i++){for(let j=0;j<4;j++){let lo=j/4,hi=(j+1)/4;waterFace([point(i,lo,.276),point(i+1,lo,.276),point(i+1,hi,.276),point(i,hi,.276)],col(rgba(64,117,126),.95+.13*sin(i*.6+j)))}waterFace([point(i,1,.277),point(i+1,1,.277),point(i+1,1.10,.17),point(i,1.10,.17)],rgba(99,114,77))}
+ for(let i=0;i<N;i++){for(let j=0;j<4;j++){let lo=j/4,hi=(j+1)/4;const vertices=[point(i,lo,.276),point(i+1,lo,.276),point(i+1,hi,.276),point(i,hi,.276)];
+    const row=ponds.indexOf(p);
+    waterFace(vertices,col(rgba(64,117,126),.95+.13*sin(i*.6+j)),vertices.map(([x,,z])=>[(x-p.x)/p.rx,(z-p.z)/p.rz,2+row]))}waterFace([point(i,1,.277),point(i+1,1,.277),point(i+1,1.10,.17),point(i,1.10,.17)],rgba(99,114,77))}
 }
 const waterEnd=meshCount();
 // Groups of pads with a wedge cut out, flowers floating above the water plane.
@@ -327,6 +338,52 @@ if(!software){
      }
      ell(cx,y+.085,cz,.06,.04,.06,rgba(251,187,69),0,6,3);
    }
+ }
+}
+
+// Short clumps leave clear sight lines over the water and through the ford.
+const reedBeds=[];
+function reedsAt(x,y,z,seed,scale){
+ if(nearPath(x,z,.65)||inArena(x,z)||paved(x,z))return;
+ reedBeds.push([x,y,z,seed,scale]);
+ if(software)return;
+ for(let k=0;k<11;k++){
+  const a=seed+k*2.39,h=(.47+.63*skyHash(k+seed))*scale;
+  const dx=cos(a),dz=sin(a),radius=.13+.39*skyHash(seed-k);
+  const blade=(r,v,w)=>[x+dx*(radius+r)-w*dz,y+h*v,z+dz*(radius+r)+w*dx];
+  const base=blade(0,-.5,-.04),other=blade(0,-.5,.04);
+  const mid=blade(.08,.58,-.032),side=blade(.08,.58,.032);
+  const green=col(rgba(109,135,58),.67+.55*skyHash(k*3+seed));
+  quad(base,other,side,mid,green,false);
+  tri(mid,side,blade(.21,1,0),col(green,1.3),false);
+  if(k===1||k===4){
+   tube(blade(0,-.66,0),blade(.04,1.18,0),.014,.011,rgba(161,157,83),4);
+   tube(blade(.04,1.03,0),blade(.055,1.26,0),.034,.024,rgba(109,65,41),4);
+  }
+ }
+}
+for(const p of ponds){
+ for(let j=0;j<52;j++){
+  const a=j*TAU/52,angle=a+.035*sin(19*a);
+  if(sin(4*a+p.x)+.62*cos(7*a+p.z)<.32)continue;
+  const r=(1+.09*sin(angle*3+1)+.06*cos(angle*5))*(.96+.06*skyHash(a));
+  const x=p.x+p.rx*cos(angle)*r,z=p.z+p.rz*sin(angle)*r;
+  reedsAt(x,p.level+.09,z,p.x+j*2.7,.67+.53*skyHash(p.z+j));
+ }
+}
+for(const {pts,o} of waterways){
+ for(let i=2;i<pts.length-2;i++){
+  const p=pts[i],t=norm([pts[i+1].x-pts[i-1].x,0,pts[i+1].z-pts[i-1].z]);
+  if(Math.hypot(p.x-o.x,p.z-o.z)<3.8)continue;
+  for(const sign of [-1,1]){
+   const x=p.x+t[2]*sign*(p.w+.19),z=p.z-t[0]*sign*(p.w+.19);
+   const y=height(x,z)+.16;
+   if(sin(i*.67+sign*2)>.35)reedsAt(x,y,z,i+sign,.53+.4*skyHash(x));
+   if(!software&&skyHash(z)>.47){
+    const size=.13+skyHash(x)*.21;
+    ell(x,y+.06,z,size,size*.66,size*.78,col(rgba(141,136,104),.7+.3*skyHash(i)),.31,5,3);
+   }
+  }
  }
 }
 // Woodland hunting stands with platforms, sloping roofs, railings and ladders.
@@ -481,7 +538,7 @@ function makeCourseObstacle(pathId,target,kind){
  return o;
 }
 courseSpecs.forEach(([path,target,kind])=>makeCourseObstacle(path,geo(...target),kind));
-plantVerge();outerForest();indexWoodland();if(!software){bindTurf();bindCanopy()}
+plantVerge();outerForest();indexWoodland();if(!software){bindTurf();bindCanopy();bindTreeReflections()}
 // Build conservative bounds from the actual static vertices before releasing them.
 // Keep draw order and the three original passes (land, water, land) intact.
 function landscapeBatches(){
@@ -1481,10 +1538,22 @@ function softRender(eye,target){
    polygon([ground(a,b),ground(a,b+4),ground(a+4,b+4),ground(a+4,b)],fog(c,d),true);
  }
  // Every track is projected against the terrain rather than a flat background.
- let lines=[];for(let face of [...surfaceFaces,...trailFaces,...waterFaces]){let [x,z]=face.centre,v=view([x,height(x,z),z]);if(v[2]>-8&&v[2]<350&&Math.abs(v[0])<Math.max(10,v[2]*W/F*.67+12))lines.push({p:face.points,d:v[2],c:face.c,water:waterSet.has(face)})}lines.sort((a,b)=>b.d-a.d);for(let l of lines)if(!l.water)polygon(l.p,fog(l.c,l.d),true);for(let l of lines)if(l.water)polygon(l.p,fog(l.c,l.d),true);
+ let lines=[];for(let face of [...surfaceFaces,...trailFaces,...waterFaces]){let [x,z]=face.centre,v=view([x,height(x,z),z]);if(v[2]>-8&&v[2]<350&&Math.abs(v[0])<Math.max(10,v[2]*W/F*.67+12))lines.push({p:face.points,d:v[2],c:face.c,water:waterSet.has(face),material:face.material})}lines.sort((a,b)=>b.d-a.d);for(let l of lines)if(!l.water)polygon(l.p,fog(l.c,l.d),true);for(let l of lines)if(l.water){
+  let tone=l.c;
+  if(l.material){
+   const shallow=l.material.reduce((sum,[u,v,k])=>sum+(k>1.75?Math.hypot(u,v):u),0)/4;
+   const bed=blend3([.08,.32,.32],[.36,.41,.26],smoothUnit((shallow-.54)/.49));
+   tone=blend3(bed,atmosphere.horizon,.13+.38*smoothUnit(l.d/22));
+  }
+  polygon(l.p,fog(tone,l.d),true);
+ }
  // Trees, buildings and logs share a depth-sorted natural landscape.
  const scenery=[];
  for(let [x1,z1,x2,z2] of fences){let n=Math.ceil(Math.hypot(x2-x1,z2-z1)/4);for(let i=0;i<n;i++){let t=i/n,t2=(i+1)/n,x=mix(x1,x2,t),z=mix(z1,z2,t),xx=mix(x1,x2,t2),zz=mix(z1,z2,t2),y=height(x,z),yy=height(xx,zz);if(view([x,y,z])[2]<.2)continue;const face=(points,c)=>scenery.push({d:faceDepth(points,view),buildingFace:[points,c]});face([[x-.07,y,z],[x+.07,y,z],[x+.07,y+1.2,z],[x-.07,y+1.2,z]],[.39,.31,.19]);for(let k of [.43,.91])face([[x,y+k,z],[xx,yy+k,zz],[xx,yy+k+.1,zz],[x,y+k+.1,z]],[.45,.36,.23])}}
+ for(const reeds of reedBeds){
+  const b=view(reeds);
+  if(b[2]>1&&b[2]<80&&Math.abs(b[0])<b[2]*W/F*.6+2)scenery.push({d:b[2],b,reeds});
+ }
  for(const bush of thickets){
   const b=view([bush.x,bush.y,bush.z]);
   if(b[2]>2&&b[2]<125&&Math.abs(b[0])<b[2]*W/F*.6+3)scenery.push({d:b[2],b,bush});
@@ -1517,6 +1586,16 @@ function softRender(eye,target){
    ctx.fillStyle='#704529';ctx.fillRect(x-.08*scale,y-2.12*scale,.16*scale,2.12*scale);
    ctx.drawImage(boardTexture(s),x-1.05*scale,y-1.96*scale,2.1*scale,.525*scale);
    continue;
+ }
+ if(item.reeds){
+  const [x,y]=project(item.b),s=F/item.d,seed=item.reeds[3];
+  for(let i=0;i<8;i++){
+   const h=s*(.47+.63*skyHash(i+seed))*item.reeds[4],u=cos(i*2.39+seed);
+   ctx.fillStyle=css(fog([.38,.49,.21],item.d));
+   ctx.beginPath();ctx.moveTo(x+s*(u*.32-.049),y);ctx.lineTo(x+s*u*.54,y-h);ctx.lineTo(x+s*(u*.32+.049),y);ctx.fill();
+   if(i%3===0)ellipse(x+s*u*.54,y-h,Math.max(.7,s*.026),h*.12,css(fog([.42,.26,.16],item.d)));
+  }
+  continue;
  }
  if(item.bush){
   const [x,y]=project(item.b),r=item.bush.size*F/item.d;
