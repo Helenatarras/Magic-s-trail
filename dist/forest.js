@@ -4,7 +4,7 @@ const forestVertex = `
 attribute vec3 p,c;
 uniform mat4 vp;
 uniform mediump vec3 eye;
-uniform float wind;
+uniform float wind,windPower;
 uniform vec2 riderXZ;
 varying float blade;
 varying vec3 col, pos;
@@ -18,11 +18,16 @@ void main(){
     vec2 delta=p.xz-riderXZ;
     float bend=1.-smoothstep(.24,1.18,length(delta));
     float sweep=sin(dot(p.xz,vec2(.45,.24))-wind*1.6)+.45*sin(wind*2.1+p.z);
-    q.xz+=blade*(vec2(.075,.035)*sweep+delta*.22*bend);
+    q.xz+=blade*(vec2(.075,.035)*sweep*windPower+delta*.22*bend);
     q.y-=blade*(.16*bend+.36*smoothstep(18.,26.,distance(eye,p)));
   }
-  gl_Position=vp*vec4(q,1.);
   col=c;
+  if(c.r>1.5){
+    col.r-=2.;
+    float pulse=sin(dot(p.xz,vec2(.16,.075))-wind*1.6)+.33*sin(wind*2.7+p.y*.41);
+    q.xz+=windPower*vec2(.055,.026)*pulse;
+  }
+  gl_Position=vp*vec4(q,1.);
   pos=p;
   fog=1.-exp(-length(p-eye)*.0046);
 }`;
@@ -43,7 +48,7 @@ uniform sampler2D paint,turf,canopy;
 uniform sampler2D treeReflection;
 uniform float poolCount;
 uniform vec3 lakeColor;
-uniform float overcast;
+uniform float overcast,dawnMist,rainFront;
 uniform vec3 hoofCenters[4];
 uniform float liftOff;
 varying float blade;
@@ -227,6 +232,18 @@ void main(){
   mist=mix(mist,vec3(1.,.69,.34),veil*lowSun*.58);
   float distanceFog=smoothstep(.025,.88,fog);
   float mistAmount=mix(fog*.78,distanceFog,.58)+wet*.42*fog;
+  if(dawnMist>.001||rainFront>.01){
+    // Medvind travelling field, in local metres. Sample rain in the
+    // direction of sight, with the strongest veil across distant hills.
+    vec2 samplePoint=eye.xz+ray.xz*min(275.,length(pos-eye));
+    vec2 uv=(samplePoint-vec2(1.35,.63)*clockTime)*.014+vec2(17.,-7.31);
+    float field=.5+.21*sin(uv.x+.46*cos(uv.y*1.6))+.17*cos(uv.y-.59*uv.x)+.12*sin(1.63*uv.x+1.89*uv.y+clockTime*.0021);
+    float haze=dawnMist*(1.-smoothstep(-2.,8.,pos.y-eye.y))*(.55+.45*field);
+    float shower=rainFront*smoothstep(.22,.85,field);
+    float thick=smoothstep(.055,.4,fog)*(.74*haze+.49*shower);
+    mistAmount=mix(mistAmount,1.,thick);
+    mist=mix(mist,skyHorizon,.5*dawnMist);
+  }
   vec3 result=mix(src*light,mist,min(.98,mistAmount));
   result+=vec3(1.,.59,.23)*veil*lowSun*smoothstep(.01,.39,fog)*.26;
   gl_FragColor=vec4(result,1.);

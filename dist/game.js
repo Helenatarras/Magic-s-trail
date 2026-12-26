@@ -11,7 +11,7 @@ gl.attachShader(prog,shader(gl.VERTEX_SHADER,forestVertex));
 gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,forestFragment));
 gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));gl.useProgram(prog);
 const loc={p:gl.getAttribLocation(prog,'p'),c:gl.getAttribLocation(prog,'c'),vp:gl.getUniformLocation(prog,'vp'),eye:gl.getUniformLocation(prog,'eye')};gl.enableVertexAttribArray(loc.p);gl.enableVertexAttribArray(loc.c);gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);
-for(const key of ['wind','riderXZ','terrain','wet','clockTime','mount','direction','lettering','fogColor','lightColor','waterMode','waterTime','skyTop','skyHorizon','sunDir','moonDir','nightAmount','rainStrength','groundWet','lakeColor','overcast'])loc[key]=gl.getUniformLocation(prog,key);
+for(const key of ['wind','riderXZ','terrain','wet','clockTime','mount','direction','lettering','fogColor','lightColor','waterMode','waterTime','skyTop','skyHorizon','sunDir','moonDir','nightAmount','rainStrength','groundWet','lakeColor','overcast','windPower','dawnMist','rainFront'])loc[key]=gl.getUniformLocation(prog,key);
 const PI=Math.PI,TAU=2*PI,sin=Math.sin,cos=Math.cos,clamp=(v,a,b)=>Math.max(a,Math.min(v,b)),mix=(a,b,t)=>a+(b-a)*t;
 let seed=5721;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
 const rgba=(r,g,b)=>[r/255,g/255,b/255],col=(c,f)=>c.map(x=>Math.min(1,x*f));
@@ -127,6 +127,7 @@ for(let i=0;i<192*192;i++)rand();
 const groundStart=meshCount();
 // Like Medvind's lund, vary crown width and habit independently of height.
 // Retain the old layout RNG sequence (1+5*9 fir, 1+4*3 broadleaf).
+function crownTone(c,k){const [r,g,b]=col(c,k);return [2+r,g,b]}
 function fir(x,z,h){
  if(software){for(let i=0;i<46;i++)rand();forests.push([x,z,h,0]);obstacles.push({x,z,r:0.55});return}
  flareRoots(x,z,h);
@@ -142,9 +143,9 @@ function fir(x,z,h){
    const v=(angle,f,dy)=>[x+length*f*cos(angle),yy+dy*h,z+length*f*sin(angle)];
    const left=v(a-span,.68,.019),right=v(a+span,.67,.011),tip=v(a,1,-.036-.034*sin(j*3.1+z));
    const tone=.70+.29*k+.13*cos(a-.8);
-   tri(left,tip,top,col(c,tone),false);
-   tri(tip,right,top,col(c,tone*1.14),false);
-   tri(left,right,tip,col(c,.59),false);
+   tri(left,tip,top,crownTone(c,tone),false);
+   tri(tip,right,top,crownTone(c,tone*1.14),false);
+   tri(left,right,tip,crownTone(c,.59),false);
   }
  }
  const tree=[x,z,h,0];forests.push(tree);treeRanges.push({tree,start,trunkEnd,end:meshCount()});obstacles.push({x,z,r:.55})
@@ -158,10 +159,10 @@ function leafCrown(x,y,z,r,h,c,seed){
  }
  for(let i=0;i<8;i++){
   const j=(i+1)%8,tone=.95+.19*cos(i*TAU/8-.7);
-  tri(bottom,lower[i],lower[j],col(c,.62),false);
-  tri(lower[i],upper[i],lower[j],col(c,tone*.88),false);
-  tri(upper[i],upper[j],lower[j],col(c,tone),false);
-  tri(upper[i],top,upper[j],col(c,tone*1.24),false);
+  tri(bottom,lower[i],lower[j],crownTone(c,.62),false);
+  tri(lower[i],upper[i],lower[j],crownTone(c,tone*.88),false);
+  tri(upper[i],upper[j],lower[j],crownTone(c,tone),false);
+  tri(upper[i],top,upper[j],crownTone(c,tone*1.24),false);
  }
 }
 function leafTree(x,z,h){
@@ -1512,7 +1513,7 @@ function softRender(eye,target){
  ctx.drawImage(skyCanvas,0,0,W,H);
  const css=c=>'rgb('+c.map(v=>Math.round(clamp(v,0,1)*255)).join(',')+')';
  let gr=ctx.createLinearGradient(0,clamp(horizon,0,H-1),0,H);for(let [stop,c] of [[0,[.60,.65,.47]],[.4,[.45,.56,.30]],[1,[.32,.43,.22]]])gr.addColorStop(stop,css(c.map((v,i)=>v*atmosphere.light[i])));ctx.fillStyle=gr;ctx.fillRect(0,Math.max(0,horizon),W,H);
- function fog(c,d){let t=clamp(d/365,0,.60);return c.map((v,i)=>mix(v*atmosphere.light[i],atmosphere.fog[i],t))}
+ function fog(c,d){let t=clamp(d/365+smoothUnit((d-12)/100)*(.39*atmosphere.mist+.27*rainAmount),0,.87);return c.map((v,i)=>mix(v*atmosphere.light[i],atmosphere.fog[i],t))}
  function polygon(points,c,seal=false){let arr=points.map(view), clipped=[];for(let i=0;i<arr.length;i++){let a=arr[i],b=arr[(i+1)%arr.length];if(a[2]>.18)clipped.push(a);if((a[2]>.18)!==(b[2]>.18)){let t=(.18-a[2])/(b[2]-a[2]);clipped.push(a.map((x,j)=>mix(x,b[j],t)))}}if(clipped.length<3)return;let pp=clipped.map(project);if(pp.every(p=>p[0]<0)||pp.every(p=>p[0]>W)||pp.every(p=>p[1]<0)||pp.every(p=>p[1]>H))return;ctx.beginPath();pp.forEach((v,i)=>i?ctx.lineTo(...v):ctx.moveTo(...v));ctx.closePath();ctx.fillStyle=css(c);ctx.fill();if(seal){ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=1.25;ctx.stroke()}}
  // Continue the sampled terrain behind the near grid. The last row
  // reaches past the tree cull distance, including uphill views.
@@ -1785,6 +1786,9 @@ gl.uniform2f(loc.mount,state.x,state.z);
 gl.uniform2f(loc.direction,sin(h),cos(h));
 gl.uniform1f(loc.terrain,1);
 gl.uniform1f(loc.wind,natureClock);
+gl.uniform1f(loc.windPower,atmosphere.windPower);
+gl.uniform1f(loc.dawnMist,atmosphere.mist);
+gl.uniform1f(loc.rainFront,atmosphere.front);
 gl.uniform2f(loc.riderXZ,state.x,state.z);
 const riderMesh=prepareHorse();
 drawLandscape(eye,target);
@@ -2029,6 +2033,11 @@ function forecastAt(t){
 function weather(dt=0){
  let forecast=forecastAt(natureClock),targetRain=['rain','heavy','storm'].includes(weatherMode)?1:weatherMode==='light'?.38:weatherMode==='dry'?0:forecast.rain;
  let targetCover=['rain','heavy','storm'].includes(weatherMode)?.96:weatherMode==='light'?.74:weatherMode==='dry'?.30:forecast.cover;
+ if(weatherMode==='auto'){
+  const cell=showerField(state.x,state.z,natureClock);
+  targetRain*=.24+.76*smoothUnit((cell-.24)/.45);
+  targetCover=clamp(targetCover+.21*(cell-.5),0,1);
+ }
  let smoothing=1-Math.exp(-dt/15);
  rainAmount=mix(rainAmount,targetRain,smoothing);atmosphere.cover=mix(atmosphere.cover,targetCover,smoothing);
  atmosphere.wet=mix(atmosphere.wet,rainAmount,1-Math.exp(-dt/(rainAmount>atmosphere.wet?65:180)));
@@ -2047,11 +2056,32 @@ function seamlessLoop(input,seconds){
  return output;
 }
 const rainCanvas=$('#rainEffect'),rainCtx=rainCanvas.getContext('2d');
-const drops=Array.from({length:115},(_,i)=>({x:(sin(i*41.7)*43758.5453)%1,y:(cos(i*13.2)*26245.25)%1,rate:.64+(i%7)*.09,len:9+i%13}));
+const drops=Array.from({length:390},(_,i)=>({
+ x:skyHash(i*41.7),y:skyHash(i*13.2),rate:.64+(i%7)*.09,len:9+i%13
+}));
+let rainVisible=false;
 function paintRain(now){
- if(rainAmount<.018)return;let W=canvas.clientWidth,H=canvas.clientHeight;if(rainCanvas.width!==W||rainCanvas.height!==H){rainCanvas.width=W;rainCanvas.height=H}
- rainCtx.clearRect(0,0,W,H);rainCtx.strokeStyle='rgba(225,237,240,.42)';rainCtx.lineWidth=.85;rainCtx.beginPath();
- for(let i=0;i<drops.length*rainAmount;i++){let p=drops[i],u=((p.x-now*.00010*p.rate)%1+1)%1,v=((p.y+now*.00060*p.rate)%1+1)%1,x=u*W,y=v*H;rainCtx.moveTo(x,y);rainCtx.lineTo(x-p.len*.17,y+p.len)}rainCtx.stroke();
+ const W=canvas.clientWidth,H=canvas.clientHeight;
+ if(rainAmount<.018){if(rainVisible)rainCtx.clearRect(0,0,rainCanvas.width,rainCanvas.height);rainVisible=false;return}
+ rainVisible=true;
+ if(rainCanvas.width!==W||rainCanvas.height!==H){rainCanvas.width=W;rainCanvas.height=H}
+ rainCtx.clearRect(0,0,W,H);
+ const speed=atmosphere.windPower,slant=.12*atmosphere.crosswind*speed;
+ const amount=Math.round(Math.min(mobile?230:390,W*H/1450)*(.28+.72*rainAmount));
+ for(let k=0;k<3;k++){
+  const depth=.52+.39*k;
+  rainCtx.strokeStyle='rgba(213,232,248,'+(.24+.09*k)*(1-.29*atmosphere.night)+')';
+  rainCtx.lineWidth=.48+depth*.46;rainCtx.beginPath();
+  for(let i=k;i<amount;i+=3){
+   const p=drops[i],t=now*.001*p.rate*depth;
+   const shift=sin(now*.0015+p.x*4)*speed*5;
+   const y=(p.y+t*.87)%1*(H+46)-23;
+   const x=(p.x*W+shift+slant*(y-H*.5)+W)%W;
+   const length=p.len*depth*(.72+.42*rainAmount);
+   rainCtx.moveTo(x,y);rainCtx.lineTo(x+length*slant,y+length);
+  }
+  rainCtx.stroke();
+ }
 }
 function layerGain(name,value){
  let l=layers[name];if(l)l.gain.gain.setTargetAtTime(value,audio.currentTime,gaitTracks.includes(name)?.18:1.2);
