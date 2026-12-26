@@ -1412,11 +1412,56 @@ function softRender(eye,target){
   }
   polygon(l.p,fog(tone,l.d),true);
  }
+ // Reflect actual tree positions into the horizontal water plane. Clip in
+ // view space first so riding across a pond never inverts its silhouette.
+ for(const pool of ponds){
+  if(Math.hypot(pool.x-eye[0],pool.z-eye[2])>54)continue;
+  const level=pool.level+.11,outline=[];
+  for(let i=0;i<32;i++){
+   const a=i*TAU/32,r=1+.09*sin(a*3+1)+.06*cos(a*5);
+   outline.push(view([pool.x+pool.rx*cos(a)*r,level,pool.z+pool.rz*sin(a)*r]));
+  }
+  const clipped=[];
+  for(let i=0;i<32;i++){
+   const a=outline[i],b=outline[(i+1)%32];
+   if(a[2]>.25)clipped.push(a);
+   if((a[2]>.25)!==(b[2]>.25)){
+    const fraction=(.25-a[2])/(b[2]-a[2]);
+    clipped.push(a.map((v,j)=>mix(v,b[j],fraction)));
+   }
+  }
+  if(clipped.length<3)continue;
+  ctx.save();ctx.beginPath();
+  clipped.forEach((v,i)=>{const [x,y]=project(v);if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y)});
+  ctx.closePath();ctx.clip();
+  ctx.fillStyle=css(atmosphere.horizon);ctx.globalAlpha=.16;ctx.fillRect(0,0,W,H);
+  ctx.fillStyle=css(fog([.07,.23,.21],8));
+  for(const [x,z,h,type] of forests){
+   const d=Math.hypot(x-pool.x,z-pool.z);
+   if(d>90)continue;
+   const y=2*level-height(x,z);
+   const a=view([x,y,z]),b=view([x,y-h,z]);
+   if(a[2]<1||b[2]<1)continue;
+   const [u,v]=project(a),[l,m]=project(b),r=h*F*(type?.26:.18)/b[2];
+   if(u+r<0||u-r>W)continue;
+   ctx.globalAlpha=.38*(1.-d/110);
+   ctx.beginPath();ctx.moveTo(u-.07*r,v);ctx.lineTo(u-r,mix(v,m,.48));
+   ctx.lineTo(l-r*.57,mix(v,m,type?.9:.7));ctx.lineTo(l,m);
+   ctx.lineTo(l+r*.57,mix(v,m,type?.9:.7));ctx.lineTo(u+r,mix(v,m,.48));
+   ctx.lineTo(u+.07*r,v);ctx.fill();
+  }
+  ctx.globalAlpha=.29;ctx.fillStyle=css(atmosphere.horizon);
+  for(let j=0;j<110;j++){
+   const t=natureClock*.7+j,x=skyHash(j)*W+sin(t)*4,y=H*(.31+.53*skyHash(j+78));
+   ctx.fillRect(x,y,3+6*(1+sin(t)),1.2);
+  }
+  ctx.restore();
+ }
  // Trees, buildings and logs share a depth-sorted natural landscape.
  const scenery=[];
  for(let [x1,z1,x2,z2] of fences){let n=Math.ceil(Math.hypot(x2-x1,z2-z1)/4);for(let i=0;i<n;i++){let t=i/n,t2=(i+1)/n,x=mix(x1,x2,t),z=mix(z1,z2,t),xx=mix(x1,x2,t2),zz=mix(z1,z2,t2),y=height(x,z),yy=height(xx,zz);if(view([x,y,z])[2]<.2)continue;const face=(points,c)=>scenery.push({d:faceDepth(points,view),buildingFace:[points,c]});face([[x-.07,y,z],[x+.07,y,z],[x+.07,y+1.2,z],[x-.07,y+1.2,z]],[.39,.31,.19]);for(let k of [.43,.91])face([[x,y+k,z],[xx,yy+k,zz],[xx,yy+k+.1,zz],[x,y+k+.1,z]],[.45,.36,.23])}}
  for(const reeds of reedBeds){
-  const b=view(reeds);
+  const b=view(reeds.slice(0,3));
   if(b[2]>1&&b[2]<80&&Math.abs(b[0])<b[2]*W/F*.6+2)scenery.push({d:b[2],b,reeds});
  }
  for(const bush of thickets){

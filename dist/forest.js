@@ -161,8 +161,7 @@ void main(){
    if(pool){
     vec2 rayXZ=reflected.xz+col.rg*vec2(.30,.22);
     float u=.5+atan(rayXZ.x,rayXZ.y)/6.2831853;
-    vec2 axis=normalize(rayXZ+vec2(.0001));
-    float lean=noise(vec2(dot(p,vec2(axis.y,-axis.x))*2.4,length(p-eye.xz)*8.)-t*.53);
+    float lean=noise(vec2(dot(p,vec2(.74,-.67))*2.4,length(p-eye.xz)*8.)-t*.53);
     u=fract(u+(lean-.5)*(.008+.012*rainStrength));
     float v=.12+.78*asin(clamp(reflected.y,-1.,1.));
     vec4 bank=texture2D(treeReflection,vec2(u,(col.b-2.+clamp(v,.01,.99))/poolCount));
