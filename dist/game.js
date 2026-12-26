@@ -11,7 +11,7 @@ gl.attachShader(prog,shader(gl.VERTEX_SHADER,forestVertex));
 gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,forestFragment));
 gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));gl.useProgram(prog);
 const loc={p:gl.getAttribLocation(prog,'p'),c:gl.getAttribLocation(prog,'c'),vp:gl.getUniformLocation(prog,'vp'),eye:gl.getUniformLocation(prog,'eye')};gl.enableVertexAttribArray(loc.p);gl.enableVertexAttribArray(loc.c);gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);
-for(const key of ['wind','riderXZ','terrain','wet','clockTime','mount','direction','lettering','fogColor','lightColor','waterMode','waterTime','skyTop','skyHorizon','sunDir','moonDir','nightAmount','rainStrength','groundWet'])loc[key]=gl.getUniformLocation(prog,key);
+for(const key of ['wind','riderXZ','terrain','wet','clockTime','mount','direction','lettering','fogColor','lightColor','waterMode','waterTime','skyTop','skyHorizon','sunDir','moonDir','nightAmount','rainStrength','groundWet','lakeColor','overcast'])loc[key]=gl.getUniformLocation(prog,key);
 const PI=Math.PI,TAU=2*PI,sin=Math.sin,cos=Math.cos,clamp=(v,a,b)=>Math.max(a,Math.min(v,b)),mix=(a,b,t)=>a+(b-a)*t;
 let seed=5721;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
 const rgba=(r,g,b)=>[r/255,g/255,b/255],col=(c,f)=>c.map(x=>Math.min(1,x*f));
@@ -21,7 +21,7 @@ let data=[],transform=null;
 let staticBuild=!software,staticChunks=[],staticChunk=new Float32Array(262140),staticUsed=0,chunkUsed=0;
 function meshCount(){return staticBuild?staticUsed/6:data.length/6}
 function vertex(p,c){if(software&&!transform)return;if(transform)p=transform(p);if(!staticBuild){data.push(...p,...c);return}if(chunkUsed===staticChunk.length){staticChunks.push(staticChunk);staticChunk=new Float32Array(262140);chunkUsed=0}staticChunk[chunkUsed++]=p[0];staticChunk[chunkUsed++]=p[1];staticChunk[chunkUsed++]=p[2];staticChunk[chunkUsed++]=c[0];staticChunk[chunkUsed++]=c[1];staticChunk[chunkUsed++]=c[2];staticUsed+=6}
-function tri(a,b,c,base,light=true){if(software&&!transform)return;let n=norm(cross(sub(b,a),sub(c,a)));if(n[1]<-.1)n=mul(n,-1);const shade=light?.73+.24*Math.abs(dot(n,[.42,.84,.34])):1;let color=col(base,shade);vertex(a,color);vertex(b,color);vertex(c,color)}
+function tri(a,b,c,base,light=true){if(software&&!transform)return;if(!light){vertex(a,base);vertex(b,base);vertex(c,base);return}let n=norm(cross(sub(b,a),sub(c,a)));if(n[1]<-.1)n=mul(n,-1);const shade=.73+.24*Math.abs(dot(n,[.42,.84,.34]));let color=col(base,shade);vertex(a,color);vertex(b,color);vertex(c,color)}
 function quad(a,b,c,d,base,light=true){tri(a,b,c,base,light);tri(a,c,d,base,light)}
 function ell(x,y,z,rx,ry,rz,c,tilt=0,steps=12,rows=7){if((software||mobile)&&transform){steps=Math.min(steps,10);rows=Math.min(rows,6)}let P=(i,j)=>{let a=i*TAU/steps,b=j*PI/rows-PI/2;let yy=ry*sin(b),zz=rz*cos(b)*sin(a);return [x+rx*cos(b)*cos(a),y+yy*cos(tilt)-zz*sin(tilt),z+yy*sin(tilt)+zz*cos(tilt)]};for(let j=0;j<rows;j++)for(let i=0;i<steps;i++)quad(P(i,j),P(i+1,j),P(i+1,j+1),P(i,j+1),col(c,.94+.15*(j/rows)))}
 function tube(a,b,r1,r2,c,n=8){if(mobile)n=Math.min(n,6);const v=norm(sub(b,a)),u=norm(cross(v,Math.abs(v[1])>.86?[1,0,0]:[0,1,0])),w=cross(v,u);let P=(p,r,i)=>add(p,mul(add(mul(u,cos(i*TAU/n)),mul(w,sin(i*TAU/n))),r));for(let i=0;i<n;i++){quad(P(a,r1,i),P(a,r1,i+1),P(b,r2,i+1),P(b,r2,i),c);if(r2>0)tri(b,P(b,r2,i),P(b,r2,i+1),c);tri(a,P(a,r1,i+1),P(a,r1,i),c)}}
@@ -90,7 +90,12 @@ for(const path of paths){
  const pos=(row,t)=>{let x=row.p[0]+row.n[0]*t,z=row.p[1]+row.n[1]*t;return [x,height(x,z)+.16,z]};
  for(let i=0;i<rows.length-1;i++){let a=rows[i],b=rows[i+1],base=path.road?rgba(151,149,137):path.yard?yardGravel:rgba(153,115,75),c=col(base,.96+.045*sin(i*.27));let full=[pos(a,-width),pos(b,-width),pos(b,width),pos(a,width)];trailFaces.push({points:full,c,centre:[(a.p[0]+b.p[0])/2,(a.p[1]+b.p[1])/2]});
   // Subdividing across the width prevents the road from being buried under hills.
-  for(let j=0;j<5;j++){let lo=mix(-width,width,j/5),hi=mix(-width,width,(j+1)/5);quad(pos(a,lo),pos(b,lo),pos(b,hi),pos(a,hi),c,false)}
+  for(let j=0;j<5;j++){let lo=mix(-width,width,j/5),hi=mix(-width,width,(j+1)/5);
+   if(path.road||path.yard){quad(pos(a,lo),pos(b,lo),pos(b,hi),pos(a,hi),c,false);continue}
+   // Trail material uses negative red and carries the lateral coordinate in green.
+   const point=(row,v)=>vertex(pos(row,v),[-1,v/width,c[0]]);
+   point(a,lo);point(b,lo);point(b,hi);point(a,lo);point(b,hi);point(a,hi);
+  }
  }
 }
 
@@ -116,25 +121,65 @@ function openLand(x,z){return pasture(x,z)||clearcut(x,z)||farmyard(x,z)}
 const ARENA={x:29,z:5,rx:11.5,rz:16};
 function inArena(x,z){return ((x-ARENA.x)/ARENA.rx)**2+((z-ARENA.z)/ARENA.rz)**2<1}
 const forests=[], treeRanges=[], obstacles=[], course=[], buildings=[], fences=[];
-const groundColor=rgba(88,115,57),moss=rgba(86,106,52),grass=rgba(109,141,72),bark=rgba(94,71,44),brownbark=rgba(91,70,53),greens=[rgba(44,83,56),rgba(52,98,63),rgba(64,107,55),rgba(74,114,62),rgba(89,122,61)],beech=[rgba(103,133,61),rgba(128,142,58),rgba(80,113,49),rgba(154,137,64)];
+const groundColor=rgba(88,115,57),moss=rgba(86,106,52),grass=rgba(109,141,72),bark=rgba(94,71,44),brownbark=rgba(91,70,53),greens=[rgba(39,87,76),rgba(49,104,75),rgba(64,107,55),rgba(74,114,62),rgba(89,122,61)],beech=[rgba(103,133,61),rgba(139,163,66),rgba(80,113,49),rgba(105,151,72)];
 // Preserve the original tree and wildlife layout when changing ground resolution.
 for(let i=0;i<192*192;i++)rand();
 const groundStart=meshCount();
-function fir(x,z,h){flareRoots(x,z,h);
- let start=meshCount(),y=height(x,z),c=greens[Math.floor(rand()*greens.length)];
- tube([x,y,z],[x,y+h*.94,z],.18+h*.009,.06,brownbark,7);
- let trunkEnd=meshCount();
- for(let i=0;i<5;i++){let k=i/5,yy=y+h*(.38+k*.46),r=h*(.19*(1-k)+.04),top=[x,y+h*(.62+k*.38),z],ang=rand()*6.28,n=8;
-  for(let j=0;j<n;j++){let a=ang+j*TAU/n,b=ang+(j+1)*TAU/n,p=[x+r*cos(a),yy+(j%2?.02:-.16),z+r*sin(a)],q=[x+r*cos(b),yy+((j+1)%2?.02:-.16),z+r*sin(b)];tri(p,q,top,col(c,.82+rand()*.32));tri([x,yy+.15,z],q,p,col(c,.63))}
+// Like Medvind's lund, vary crown width and habit independently of height.
+// Retain the old layout RNG sequence (1+5*9 fir, 1+4*3 broadleaf).
+function fir(x,z,h){
+ if(software){for(let i=0;i<46;i++)rand();forests.push([x,z,h,0]);obstacles.push({x,z,r:0.55});return}
+ flareRoots(x,z,h);
+ const start=meshCount(),y=height(x,z),c=greens[Math.floor(rand()*greens.length)];
+ const shape=skyHash(x+4*z),width=.14+.115*shape,skirt=.18+.28*skyHash(x-z);
+ tube([x,y,z],[x,y+h*.96,z],.18+h*.009,.046,[brownbark[0],-brownbark[1],brownbark[2]],7);
+ const trunkEnd=meshCount();
+ for(let i=0;i<5;i++){
+  const k=i/5,yy=y+h*(skirt+k*(.94-skirt)),r=h*width*(1-.89*k);
+  const ang=rand()*TAU,top=[x,y+h*(skirt+(1-skirt)*(.36+.8*k)),z];
+  for(let j=0;j<8;j++){
+   const a=ang+j*TAU/8,span=.43+.12*sin(j*13+x),length=r*(.83+rand()*.32);
+   const v=(angle,f,dy)=>[x+length*f*cos(angle),yy+dy*h,z+length*f*sin(angle)];
+   const left=v(a-span,.68,.019),right=v(a+span,.67,.011),tip=v(a,1,-.036-.034*sin(j*3.1+z));
+   const tone=.70+.29*k+.13*cos(a-.8);
+   tri(left,tip,top,col(c,tone),false);
+   tri(tip,right,top,col(c,tone*1.14),false);
+   tri(left,right,tip,col(c,.59),false);
+  }
  }
- let tree=[x,z,h,0];forests.push(tree);treeRanges.push({tree,start,trunkEnd,end:meshCount()});obstacles.push({x,z,r:.55})
+ const tree=[x,z,h,0];forests.push(tree);treeRanges.push({tree,start,trunkEnd,end:meshCount()});obstacles.push({x,z,r:.55})
 }
-function leafTree(x,z,h){flareRoots(x,z,h);
- let start=meshCount(),y=height(x,z),c=beech[Math.floor(rand()*beech.length)];
- tube([x,y,z],[x+.22,y+h*.82,z],.28,.10,rgba(117,113,90),7);let trunkEnd=meshCount();
- for(let i=0;i<4;i++){let a=rand()*TAU,r=h*.14,xx=x+sin(a)*r,zz=z+cos(a)*r,yy=y+h*(.74+rand()*.12);tube([x,y+h*.59,z],[xx,yy,zz],.12,.06,bark,5);ell(xx,yy,zz,h*.19,h*.15,h*.19,col(c,.87+.23*rand()),0,7,4)}
- ell(x,y+h*.89,z,h*.20,h*.14,h*.19,c,0,8,4);
- let tree=[x,z,h,1];forests.push(tree);treeRanges.push({tree,start,trunkEnd,end:meshCount()});obstacles.push({x,z,r:.6})
+function leafCrown(x,y,z,r,h,c,seed){
+ const bottom=[x,y-h*.77,z],top=[x+r*.17,y+h,z],lower=[],upper=[];
+ for(let i=0;i<8;i++){
+  const a=i*TAU/8,variation=skyHash(seed+i);
+  lower.push([x+r*cos(a)*(.85+.3*variation),y-h*(.09+.42*variation),z+r*sin(a)]);
+  upper.push([x+r*.81*cos(a+.32),y+h*(.37+.4*variation),z+r*.83*sin(a+.32)]);
+ }
+ for(let i=0;i<8;i++){
+  const j=(i+1)%8,tone=.95+.19*cos(i*TAU/8-.7);
+  tri(bottom,lower[i],lower[j],col(c,.62),false);
+  tri(lower[i],upper[i],lower[j],col(c,tone*.88),false);
+  tri(upper[i],upper[j],lower[j],col(c,tone),false);
+  tri(upper[i],top,upper[j],col(c,tone*1.24),false);
+ }
+}
+function leafTree(x,z,h){
+ if(software){for(let i=0;i<13;i++)rand();forests.push([x,z,h,1]);obstacles.push({x,z,r:0.6});return}
+ flareRoots(x,z,h);
+ const start=meshCount(),y=height(x,z),c=beech[Math.floor(rand()*beech.length)];
+ const seed=x+z*13,birch=skyHash(seed)<.33,width=birch?.135:.18+.07*skyHash(z-x);
+ const wood=birch?rgba(207,200,170):rgba(101,79,59);
+ tube([x,y,z],[x+.22,y+h*.82,z],birch?.19:.33,.09,[wood[0],-wood[1],wood[2]],7);const trunkEnd=meshCount();
+ const phase=skyHash(seed+3)*TAU;
+ for(let i=0;i<4;i++){
+  let a=phase+i*2.4+rand()*.5,r=h*width*.84,xx=x+sin(a)*r,zz=z+cos(a)*r,yy=y+h*(.54+i*.082+rand()*.09);
+  tube([x,y+h*(.33+.068*i),z],[xx,yy,zz],.125,.04,wood,5);
+  leafCrown(xx,yy,zz,r,h*.165,col(c,.78+.23*rand()+i*.06),seed+i);
+  if(!mobile||i%2===0)leafCrown(xx+r*.69*sin(a+.54),yy-h*.06,zz+r*.69*cos(a+.54),r*.62,h*.092,col(c,.93+i*.064),seed-i);
+ }
+ leafCrown(x,y+h*.85,z,h*width,h*.19,col(c,1.14),seed*3);
+ const tree=[x,z,h,1];forests.push(tree);treeRanges.push({tree,start,trunkEnd,end:meshCount()});obstacles.push({x,z,r:.6})
 }
 // Preserve deep forest, but keep a generous open riding corridor around every track.
 for(let i=0;i<1210;i++){let x=rand()*548-274,z=rand()*548-274;if(openLand(x,z)||nearPath(x,z,7.8)||nearWater(x,z,2))continue;let h=10+rand()*11;if((x< -35&&z<80&&rand()<.65)||rand()<.16)leafTree(x,z,h);else fir(x,z,h)}
@@ -247,22 +292,33 @@ for(let i=0;i<22;i++){if(i===4||i===5||i===6)continue;let a=i*TAU/22,b=(i+1)*TAU
 // A dozen cross-country obstacles, laid perpendicular to existing riding tracks.
 // Streams flow along irregular banks through the forest into woodland pools.
 // Water sits just above the local terrain mesh, with a continuous ribbon and shoreline.
+// Surface metadata in the colour slots. Channel coordinates run along
+// the course, while pools use local offsets and an atlas row.
+function channel(i,l,r){
+ return [[Math.abs(l),i,1.5],[Math.abs(l),i+1,1.5],[Math.abs(r),i+1,1.5],[Math.abs(r),i,1.5]];
+}
 const waterStart=meshCount(),waterFaces=[],waterSet=new Set();
-function waterFace(points,c){let centre=points.reduce((a,p)=>[a[0]+p[0]/points.length,a[1]+p[2]/points.length],[0,0]);let item={points,c,centre};waterFaces.push(item);waterSet.add(item);for(let i=1;i<points.length-1;i++)tri(points[0],points[i],points[i+1],c,false)}
+function waterFace(points,c,material=null){let centre=points.reduce((a,p)=>[a[0]+p[0]/points.length,a[1]+p[2]/points.length],[0,0]);let item={points,c,centre,material};waterFaces.push(item);waterSet.add(item);
+ for(let i=1;i<points.length-1;i++){
+  if(!material){tri(points[0],points[i],points[i+1],c,false);continue}
+  for(const j of [0,i,i+1])vertex(points[j],material[j]);
+ }
+}
 function waterPoint(x,z,h=.23){return [x,height(x,z)+h,z]}
 for(let w of waterways){
  const rows=w.pts.map((p,i)=>{let a=w.pts[Math.max(0,i-1)],b=w.pts[Math.min(w.pts.length-1,i+1)],v=norm([b.x-a.x,0,b.z-a.z]);return {...p,ux:v[2],uz:-v[0]}});
  const P=(p,u,h=.23)=>waterPoint(p.x+p.ux*u,p.z+p.uz*u,h);
  for(let i=0;i<rows.length-1;i++){let a=rows[i],b=rows[i+1];
-  for(let sign of [-1,1]){waterFace([P(a,sign*a.w,.24),P(b,sign*b.w,.24),P(b,sign*(b.w+.45),.18),P(a,sign*(a.w+.45),.18)],col(rgba(103,99,69),.90+.13*sin(i*.7)));waterFace([P(a,sign*a.w*.785,.249),P(b,sign*b.w*.785,.249),P(b,sign*b.w,.245),P(a,sign*a.w,.245)],rgba(78,117,108))}
-  for(let k=0;k<4;k++){let l=mix(-1,1,k/4)*.79,r=mix(-1,1,(k+1)/4)*.79,c=col(rgba(64,127,140),.88+.20*sin(i*.25+k*1.6));waterFace([P(a,l*a.w,.25),P(b,l*b.w,.25),P(b,r*b.w,.25),P(a,r*a.w,.25)],c)}
-  if(i%5===0){let l=.48*sin(i*1.7),r=l+.04;waterFace([P(a,l*a.w,.263),P(b,(l+.04)*b.w,.263),P(b,(r+.04)*b.w,.263),P(a,r*a.w,.263)],rgba(143,183,181))}
+  for(let sign of [-1,1]){waterFace([P(a,sign*a.w,.24),P(b,sign*b.w,.24),P(b,sign*(b.w+.45),.18),P(a,sign*(a.w+.45),.18)],col(rgba(103,99,69),.90+.13*sin(i*.7)));waterFace([P(a,sign*a.w*.785,.249),P(b,sign*b.w*.785,.249),P(b,sign*b.w,.245),P(a,sign*a.w,.245)],rgba(78,117,108),channel(i,.785,1))}
+  for(let k=0;k<4;k++){let l=mix(-1,1,k/4)*.79,r=mix(-1,1,(k+1)/4)*.79,c=col(rgba(64,127,140),.88+.20*sin(i*.25+k*1.6));waterFace([P(a,l*a.w,.25),P(b,l*b.w,.25),P(b,r*b.w,.25),P(a,r*a.w,.25)],c,channel(i,l,r))}
   if(i%4===0){let sign=i%8?1:-1,x=a.x+a.ux*sign*(a.w+.32),z=a.z+a.uz*sign*(a.w+.32),y=height(x,z)+.06;let c=rgba(122,126,112);waterFace([[x-.22,y,z-.18],[x+.22,y,z-.12],[x+.17,y+.20,z+.16],[x-.17,y+.12,z+.19]],c)}
  }
 }
 for(let p of ponds){
  let N=32,point=(i,r,h)=>{let a=i*TAU/N,edge=1+.09*sin(a*3+1)+.06*cos(a*5),x=p.x+p.rx*cos(a)*edge*r,z=p.z+p.rz*sin(a)*edge*r;return [x,r>1?height(x,z)+.04:p.level+.11,z]};
- for(let i=0;i<N;i++){for(let j=0;j<4;j++){let lo=j/4,hi=(j+1)/4;waterFace([point(i,lo,.276),point(i+1,lo,.276),point(i+1,hi,.276),point(i,hi,.276)],col(rgba(64,117,126),.95+.13*sin(i*.6+j)))}waterFace([point(i,1,.277),point(i+1,1,.277),point(i+1,1.10,.17),point(i,1.10,.17)],rgba(99,114,77))}
+ for(let i=0;i<N;i++){for(let j=0;j<4;j++){let lo=j/4,hi=(j+1)/4;const vertices=[point(i,lo,.276),point(i+1,lo,.276),point(i+1,hi,.276),point(i,hi,.276)];
+    const row=ponds.indexOf(p);
+    waterFace(vertices,col(rgba(64,117,126),.95+.13*sin(i*.6+j)),vertices.map(([x,,z])=>[(x-p.x)/p.rx,(z-p.z)/p.rz,2+row]))}waterFace([point(i,1,.277),point(i+1,1,.277),point(i+1,1.10,.17),point(i,1.10,.17)],rgba(99,114,77))}
 }
 const waterEnd=meshCount();
 // Groups of pads with a wedge cut out, flowers floating above the water plane.
@@ -285,6 +341,52 @@ const waterEnd=meshCount();
    }
  }
  if(software){softLandmarks.push({x:91,z:123,mesh:data});data=[];transform=null}
+}
+
+// Short clumps leave clear sight lines over the water and through the ford.
+const reedBeds=[];
+function reedsAt(x,y,z,seed,scale){
+ if(nearPath(x,z,.65)||inArena(x,z)||paved(x,z))return;
+ reedBeds.push([x,y,z,seed,scale]);
+ if(software)return;
+ for(let k=0;k<11;k++){
+  const a=seed+k*2.39,h=(.47+.63*skyHash(k+seed))*scale;
+  const dx=cos(a),dz=sin(a),radius=.13+.39*skyHash(seed-k);
+  const blade=(r,v,w)=>[x+dx*(radius+r)-w*dz,y+h*v,z+dz*(radius+r)+w*dx];
+  const base=blade(0,-.5,-.04),other=blade(0,-.5,.04);
+  const mid=blade(.08,.58,-.032),side=blade(.08,.58,.032);
+  const green=col(rgba(109,135,58),.67+.55*skyHash(k*3+seed));
+  quad(base,other,side,mid,green,false);
+  tri(mid,side,blade(.21,1,0),col(green,1.3),false);
+  if(k===1||k===4){
+   tube(blade(0,-.66,0),blade(.04,1.18,0),.014,.011,rgba(161,157,83),4);
+   tube(blade(.04,1.03,0),blade(.055,1.26,0),.034,.024,rgba(109,65,41),4);
+  }
+ }
+}
+for(const p of ponds){
+ for(let j=0;j<52;j++){
+  const a=j*TAU/52,angle=a+.035*sin(19*a);
+  if(sin(4*a+p.x)+.62*cos(7*a+p.z)<.32)continue;
+  const r=(1+.09*sin(angle*3+1)+.06*cos(angle*5))*(.96+.06*skyHash(a));
+  const x=p.x+p.rx*cos(angle)*r,z=p.z+p.rz*sin(angle)*r;
+  reedsAt(x,p.level+.09,z,p.x+j*2.7,.67+.53*skyHash(p.z+j));
+ }
+}
+for(const {pts,o} of waterways){
+ for(let i=2;i<pts.length-2;i++){
+  const p=pts[i],t=norm([pts[i+1].x-pts[i-1].x,0,pts[i+1].z-pts[i-1].z]);
+  if(Math.hypot(p.x-o.x,p.z-o.z)<3.8)continue;
+  for(const sign of [-1,1]){
+   const x=p.x+t[2]*sign*(p.w+.19),z=p.z-t[0]*sign*(p.w+.19);
+   const y=height(x,z)+.16;
+   if(sin(i*.67+sign*2)>.35)reedsAt(x,y,z,i+sign,.53+.4*skyHash(x));
+   if(!software&&skyHash(z)>.47){
+    const size=.13+skyHash(x)*.21;
+    ell(x,y+.06,z,size,size*.66,size*.78,col(rgba(141,136,104),.7+.3*skyHash(i)),.31,5,3);
+   }
+  }
+ }
 }
 // Woodland hunting stands with platforms, sloping roofs, railings and ladders.
 const scenicFaces=[],scenicCentres=[];
@@ -438,7 +540,7 @@ function makeCourseObstacle(pathId,target,kind){
  return o;
 }
 courseSpecs.forEach(([path,target,kind])=>makeCourseObstacle(path,geo(...target),kind));
-plantVerge();outerForest();if(!software)bindTurf();
+plantVerge();outerForest();indexWoodland();if(!software){bindTurf();bindCanopy();bindTreeReflections()}
 // Build conservative bounds from the actual static vertices before releasing them.
 // Keep draw order and the three original passes (land, water, land) intact.
 function landscapeBatches(){
@@ -1412,6 +1514,24 @@ function softRender(eye,target){
  let gr=ctx.createLinearGradient(0,clamp(horizon,0,H-1),0,H);for(let [stop,c] of [[0,[.60,.65,.47]],[.4,[.45,.56,.30]],[1,[.32,.43,.22]]])gr.addColorStop(stop,css(c.map((v,i)=>v*atmosphere.light[i])));ctx.fillStyle=gr;ctx.fillRect(0,Math.max(0,horizon),W,H);
  function fog(c,d){let t=clamp(d/365,0,.60);return c.map((v,i)=>mix(v*atmosphere.light[i],atmosphere.fog[i],t))}
  function polygon(points,c,seal=false){let arr=points.map(view), clipped=[];for(let i=0;i<arr.length;i++){let a=arr[i],b=arr[(i+1)%arr.length];if(a[2]>.18)clipped.push(a);if((a[2]>.18)!==(b[2]>.18)){let t=(.18-a[2])/(b[2]-a[2]);clipped.push(a.map((x,j)=>mix(x,b[j],t)))}}if(clipped.length<3)return;let pp=clipped.map(project);if(pp.every(p=>p[0]<0)||pp.every(p=>p[0]>W)||pp.every(p=>p[1]<0)||pp.every(p=>p[1]>H))return;ctx.beginPath();pp.forEach((v,i)=>i?ctx.lineTo(...v):ctx.moveTo(...v));ctx.closePath();ctx.fillStyle=css(c);ctx.fill();if(seal){ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=1.25;ctx.stroke()}}
+ // Continue the sampled terrain behind the near grid. The last row
+ // reaches past the tree cull distance, including uphill views.
+ const span=Math.hypot(forward[0],forward[2])||1;
+ const farGround=(d,k)=>{
+  const offset=d*k*(W*.55/F+.12);
+  return ground(eye[0]+forward[0]*d/span+right[0]*offset,eye[2]+forward[2]*d/span+right[2]*offset);
+ };
+ let back=null;
+ for(const d of [380,305,245,196,157,126,101,81,65]){
+  const row=Array.from({length:37},(_,j)=>farGround(d,j/18-1));
+  if(back){
+   for(let j=0;j<36;j++){
+    const [x,,z]=row[j];
+    polygon([back[j],back[j+1],row[j+1],row[j]],fog(col([.32,.48,.28],groundLight(x,z)),d),true);
+   }
+  }
+  back=row;
+ }
  // Painter's algorithm for the nearby hills in the Canvas fallback.
  const patches=[];
  for(let a=Math.floor(eye[0]/4)*4-88;a<eye[0]+88;a+=4)
@@ -1426,10 +1546,26 @@ function softRender(eye,target){
    polygon([ground(a,b),ground(a,b+4),ground(a+4,b+4),ground(a+4,b)],fog(c,d),true);
  }
  // Every track is projected against the terrain rather than a flat background.
- let lines=[];for(let face of [...surfaceFaces,...trailFaces,...waterFaces]){let [x,z]=face.centre,v=view([x,height(x,z),z]);if(v[2]>-8&&v[2]<350&&Math.abs(v[0])<Math.max(10,v[2]*W/F*.67+12))lines.push({p:face.points,d:v[2],c:face.c,water:waterSet.has(face)})}lines.sort((a,b)=>b.d-a.d);for(let l of lines)if(!l.water)polygon(l.p,fog(l.c,l.d),true);for(let l of lines)if(l.water)polygon(l.p,fog(l.c,l.d),true);
+ let lines=[];for(let face of [...surfaceFaces,...trailFaces,...waterFaces]){let [x,z]=face.centre,v=view([x,height(x,z),z]);if(v[2]>-8&&v[2]<350&&Math.abs(v[0])<Math.max(10,v[2]*W/F*.67+12))lines.push({p:face.points,d:v[2],c:face.c,water:waterSet.has(face),material:face.material})}lines.sort((a,b)=>b.d-a.d);for(let l of lines)if(!l.water)polygon(l.p,fog(l.c,l.d),true);for(let l of lines)if(l.water){
+  let tone=l.c;
+  if(l.material){
+   const shallow=l.material.reduce((sum,[u,v,k])=>sum+(k>1.75?Math.hypot(u,v):u),0)/4;
+   const bed=blend3([.08,.32,.32],[.36,.41,.26],smoothUnit((shallow-.54)/.49));
+   tone=blend3(bed,atmosphere.horizon,.13+.38*smoothUnit(l.d/22));
+  }
+  polygon(l.p,fog(tone,l.d),true);
+ }
  // Trees, buildings and logs share a depth-sorted natural landscape.
  const scenery=[];
  for(let [x1,z1,x2,z2] of fences){let n=Math.ceil(Math.hypot(x2-x1,z2-z1)/4);for(let i=0;i<n;i++){let t=i/n,t2=(i+1)/n,x=mix(x1,x2,t),z=mix(z1,z2,t),xx=mix(x1,x2,t2),zz=mix(z1,z2,t2),y=height(x,z),yy=height(xx,zz);if(view([x,y,z])[2]<.2)continue;const face=(points,c)=>scenery.push({d:faceDepth(points,view),buildingFace:[points,c]});face([[x-.07,y,z],[x+.07,y,z],[x+.07,y+1.2,z],[x-.07,y+1.2,z]],[.39,.31,.19]);for(let k of [.43,.91])face([[x,y+k,z],[xx,yy+k,zz],[xx,yy+k+.1,zz],[x,y+k+.1,z]],[.45,.36,.23])}}
+ for(const reeds of reedBeds){
+  const b=view(reeds);
+  if(b[2]>1&&b[2]<80&&Math.abs(b[0])<b[2]*W/F*.6+2)scenery.push({d:b[2],b,reeds});
+ }
+ for(const bush of thickets){
+  const b=view([bush.x,bush.y,bush.z]);
+  if(b[2]>2&&b[2]<125&&Math.abs(b[0])<b[2]*W/F*.6+3)scenery.push({d:b[2],b,bush});
+ }
  for(let tree of forests){let [x,z,h,type]=tree,b=view([x,height(x,z),z]),visibility=treeVisibility(tree,eye);if(visibility&&b[2]>.4&&b[2]<330&&Math.abs(b[0])<b[2]*W/F*.68+h)scenery.push({d:b[2],tree,b,visibility})}
  for(let b of buildings){let d=view([b.x,height(b.x,b.z),b.z])[2];if(d>-8)for(let face of b.faces)scenery.push({d:faceDepth(face[0],view),buildingFace:face})}
  for(let o of course){let d=view([o.x,height(o.x,o.z),o.z])[2];if(d>-6&&d<220)scenery.push({d,obstacle:o})}
@@ -1463,13 +1599,52 @@ function softRender(eye,target){
    ctx.drawImage(boardTexture(s),x-1.05*scale,y-1.96*scale,2.1*scale,.525*scale);
    continue;
  }
- if(item.tree){let [x,z,h,type]=item.tree,b=item.b,base=project(b),top=project(view([x,height(x,z)+h,z])),px=base[0],py=base[1],t=top[1],hh=py-t;if(hh<2||hh>H*15)continue;let w=h*.19*F/b[2],tr=Math.max(1,.38*F/b[2]),variation=(sin(x*14+z*2)+1)*.5;
- ellipse(px,py,w*.62,Math.max(1,w*.15),'rgba(26,41,20,.14)');
- ctx.fillStyle=css(fog([.31+variation*.08,.23+variation*.07,.15+variation*.05],b[2]));ctx.fillRect(px-tr*.5,t+hh*.18,tr,hh*.82);
- ctx.fillStyle=css(fog([.51,.39,.24],b[2]));ctx.fillRect(px-tr*.5,t+hh*.28,tr*.23,hh*.72);
+ if(item.reeds){
+  const [x,y]=project(item.b),s=F/item.d,seed=item.reeds[3];
+  for(let i=0;i<8;i++){
+   const h=s*(.47+.63*skyHash(i+seed))*item.reeds[4],u=cos(i*2.39+seed);
+   ctx.fillStyle=css(fog([.38,.49,.21],item.d));
+   ctx.beginPath();ctx.moveTo(x+s*(u*.32-.049),y);ctx.lineTo(x+s*u*.54,y-h);ctx.lineTo(x+s*(u*.32+.049),y);ctx.fill();
+   if(i%3===0)ellipse(x+s*u*.54,y-h,Math.max(.7,s*.026),h*.12,css(fog([.42,.26,.16],item.d)));
+  }
+  continue;
+ }
+ if(item.bush){
+  const [x,y]=project(item.b),r=item.bush.size*F/item.d;
+  for(let j=0;j<3;j++)ellipse(x+(j-1)*r*.66,y-r*(j===1?.83:.44),r*.78,r*.63,css(fog(col(item.bush.green,j===1?1.12:.9),item.d)));
+  continue;
+ }
+ if(item.tree){let [x,z,h,type]=item.tree,b=item.b,base=project(b),top=project(view([x,height(x,z)+h,z])),px=base[0],py=base[1],t=top[1],hh=py-t;if(hh<2||hh>H*15)continue;let w=h*(type?.19+.08*skyHash(x-z):.14+.115*skyHash(x+4*z))*F/b[2],tr=Math.max(1,.38*F/b[2]),variation=(sin(x*14+z*2)+1)*.5;
+ const birch=type&&skyHash(x+z*13)<.33;
+ const wood=birch?[.78,.74,.62]:[.30+variation*.08,.21+variation*.07,.15+variation*.05];
+ ellipse(px,py,w*.62,Math.max(1,w*.15),'rgba(26,41,20,.24)');
+ ctx.fillStyle=css(fog(wood,b[2]));
+ ctx.beginPath();ctx.moveTo(px-tr*1.35,py);ctx.lineTo(px-tr*.54,py-hh*.06);
+ ctx.lineTo(px-tr*.17,t+hh*.17);ctx.lineTo(px+tr*.21,t+hh*.17);
+ ctx.lineTo(px+tr*.54,py-hh*.06);ctx.lineTo(px+tr*1.26,py);ctx.fill();
+ if(tr>2){
+  for(let n=0;n<11;n++){
+   const off=skyHash(n+x+z),v=py-hh*(.05+.68*off);
+   ctx.fillStyle=css(fog(col(wood,birch?.42:.72),b[2]));
+   ctx.fillRect(px-tr*(.38-.2*off),v,tr*(.18+.26*skyHash(x-n)),birch?tr*.12:hh*.046);
+  }
+ }
  if(item.visibility===1)continue;
- if(type===0){for(let j=0;j<6;j++){let q=j/6,yy=t+hh*(.22+.42*q),peak=t+hh*q*.49,r=w*(.28+q*.9);ctx.beginPath();ctx.moveTo(px,peak);ctx.lineTo(px-r,yy);ctx.lineTo(px-r*.45,yy-hh*.025);ctx.lineTo(px-r*.65,yy+hh*.03);ctx.lineTo(px,yy+hh*.018);ctx.lineTo(px+r*.79,yy+hh*.04);ctx.lineTo(px+r*.46,yy-hh*.025);ctx.lineTo(px+r,yy);ctx.closePath();ctx.fillStyle=css(fog([.14+variation*.09+j*.009,.28+variation*.12+j*.009,.17+variation*.07],b[2]));ctx.fill();ctx.beginPath();ctx.moveTo(px,peak);ctx.lineTo(px+r,yy);ctx.lineTo(px,yy+hh*.018);ctx.closePath();ctx.fillStyle=css(fog([.12+variation*.06,.24+variation*.07,.14+variation*.05],b[2]));ctx.fill()}}
- else{for(let j=0;j<8;j++){let angle=j*2.39,xoff=cos(angle)*w*.67,yoff=sin(angle)*hh*.16,r=w*(.75+j%3*.08);ellipse(px+xoff,t+hh*.23+yoff,r,hh*.15,css(fog([.29+variation*.18+j*.009,.42+variation*.12+j*.007,.18+variation*.07],b[2])))}}
+ if(type===0){for(let j=0;j<6;j++){let q=j/6,yy=t+hh*(.22+(.36+.24*skyHash(x-z))*q),peak=t+hh*q*.49,r=w*(.28+q*.9);ctx.beginPath();ctx.moveTo(px,peak);ctx.lineTo(px-r,yy);ctx.lineTo(px-r*.45,yy-hh*.025);ctx.lineTo(px-r*.65,yy+hh*.03);ctx.lineTo(px,yy+hh*.018);ctx.lineTo(px+r*.79,yy+hh*.04);ctx.lineTo(px+r*.46,yy-hh*.025);ctx.lineTo(px+r,yy);ctx.closePath();ctx.fillStyle=css(fog([.14+variation*.09+j*.009,.28+variation*.12+j*.009,.17+variation*.07],b[2]));ctx.fill();ctx.beginPath();ctx.moveTo(px,peak);ctx.lineTo(px+r,yy);ctx.lineTo(px,yy+hh*.018);ctx.closePath();ctx.fillStyle=css(fog([.12+variation*.06,.24+variation*.07,.14+variation*.05],b[2]));ctx.fill()}}
+ else{
+  for(let j=0;j<9;j++){
+   const angle=j*2.39+x,dx=cos(angle)*w*.79,dy=sin(angle)*hh*.16;
+   const r=w*(.65+j%3*.09),centre=t+hh*.249+dy;
+   const tint=[.27+variation*.19,.43+variation*.14,.19+variation*.06];
+   ctx.fillStyle=css(fog(col(tint,.96-dy/hh),b[2]));
+   ctx.beginPath();
+   for(let k=0;k<9;k++){
+    const a=angle+k*TAU/9,u=.83+.25*skyHash(j*13+k+z);
+    ctx.lineTo(px+dx+r*cos(a)*u,centre+hh*.15*sin(a)*u);
+   }
+   ctx.fill();
+  }
+ }
  }else if(item.buildingFace){let [points,color]=item.buildingFace;polygon(points,fog(color,item.d));
  }else if(item.scenic){polygon(item.scenic.points,fog(item.scenic.c,item.d));
  }else if(item.animal||item.bird||item.visitor||item.janne){data=[];if(item.janne){if(janneFocus)continue;janneMesh()}else if(item.animal)animalMesh(item.animal);else if(item.visitor)visitorMesh(item.visitor);else birdMesh(item.bird);paintMesh(data);
@@ -1557,7 +1732,9 @@ function render(now){
    target=[JANNE.x,height(JANNE.x,JANNE.z)+.98,JANNE.z];
  }
  paintSky(eye,target,portrait);if(software){softRender(eye,target)}else{gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);const vp=matMul(perspective((portrait?70:60)*PI/180,canvas.width/canvas.height,.075,360),look(eye,target));setFrustum(vp);gl.uniformMatrix4fv(loc.vp,false,vp);gl.uniform3fv(loc.eye,eye);gl.uniform3fv(loc.fogColor,atmosphere.fog);gl.uniform3fv(loc.lightColor,atmosphere.light);gl.uniform1f(loc.waterTime,natureClock);gl.uniform3fv(loc.skyTop,atmosphere.top);gl.uniform3fv(loc.skyHorizon,atmosphere.horizon);gl.uniform3fv(loc.sunDir,atmosphere.sun);gl.uniform3fv(loc.moonDir,atmosphere.moon);gl.uniform1f(loc.nightAmount,atmosphere.night);gl.uniform1f(loc.rainStrength,rainAmount);gl.uniform1f(loc.groundWet,atmosphere.wet);
-gl.uniform1f(loc.clockTime,natureClock%2000);
+gl.uniform1f(loc.clockTime,natureClock);
+gl.uniform3fv(loc.lakeColor,atmosphere.water);
+gl.uniform1f(loc.overcast,atmosphere.cover);
 gl.uniform1f(loc.wet,rainAmount);
 gl.uniform2f(loc.mount,state.x,state.z);
 gl.uniform2f(loc.direction,sin(h),cos(h));
@@ -1569,7 +1746,20 @@ drawLandscape(eye,target);
 meadow(eye,target);
 gl.uniform1f(loc.terrain,0);
 if(!janneFocus)drawWaymarks();
-data=riderMesh;drawMill();drawOutings();wildlifeMesh(state.profile&&!state.first?cameraYaw+PI/2:cameraYaw);if(Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<65)janneMesh();gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/6)}paintRain(now);renderJanneUI(eye,target);if(frames++%(mobile?9:5)===0)drawMap();requestAnimationFrame(render)}
+ data=riderMesh;
+ drawMill();
+ drawOutings();
+ wildlifeMesh(state.profile&&!state.first?cameraYaw+PI/2:cameraYaw);
+ if(Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<65)janneMesh();
+ gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);
+ gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);
+ draw(dynamicBuffer,data.length/6)
+ }
+ paintRain(natureClock*1000);
+ renderJanneUI(eye,target);
+ if(frames++%(mobile?9:5)===0)drawMap();
+ requestAnimationFrame(render)
+}
 // Field recordings are mixed at their native tempo, with independently adjustable ambience.
 const soundFiles={walk:'audio/mixkit-walk.mp3',trot:'audio/mixkit-trot.mp3',canter:'audio/mixkit-canter.mp3',forest:'audio/dag.mp3',night:'audio/natt.mp3',leaves:'audio/leaves.mp3',rain:'audio/latt-regn.mp3',heavy:'audio/kraftigt-regn.mp3',thunder:'audio/aska.mp3',land:'audio/mixkit-land.mp3',horse1:'audio/mixkit-snort.mp3',horse2:'audio/mixkit-breath.mp3',horse3:'audio/mixkit-neigh.mp3'};
 const gaitTracks=['','walk','trot','canter'];

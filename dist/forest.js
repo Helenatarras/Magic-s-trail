@@ -39,16 +39,20 @@ uniform mediump vec3 eye;
 uniform vec3 fogColor,lightColor,skyTop,skyHorizon,sunDir,moonDir;
 uniform float waterMode,waterTime,nightAmount,rainStrength,groundWet;
 uniform vec2 mount, direction;
+uniform sampler2D paint,turf,canopy;
+uniform sampler2D treeReflection;
+uniform float poolCount;
+uniform vec3 lakeColor;
+uniform float overcast;
 uniform vec3 hoofCenters[4];
 uniform float liftOff;
-uniform sampler2D paint,turf;
 varying float blade;
 // Keep meadow paint continuous between the blades and the grass below.
 vec3 meadowPaint(vec2 p,float field,float patchTone,float damp,float time){
  float wave=sin(dot(p,vec2(.45,.24))+patchTone*3.-time*1.6);
  float glow=smoothstep(.23,.76,.47*field+.53*patchTone-.15*damp+.038*wave);
  glow=floor(glow*4.+.5)/4.;
- return mix(vec3(.235,.437,.196),vec3(.585,.738,.253),glow);
+ return mix(vec3(.206,.405,.222),vec3(.655,.748,.305),glow);
 }
 uniform bool lettering;
 float hash(vec2 p){
@@ -63,37 +67,71 @@ float noise(vec2 p){
 }
 void main(){
   vec3 src=col;
+  if(col.g<0.&&col.r>=0.&&col.b<=1.){
+    src.g=-src.g;
+    vec2 bark=pos.xz*vec2(23.,17.)+pos.y*vec2(.55,.38);
+    float grain=noise(bark+noise(bark*.28)*1.8);
+    float notch=noise(pos.xz*4.+vec2(pos.y*22.,pos.y*7.));
+    float birch=step(.49,src.r);
+    src*=.76+.41*grain+.13*notch;
+    src*=1.-birch*.74*smoothstep(.71,.84,notch);
+  }
   float luma=1.;
   if(blade>-.5){
     vec4 tuft=texture2D(turf,col.xy);
     if(tuft.r<.51)discard;
-    luma=(.77+.28*tuft.a)*(.72+.38*step(.33,blade)+.12*step(.7,blade));
+    luma=(.77+.28*tuft.a)*(.83+.27*smoothstep(.03,.85,blade));
   }
   if(lettering)src=texture2D(paint,col.xy).rgb;
   vec3 light=lightColor;
   vec3 mist=fogColor;
+  if(col.r<-.5&&col.b<=1.)src=vec3(1.,.785,.55)*col.b;
   if(terrain>1.5)src=vec3(.40,.54,.24)*col.r;
   if(terrain>.5 && fog<.48){
     vec2 p=pos.xz+pos.y*vec2(.46,.29);
     float broad=noise(p*.24);
     float patches=noise(p*1.52+clockTime*.035);
     float sun=smoothstep(.34,.72,broad*.65+patches*.35);
+    if(col.r<-.5&&col.b<=1.){
+      float grit=noise(p*13.);
+      float offset=abs(col.g+.074*(patches-.5));
+      float shoulder=smoothstep(.70,1.04,offset+.24*(grit-.5)+.22*(patches-.5));
+      float worn=1.-smoothstep(.06,.32,abs(offset-.46));
+      float gravel=smoothstep(.74,.87,grit)*.095*(1.-smoothstep(.04,.16,fog));
+      vec3 soil=vec3(1.,.785,.55)*col.b*(.89+.14*worn+.1*broad+.11*(grit-.5))+gravel;
+      float puddle=smoothstep(.62,.85,broad*.63+patches*.37)*groundWet*worn;
+      soil=mix(soil*.99,skyHorizon*.74,puddle*.63);
+      src=mix(soil,meadowPaint(pos.xz,noise(pos.xz*.052),noise(pos.xz*.29),wet,clockTime),shoulder);
+    }
     if(blade>-.5||terrain>1.5){
       src=meadowPaint(pos.xz,noise(pos.xz*.052),noise(pos.xz*.29),wet,clockTime)*luma*(terrain>1.5?col.r:1.);
       sun=.5*step(.26,sun)+.5*step(.66,sun);
     }
-    src*=mix(vec3(.67,.8,.91),vec3(1.19,1.14,1.03),mix(sun,.45,wet));
+    src*=mix(vec3(.82,.89,.98),vec3(1.13,1.09,1.01),mix(sun,.45,wet));
+    // Clouds cross pastures in the same direction as the moving banks.
+    float field=noise((pos.xz-vec2(1.35,.63)*clockTime)*.016);
+    float cover=smoothstep(.51,.68,field+.48*(overcast-.52));
+    vec2 shift=sunDir.xz*11./max(.39,sunDir.y);
+    vec2 uv=pos.xz/960.+.5;
+    float shade=texture2D(canopy,uv+shift/960.,.65).r;
+    vec3 canopySample=texture2D(canopy,uv,1.3).rgb;
+    float contact=canopySample.g;
+    if(terrain>1.5||blade>-.5){
+      float wood=smoothstep(.12,.86,canopySample.b+.29*(broad-.5)+.19*(patches-.5));
+      vec3 moss=mix(vec3(.15,.239,.132),vec3(.39,.45,.184),broad);
+      vec3 litter=mix(moss,vec3(.35,.294,.15),smoothstep(.41,.78,patches*.68+broad*.32));
+      src=mix(src,litter*luma,wood*.91);
+      if(blade>-.5&&blade*wood>.28+.36*patches)discard;
+    }
+    float direct=(1.-nightAmount)*(1.-wet*.88);
+    float shadow=max(shade*.95,cover*.54)*direct;
+    src*=mix(vec3(1.),vec3(.49,.65,.82),max(shadow,contact*.68));
+    src*=mix(vec3(1.),vec3(1.15,.88,.69),direct*(1.-smoothstep(.0,.32,sunDir.y))*(1.-shadow));
+    src=mix(src,src.brg*vec3(.5,.8,1.1),nightAmount*.32);
     if(fog<.22){
       float detail=noise(p*8.);
       src*=1.+(.5-detail)*.23*(1.-smoothstep(.06,.22,fog));
-      if(col.b>col.r*1.35 && col.b>col.g*.85){
-        float wave=noise(p*vec2(1.5,6.)+vec2(clockTime*.28,clockTime*.76));
-        float swell=noise(p*.63-vec2(clockTime*.19,.0));
-        src=mix(vec3(.065,.344,.385),vec3(.20,.64,.65),smoothstep(.33,.64,swell*.73+wave*.27));
-        src+=vec3(.47,.46,.31)*smoothstep(.84,.9,wave);
-        float ring=abs(fract(length(pos.xz-mount)*1.26-clockTime*1.9)-.5);
-        src+=vec3(.36)*step(ring,.065)*(1.-smoothstep(.7,2.4,length(pos.xz-mount)));
-      }
+
       vec2 d=pos.xz-mount;
       vec2 local=vec2(dot(d,direction),dot(d,vec2(direction.y,-direction.x)));
       float body=1.-smoothstep(.10,1.,length((local-vec2(.12,.22))*vec2(.48,1.25)));
@@ -113,13 +151,21 @@ void main(){
     }
   }
   if(terrain>.5)src*=1.-groundWet*.10;
-  if(waterMode>.5 && col.g>col.r*1.12){
+  if(waterMode>.5 && col.b>1.25){
    vec2 p=pos.xz;float t=waterTime;
    float a=dot(p,vec2(.72,.31))+t*.72;
    float b=dot(p,vec2(-.28,.97))-t*.52;
    float c=dot(p,vec2(1.9,-1.15))+t*1.13;
    vec2 slope=vec2(.72,.31)*cos(a)*.080+vec2(-.28,.97)*cos(b)*.045+vec2(1.9,-1.15)*cos(c)*.012;
-   slope*=1.+rainStrength*.55;
+   bool pool=col.b>1.75;
+   float shore=pool?length(col.rg):col.r;
+   float shoal=smoothstep(.56,1.,shore);
+   float gust=noise((p-vec2(1.35,.63)*t)*.22);
+   slope*=(.26+.45*gust+.64*rainStrength)*(1.-.52*shoal);
+   if(!pool){
+    float flow=col.g*4.2-t*3.1;
+    slope+=vec2(.042*sin(flow+col.r),.018*cos(flow*1.3));
+   }
    // Short trains of ripples, fading toward the bank.
    if(abs(p.x-91.)<10. && abs(p.y-123.)<7.){
      vec2 offset=p-vec2(95.,123.5);
@@ -135,9 +181,35 @@ void main(){
    vec3 reflected=reflect(-viewDir,normal);
    vec3 sky=mix(skyHorizon,skyTop,smoothstep(-.05,.70,reflected.y));
    float ripples=sin(a)*.5+sin(b)*.3+sin(c)*.2;
-   src*=.85+.11*ripples;
-   src=mix(src,sky,.18+.40*fresnel);
-   float sunVisible=smoothstep(-.06,.08,sunDir.y)*(1.-nightAmount)*(1.-rainStrength*.78);
+   float tree=0.;
+   if(pool){
+    vec2 rayXZ=reflected.xz+col.rg*vec2(.30,.22);
+    float u=.5+atan(rayXZ.x,rayXZ.y)/6.2831853;
+    vec2 axis=normalize(rayXZ+vec2(.0001));
+    float lean=noise(vec2(dot(p,vec2(axis.y,-axis.x))*2.4,length(p-eye.xz)*8.)-t*.53);
+    u=fract(u+(lean-.5)*(.008+.012*rainStrength));
+    float v=.12+.78*asin(clamp(reflected.y,-1.,1.));
+    vec4 bank=texture2D(treeReflection,vec2(u,(col.b-2.+clamp(v,.01,.99))/poolCount));
+    tree=bank.a*(1.-smoothstep(.76,1.,v));
+    sky=mix(sky,bank.rgb,tree);
+   }
+   float bed=noise(p*1.3);
+   vec3 mud=mix(vec3(.23,.32,.20),vec3(.54,.51,.31),bed);
+   vec3 deep=pool?vec3(.065,.30,.29):vec3(.09,.31,.32);
+   deep=mix(deep,lakeColor,.26);
+   src=mix(deep,mud,shoal*.85)*(.94+.085*ripples);
+   float crest=noise(p*vec2(3.2,8.)+vec2(-t*.46,t*.92))*.72+.28*noise(p*6.-t*.32);
+   src+=vec3(.25,.36,.33)*smoothstep(.74,.92,crest)*(.52+.48*gust)*(1.-shoal);
+   float hoofDist=length(p-mount);
+   float wake=abs(fract(hoofDist*1.26-clockTime*1.9)-.5);
+   src+=vec3(.24)*(1.-smoothstep(.02,.085,wake))*(1.-smoothstep(.7,2.4,hoofDist));
+   vec2 cell=p*2.7;
+   float phase=fract(t*1.92+hash(floor(cell)));
+   vec2 jitter=vec2(hash(floor(cell)+3.),hash(floor(cell)-5.))-.5;
+   float ring=abs(length(fract(cell)-.5-jitter*.38)-phase*.306);
+   src+=vec3(.24,.31,.32)*rainStrength*(1.-phase)*(1.-smoothstep(.01,.055,ring))*(1.-smoothstep(.03,.12,fog));
+   src=mix(src,sky,(.21+.53*fresnel+.13*tree)*(1.-.48*shoal));
+   float sunVisible=(1.-tree)*smoothstep(-.06,.08,sunDir.y)*(1.-nightAmount)*(1.-rainStrength*.78);
    float shine=pow(max(0.,dot(reflected,normalize(sunDir))),105.);
    float sheen=pow(max(0.,dot(reflected,normalize(sunDir))),12.);
    float grain=noise(p*2.0+vec2(t*.22,-t*.12));
@@ -146,7 +218,19 @@ void main(){
    src+=sunVisible*(vec3(1.,.79,.52)*shine*(.20+.50*glitter)+skyHorizon*sheen*.09);
    src+=vec3(.39,.55,.72)*moonshine*.58;
   }
-  gl_FragColor=vec4(mix(src*light,mist,min(.96,fog*(.96+.38*wet))),1.);
+  if(waterMode>.5&&col.b<=1.){
+    float grass=noise(pos.xz*1.52)*.64+noise(pos.xz*7.2)*.36;
+    src=mix(src,vec3(.34,.47,.21),smoothstep(.26,.65,grass)*.85);
+  }
+  vec3 ray=normalize(pos-eye);
+  float veil=pow(max(0.,dot(ray,sunDir)),6.)*(1.-nightAmount)*(1.-wet);
+  float lowSun=1.-smoothstep(.02,.39,sunDir.y);
+  mist=mix(mist,vec3(1.,.69,.34),veil*lowSun*.58);
+  float distanceFog=smoothstep(.025,.88,fog);
+  float mistAmount=mix(fog*.78,distanceFog,.58)+wet*.42*fog;
+  vec3 result=mix(src*light,mist,min(.98,mistAmount));
+  result+=vec3(1.,.59,.23)*veil*lowSun*smoothstep(.01,.39,fog)*.26;
+  gl_FragColor=vec4(result,1.);
 }`;
 
 const paints=new Map();
@@ -236,4 +320,92 @@ function plantVerge(){
       }
     }
   }
+}
+
+// Bake canopy and contact shade once. Project the crown layer along the
+// current sun direction, keeping the root layer anchored at each trunk.
+function bindCanopy(){
+ const size=mobile?1024:2048;
+ const map=document.createElement('canvas');map.width=map.height=size;
+ const brush=map.getContext('2d');
+ brush.fillStyle='#000';brush.fillRect(0,0,size,size);
+ brush.scale(size/960,size/960);brush.translate(480,480);
+ brush.globalCompositeOperation='lighter';
+ for(const [x,z,h,type] of forests){
+  const r=h*(type?.264:.17),phase=skyHash(x+4*z)*TAU;
+  // Blue stores woodland cover. Overlapping crowns accumulate a deeper floor.
+  const skirt=h*(type?.48:.40);
+  const cover=brush.createRadialGradient(x,z,0,x,z,skirt);
+  cover.addColorStop(0,'rgba(0,0,255,1)');
+  cover.addColorStop(.52,'rgba(0,0,255,.72)');
+  cover.addColorStop(1,'rgba(0,0,255,0)');
+  brush.fillStyle=cover;brush.fillRect(x-skirt,z-skirt,skirt*2,skirt*2);
+  brush.fillStyle='rgba(0,200,0,.8)';
+  brush.beginPath();brush.arc(x,z,r*.58,0,TAU);brush.fill();
+  brush.fillStyle='rgba(255,24,0,.83)';
+  brush.beginPath();
+  for(let i=0;i<16;i++){
+   const a=phase+i*TAU/16,d=r*(.71+.44*skyHash(i+x-z));
+   brush.lineTo(x+d*cos(a),z+d*sin(a));
+  }
+  brush.fill();
+ }
+ gl.activeTexture(gl.TEXTURE2);
+ gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,map);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+ gl.generateMipmap(gl.TEXTURE_2D);
+ gl.uniform1i(gl.getUniformLocation(prog,'canopy'),2);
+ gl.activeTexture(gl.TEXTURE0);
+}
+
+// Bake a horizon for each pool from the same trees that the rider sees.
+// One wraparound strip per pond. Alpha is coverage, kept transparent above
+// the crowns so that the time-of-day sky can show through.
+function bindTreeReflections(){
+ const sheet=document.createElement('canvas'),w=512,h=128;
+ sheet.width=w;sheet.height=h*ponds.length;
+ const g=sheet.getContext('2d');
+ for(let i=0;i<ponds.length;i++){
+  const p=ponds[i];
+  g.save();g.translate(0,i*h);g.beginPath();g.rect(0,0,w,h);g.clip();
+  const trees=[];
+  for(const [x,z,heightM,type] of forests){
+   const dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
+   if(d<3||d>135)continue;
+   trees.push({x,z,d,heightM,type,bearing:Math.atan2(dx,dz)});
+  }
+  trees.sort((a,b)=>b.d-a.d);
+  for(const {x,z,d,heightM,type,bearing} of trees){
+   const foot=height(x,z)-p.level,px=w*(.5+bearing/TAU),y0=h*(.12+Math.atan2(foot,d)*.78);
+   const y1=h*(.12+Math.atan2(foot+heightM,d)*.78),span=y1-y0;
+   const r=w/TAU*Math.atan2(heightM*(type?.34:.21),d);
+   g.globalAlpha=.88-.55*d/135;
+   for(const u of [px,px-w,px+w]){
+    if(u+r<0||u-r>w)continue;
+    g.fillStyle='#35362d';g.fillRect(u-r*.045,y0,Math.max(.7,r*.09),span*.81);
+    g.fillStyle=type?'#425d37':'#1c4139';
+    if(type){
+     g.beginPath();g.ellipse(u,y1-.25*span,r,span*.26,0,0,TAU);g.fill();
+    }else{
+     for(let k=0;k<3;k++){
+      const y=y1-span*(.36+.17*k),b=r*(.55+.22*k);
+      g.beginPath();g.moveTo(u-b,y);g.lineTo(u+b,y);g.lineTo(u,y+.36*span);g.fill();
+     }
+    }
+   }
+  }
+  g.restore();
+ }
+ gl.activeTexture(gl.TEXTURE3);
+ gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sheet);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.uniform1i(gl.getUniformLocation(prog,'treeReflection'),3);
+ gl.uniform1f(gl.getUniformLocation(prog,'poolCount'),ponds.length);
+ gl.activeTexture(gl.TEXTURE0);
 }
