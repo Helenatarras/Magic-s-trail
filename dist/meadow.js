@@ -70,13 +70,53 @@ function drawMill(){
    quad(P(1,0),P(6,0),P(6,1.05),P(1,.34),rgba(255,232,180),false);
  }
 }
+const fieldNotes=[
+ 'Vid strandkanten flyter näckrosorna i små grupper.',
+ 'Här går det att följa stranden runt viken.',
+ 'Nio stenar står i en cirkel. Prova att rida in i mitten.',
+ 'Titta upp mellan de ljusa björkstammarna.',
+ 'Stanna en stund och följ kvarnvingarna med blicken.',
+ 'Mellan tuvorna blommar ljungen i lila.',
+ 'Här hörs vinden i tallarna.',
+ 'Vänd hästen mot gården och se ut över dalen.'
+];
+let excursionGoal='';
+function excursionPoint(name){
+ if(name==='Stallet')return [FINISH.x,FINISH.z,name];
+ return places.find(p=>p[2]===name);
+}
+function nearbyPlace(x,z){
+ return places.find(([u,v])=>(x-u)**2+(z-v)**2<144)?.[2];
+}
+function excursionLabel(){
+ const target=excursionPoint(excursionGoal);
+ if(!target)return nearbyPlace(state.x,state.z)||horseName()+' · Fri ridning';
+ const dx=target[0]-state.x,dz=target[1]-state.z;
+ const turn=headingDiff(Math.atan2(dx,dz),state.heading);
+ const arrow=Math.abs(turn)>2.6?'↓':turn>1.1?'←':turn< -1.1?'→':turn>.24?'↖':turn<-.24?'↗':'↑';
+ return arrow+' '+target[2]+' · '+Math.round(Math.hypot(dx,dz))+' m';
+}
+function updateExcursions(){
+ const list=$('#excursion');
+ list.replaceChildren(new Option('Ingen vägvisning',''),new Option('Hem till stallet','Stallet'));
+ for(const [,,name] of places)list.add(new Option((ridePrefs.visited.includes(name)?'✓ ':'')+name,name));
+ list.value=excursionGoal;
+}
 function discover(){
+ if(freeRide&&excursionGoal){
+   const p=excursionPoint(excursionGoal);
+   if(p&&Math.hypot(state.x-p[0],state.z-p[1])<(excursionGoal==='Stallet'?3:12)){
+     if(ridePrefs.visited.includes(excursionGoal))notice('Framme vid '+excursionGoal);
+     excursionGoal='';
+   }
+ }
  if(guideOn&&!freeRide)return;
  const visited=ridePrefs.visited;
  for(let [x,z,name] of places){
    if(!visited.includes(name)&&Math.hypot(x-state.x,z-state.z)<12){
      visited.push(name);storePrefs();
      notice(visited.length===places.length?'Alla åtta platser upptäckta!':name+' · '+visited.length+'/8 upptäckta');
+     if(freeRide)showHint(fieldNotes[places.findIndex(p=>p[2]===name)],4600);
    }
  }
  if(Math.max(Math.abs(state.x),Math.abs(state.z))>LIMIT-9&&natureClock>edgeHint){
@@ -86,6 +126,11 @@ function discover(){
 let edgeHint=0;
 function mapPlaces(){
  mc.save();mc.textAlign='center';mc.font='bold 6px Arial';
+ const dest=freeRide&&excursionPoint(excursionGoal);
+ if(dest){
+   const at=mapxy(dest[0],dest[1]);
+   mc.beginPath();mc.arc(...at,7,0,TAU);mc.lineWidth=2;mc.strokeStyle='#fff5ae';mc.stroke();
+ }
  for(const [x,z,name] of places){
    const [u,v]=mapxy(x,z),seen=ridePrefs.visited.includes(name);
    mc.fillStyle=seen?'#a6efb0':'#b8e3ff';mc.strokeStyle='#122f38';mc.lineWidth=1.2;

@@ -265,6 +265,25 @@ for(let p of ponds){
  for(let i=0;i<N;i++){for(let j=0;j<4;j++){let lo=j/4,hi=(j+1)/4;waterFace([point(i,lo,.276),point(i+1,lo,.276),point(i+1,hi,.276),point(i,hi,.276)],col(rgba(64,117,126),.95+.13*sin(i*.6+j)))}waterFace([point(i,1,.277),point(i+1,1,.277),point(i+1,1.10,.17),point(i,1.10,.17)],rgba(99,114,77))}
 }
 const waterEnd=meshCount();
+// Groups of pads with a wedge cut out, flowers floating above the water plane.
+if(!software){
+ const y=ponds[0].level+.15;
+ for(let j=0;j<29;j++){
+   const a=j*2.4,r=j>=21?.42+.23*(j%4):.5+.3*(j%6);
+   const cx=(j>=21?98:j<11?96:91)+cos(a)*r,cz=(j>=21?125:j<11?121:126)+sin(a)*r;
+   const radius=.20+.05*(j%4),leaf=rgba(66+j%4*9,128+j%5*7,64);
+   const edge=i=>[cx+radius*cos(a+i*TAU/12),y,cz+radius*sin(a+i*TAU/12)];
+   for(let i=0;i<11;i++)tri([cx,y,cz],edge(i),edge(i+1),leaf);
+   if(j%4===0){
+     for(let i=0;i<7;i++){
+       const t=i*TAU/7;
+       const petal=(d,w,h)=>[cx+d*cos(t)-w*sin(t),y+h,cz+d*sin(t)+w*cos(t)];
+       quad(petal(0,0,.03),petal(.10,.055,.06),petal(.18,0,.14),petal(.1,-.055,.06),rgba(255,235,229),false);
+     }
+     ell(cx,y+.085,cz,.06,.04,.06,rgba(251,187,69),0,6,3);
+   }
+ }
+}
 // Woodland hunting stands with platforms, sloping roofs, railings and ladders.
 const scenicFaces=[],scenicCentres=[];
 function sceneryFace(ps,c){scenicFaces.push({points:ps,c,centre:ps.reduce((a,p)=>[a[0]+p[0]/ps.length,a[1]+p[2]/ps.length],[0,0]),elevation:ps.reduce((sum,p)=>sum+p[1],0)/ps.length});for(let i=1;i<ps.length-1;i++)tri(ps[0],ps[i],ps[i+1],c,false)}
@@ -819,7 +838,7 @@ function drawLandscape(eye,target){
  }
  draw(staticBuffer,staticCount-begin,begin);
 }
-let freeRide=false;
+let freeRide=false,mapOpen=false;
 let guideOn=true,manualTrail=0,trailChoice=null,trailDir=1,trailSwitchAt=-Infinity,manualRouteUntil=-Infinity;
 let held={},joyX=0,joyPointer=null,joyLastGait=null,jumpTime=-1,jumpRun=null,pendingJump=null,jumpPlan=null,score=0,courseMessageTimer=null,last=performance.now(),camHeading=state.heading,camX=null,camY=null,camZ=null,frames=0;
 function reset(){janneLookUntil=0;orbit=0;orbitDrag=null;held={};equine.feet.clear();timingId=null;routeVisualAt=-Infinity;shownRoute=[];routeSigns=[];leftFarm=false;welcomed=false;setDismounted(false);resetJoystick();trailChoice=null;trailDir=1;trailSwitchAt=-Infinity;manualRouteUntil=-Infinity;manualTrail=0;Object.assign(state,{...HOME,gait:0,speed:0,distance:0,phase:0,air:0,bend:0,roll:0,turnRate:0});jumpTime=-1;jumpRun=null;pendingJump=null;jumpPlan=null;camX=null;camHeading=state.heading;selectGait(0);updateCourseHUD();showHint('Tillbaka vid gården');saveRide()}
@@ -854,7 +873,7 @@ function aheadObstacle(max=42,includeDone=false){
 // A single press requests a full jump. The flight spans the obstacle plus
 // a generous horse-length clearance on *both* banks, rather than a fixed time.
 const HORSE_CLEARANCE=2.65;
-function beginJump(){jumpTime=0;jumpRun=null;pendingJump=null;showHint('Hopp!',1000)}
+function beginJump(){saveRide();jumpTime=0;jumpRun=null;pendingJump=null;showHint('Hopp!',1000)}
 function beginTargetJump(o){
  const oldGait=state.gait||2;
  const headingDot=sin(state.heading)*o.nx+cos(state.heading)*o.nz;
@@ -928,7 +947,7 @@ function updateCourseHUD(){
    button.disabled=!!jumpPlan;
    button.classList.toggle('ready',!!close&&!jumpPlan);
    el.classList.remove('ready');
-   el.textContent=jumpPlan?'I språnget':pendingJump?'Tar sats':horseName()+' · Fri ridning';
+   el.textContent=jumpPlan?'I språnget':pendingJump?'Tar sats':excursionLabel();
    return;
  }
   $('#rideTime').textContent=rideTime(elapsed);
@@ -964,7 +983,7 @@ function award(o){
  notice((perfect?'Perfekt'+(chain>1?' ×'+chain:''):'Bra hopp')+' · +'+(o.points+extra)+' p');
  $('#hint').style.opacity=0;
  updateStats();updateCourseHUD();if(course.every(o=>o.done))notice('Alla hinder klarade! Rid hem till stallet.')}
-function resetCourse(){elapsed=chain=bonus=accurate=0;timingId=null;recorded=false;state.finished=false;state.paused=false;$('#finished').classList.add('hidden');for(let o of course)o.done=false;score=0;reset();saveRide();notice(freeRide?'Ny utflykt':'Ny hinderrunda');updateCourseHUD()}
+function resetCourse(){excursionGoal='';elapsed=chain=bonus=accurate=0;timingId=null;recorded=false;state.finished=false;state.paused=false;$('#finished').classList.add('hidden');for(let o of course)o.done=false;score=0;reset();saveRide();notice(freeRide?'Ny utflykt':'Ny hinderrunda');updateCourseHUD()}
 
 function finishRide(){
  if(freeRide)return;
@@ -1220,7 +1239,7 @@ function update(dt){
  if(!freeRide&&ridePrefs.auto&&next&&next.distance<=10&&state.gait&&jumpTime<0&&!pendingJump)jump(true);
  if(!jumpPlan&&next&&(guideOn||pendingJump||Math.abs(lateral(next.o,state.x,state.z))<next.o.width)&&Math.abs(longitudinal(next.o,state.x,state.z))<=next.o.depth+HORSE_CLEARANCE+.25&&jumpTime<0){
    if(pendingJump===next.o)beginTargetJump(next.o);
-   else if(state.gait>0&&state.speed>.15){state.speed=0;selectGait(0);showHint(horseName()+' väntar framför '+next.o.name.toLowerCase()+' — tryck Hoppa',4000);updateCourseHUD()}
+   else if(state.gait>0&&state.speed>.15){state.speed=0;selectGait(0);showHint(freeRide?'Styr runt eller välj Hoppa':horseName()+' väntar framför '+next.o.name.toLowerCase()+' — tryck Hoppa',4000);updateCourseHUD()}
  }
  if(!jumpPlan&&state.speed>.035){
    let nx=plan?plan.x:state.x+sin(state.heading)*state.speed*dt,nz=plan?plan.z:state.z+cos(state.heading)*state.speed*dt;
@@ -1235,7 +1254,7 @@ function update(dt){
  }
  // Free jumps are for fun away from the obstacles; natural hurdles use the
  // distance-based jump above so their whole width is cleared before a landing.
- if(!jumpPlan&&jumpTime>=0){jumpTime+=dt;state.air=Math.max(0,sin(Math.min(1,jumpTime/1.12)*PI)*1.02);if(jumpTime>=1.12){jumpTime=-1;state.air=0;jumpRun=null;praiseJump();notice('Bra!')}}
+ if(!jumpPlan&&jumpTime>=0){jumpTime+=dt;state.air=Math.max(0,sin(Math.min(1,jumpTime/1.12)*PI)*1.02);if(jumpTime>=1.12){jumpTime=-1;state.air=0;jumpRun=null;praiseJump();saveRide();notice('Bra!')}}
  }
  greetAtFarm();finishRide();updateStableButton();
  let place=inArena(state.x,state.z)?'Ridbanan':Math.hypot(state.x-FINISH.x,state.z-FINISH.z)<5?'Vid stallet':Math.hypot(state.x,state.z)<48?'Vid gården':clearcut(state.x,state.z)?'Hygget':pasture(state.x,state.z)?'Öppna hagar':state.x>0?'Skogen västerut':'Skogen österut';$('#place').textContent=horseName()+' · '+place;$('#speed').textContent=Math.round(state.speed*3.6)+' km/h';if(state.speed>.5&&state.air<.06)hoofSound();
@@ -1553,8 +1572,11 @@ function natureLevels(){
  const t=((natureClock%1200)+1200)%1200;
  const night=clamp(Math.min((t-420)/180,(1040-t)/180),0,1);
  const storm=weatherMode==='storm'?rainAmount:weatherMode==='auto'&&Math.floor(natureClock/540)%4===2?clamp((rainAmount-.65)/.35,0,1):0;
- const n=state.paused?.35:1, rain=rainAmount;
- return {forest:n*(1-night)*(1-.70*rain)*.75,night:n*night*(1-.45*rain)*.65,leaves:n*.24*(1-.2*rain),rain:n*clamp(rain*2,0,1)*(1-storm*.6)*.35,heavy:n*clamp((rain-.35)/.65,0,1)*(1-storm*.65)*.42,thunder:n*storm*.48};
+ const greeting=performance.now()<janneLookUntil&&Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<18;
+ const n=state.paused||mapOpen?.35:greeting?.55:1, rain=rainAmount;
+ const shore=clamp(1-Math.hypot(state.x-91,state.z-123)/42,0,1);
+ const pines=clamp(1-Math.hypot(state.x-332,state.z+120)/48,0,1);
+ return {forest:n*(1-night)*(1-.70*rain)*(.75+.19*shore),night:n*night*(1-.45*rain)*.65,leaves:n*(.24+.32*pines)*(1-.2*rain),rain:n*clamp(rain*2,0,1)*(1-storm*.6)*.35,heavy:n*clamp((rain-.35)/.65,0,1)*(1-storm*.65)*.42,thunder:n*storm*.48};
 }
 function syncNativeNature(gesture=false){
  const active=soundOn&&state.started&&!document.hidden&&!previewActive&&audioMode==='native';
@@ -1562,7 +1584,7 @@ function syncNativeNature(gesture=false){
  const levels=natureLevels();
  for(const name of nativeNatureNames){const player=nativeNature[name];
   if(!active){player.pause();continue}
-  const target=clamp(levels[name]*(name==='forest'?2.4:1),0,1);player.volume=clamp(player.volume+(target-player.volume)*step,0,1);
+  const target=clamp(levels[name]*natureVolume*(name==='forest'?2.4:1),0,1);player.volume=clamp(player.volume+(target-player.volume)*step,0,1);
   if(player.paused&&(gesture||!nativeBlocked&&!nativeNatureBlocked)){const attempt=player.play();if(attempt&&attempt.catch)attempt.catch(err=>{if(err.name!=='AbortError'&&soundOn&&audioMode==='native'&&!previewActive&&!document.hidden){nativeNatureBlocked=true;paintSoundState()}});}
  }
 }
@@ -1765,7 +1787,6 @@ $('#voiceFile').onchange=async e=>{
 $('#sound').onclick=()=>{if(soundOn&&audioMode==='native'&&(nativeBlocked||nativeNatureBlocked)){nativeBlocked=false;nativeKey='';startNative(true)}else setSound(!soundOn)};
 useLayeredMode();
 $('#mapToggle').onclick=()=>{if(state.paused)return;let big=$('.map').classList.toggle('expanded');mapOpen=big;held={};resetJoystick();drawMap();$('#mapToggle').setAttribute('aria-expanded',String(big));$('#mapToggle').setAttribute('aria-label',big?'Förminska kartan':'Förstora kartan')};
-let mapOpen=false;
 function pause(){orbitDrag=null;if(mapOpen)$('#mapToggle').click();if(!state.started||state.dismounted||!$('#finished').classList.contains('hidden'))return;state.paused=!state.paused;if(!state.paused){stopJanneRecording();stopSoundPreview();}$('#pauseActionStatus').textContent='';held={};resetJoystick();updateStats();saveRide();$('#paused').classList.toggle('hidden',!state.paused)}
 let hudAt=0,elapsed=0,accurate=0,chain=0,bonus=0,timingId=null,recorded=false;
 const ridePrefs={visited:[],auto:false,steady:matchMedia('(prefers-reduced-motion: reduce)').matches,mute:false,best:0,rounds:0};
@@ -1773,6 +1794,7 @@ try{Object.assign(ridePrefs,JSON.parse(localStorage.getItem('mt-prefs-v1')))}cat
 function storePrefs(){try{localStorage.setItem('mt-prefs-v1',JSON.stringify(ridePrefs))}catch{}}
 function rideTime(t){return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')}
 function updateStats(){
+ if(freeRide)updateExcursions();
  $('#places').textContent='Upptäckta platser · '+ridePrefs.visited.length+'/8'+(ridePrefs.visited.length?' — '+ridePrefs.visited.join(', '):' · Följ de blå diamanterna på kartan.');
  $('#stats').textContent=rideTime(elapsed)+' i rörelse · '+accurate+' perfekta hopp · '+bonus+' bonuspoäng';
  $('#badges').textContent=[
@@ -1795,7 +1817,7 @@ for(const option of ['auto','steady']){
 updateStats();
 const ADVENTURE_KEY='magic-trail-ride-v11', FREE_KEY='magic-trail-free-v1';
 let RIDE_KEY=ADVENTURE_KEY;
-function saveRide(){if(!state.started||jumpPlan||state.air>.05)return false;try{localStorage.setItem(RIDE_KEY,JSON.stringify({guideOn,elapsed,chain,bonus,accurate,horse:horseKey,x:state.x,z:state.z,heading:state.heading,first:state.first,profile:!!state.profile,finished:state.finished,dismounted:state.dismounted,done:course.filter(o=>o.done).map(o=>o.id)}));return true}catch(e){return false}}
+function saveRide(){if(!state.started||jumpPlan||jumpTime>=0||state.air>.05)return false;try{localStorage.setItem(RIDE_KEY,JSON.stringify({excursionGoal:freeRide?excursionGoal:'',guideOn,elapsed,chain,bonus,accurate,horse:horseKey,x:state.x,z:state.z,heading:state.heading,first:state.first,profile:!!state.profile,finished:state.finished,dismounted:state.dismounted,done:course.filter(o=>o.done).map(o=>o.id)}));return true}catch(e){return false}}
 let savedRide=null;
 function readRide(key){
  try{
@@ -1808,7 +1830,7 @@ function readRide(key){
 }
 function rideSummary(r,free){
  if(!r)return free?'Utforska i egen takt':'Hoppa tolv hinder';
- const place=Math.hypot(r.x-FINISH.x,r.z-FINISH.z)<20?'Vid gården':'Ute i Toarp';
+ const place=nearbyPlace(r.x,r.z)||(Math.hypot(r.x-FINISH.x,r.z-FINISH.z)<20?'Vid gården':'Ute i Toarp');
  return r.horse[0].toUpperCase()+r.horse.slice(1)+' · '+(free?place:r.done.length+'/12 hinder');
 }
 function startLabels(){
@@ -1839,6 +1861,7 @@ function chooseMode(free){
  startLabels();
 }
 function restoreRide(){if(!savedRide)return;
+ excursionGoal=freeRide&&excursionPoint(savedRide.excursionGoal)?savedRide.excursionGoal:'';
  guideOn=savedRide.guideOn??false;elapsed=Number(savedRide.elapsed)||0;chain=Number(savedRide.chain)||0;
  accurate=Number(savedRide.accurate)||0;bonus=Number(savedRide.bonus)||0;
  Object.assign(state,{x:savedRide.x,z:savedRide.z,heading:savedRide.heading,first:savedRide.first!==false,profile:!!savedRide.profile,gait:0,speed:0});recoverFencePosition();trailChoice=null;for(let o of course)o.done=savedRide.done.includes(o.id);score=course.reduce((n,o)=>n+(o.done?o.points:0),bonus);state.finished=savedRide.finished===true&&course.every(o=>o.done);if(savedRide.dismounted===true&&Math.hypot(state.x-FINISH.x,state.z-FINISH.z)<3.2)setDismounted(true);camX=null;camHeading=state.heading;updateCameraButton();savedRide=null}
@@ -1873,7 +1896,7 @@ function beginRide(newRide){
    if(!confirm('Ersätt '+(freeRide?'den fria turen':'äventyret')+' med en ny tur på '+horseName()+'? Det andra spelläget påverkas inte.'))return;
    savedRide=null;leftFarm=false;welcomed=false;
  }
- restoreRide();state.started=true;saveRide();$('#place').textContent=horseName()+' · Vid gården';$('#welcome').classList.add('hidden');setSound(!ridePrefs.mute);greetAtFarm(true);drawMap();updateCourseHUD();refreshTrailUI();if(!state.dismounted)showHint(guideOn?'Välj gångart för att följa leden':'Rid fritt · Blå diamanter visar utflyktsmål',3500);updateStableButton()};
+ restoreRide();state.started=true;const firstSave=saveRide();$('#place').textContent=horseName()+' · Vid gården';$('#welcome').classList.add('hidden');setSound(!ridePrefs.mute);greetAtFarm(true);drawMap();updateCourseHUD();refreshTrailUI();if(!firstSave)notice('Ritten kan inte sparas på denna enhet.');if(!state.dismounted)showHint(guideOn?'Välj gångart för att följa leden':'Rid fritt · Blå diamanter visar utflyktsmål',3500);updateStableButton()};
 $('#trailToggle').onclick=()=>{
  if(jumpPlan||jumpTime>=0)return;
  guideOn=!guideOn;routeVisualAt=-Infinity;
@@ -1885,6 +1908,11 @@ $('#finishNew').onclick=()=>resetCourse();
 $('#stableDismount').onclick=()=>{if(state.speed<.42&&!jumpPlan&&Math.hypot(state.x-FINISH.x,state.z-FINISH.z)<3.2)setDismounted(true)};
 $('#mountAgain').onclick=()=>{janneLookUntil=0;$('#stableActionStatus').textContent='';setDismounted(false);$('#place').textContent=horseName()+' · Vid stallet';showHint('Sitt upp och välj gångart')};
 $('#dismountNew').onclick=()=>resetCourse();
+$('#excursion').onchange=e=>{
+ excursionGoal=e.target.value;
+ $('#excursionNote').textContent=excursionGoal?'Pilen visar riktningen fågelvägen. Välj själv en väg förbi staket och vatten.':'Välj ett utflyktsmål för att visa riktning och avstånd.';
+ updateCourseHUD();drawMap();
+};
 $('#saveExit').onclick=()=>saveAndExit('#pauseActionStatus');
 $('#finishSaveExit').onclick=()=>saveAndExit('#finishActionStatus');
 $('#stableSaveExit').onclick=()=>saveAndExit('#stableActionStatus');

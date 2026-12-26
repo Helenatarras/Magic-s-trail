@@ -105,6 +105,15 @@ void main(){
    float c=dot(p,vec2(1.9,-1.15))+t*1.13;
    vec2 slope=vec2(.72,.31)*cos(a)*.080+vec2(-.28,.97)*cos(b)*.045+vec2(1.9,-1.15)*cos(c)*.012;
    slope*=1.+rainStrength*.55;
+   // Short trains of ripples, fading toward the bank.
+   if(abs(p.x-91.)<10. && abs(p.y-123.)<7.){
+     vec2 offset=p-vec2(95.,123.5);
+     float r=length(offset);
+     float age=mod(t,5.6);
+     float wave=r-age*1.12;
+     float envelope=(1.-smoothstep(.0,.68,abs(wave)))*(1.-smoothstep(1.,4.7,r));
+     slope+=offset/max(.05,r)*sin(wave*18.)*envelope*.13;
+   }
    vec3 normal=normalize(vec3(-slope.x,1.,-slope.y));
    vec3 viewDir=normalize(eye-pos);
    float fresnel=pow(1.-clamp(dot(normal,viewDir),0.,1.),3.);
