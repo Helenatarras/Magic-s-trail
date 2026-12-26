@@ -71,7 +71,7 @@ function drawMill(){
  }
 }
 function discover(){
- if(guideOn)return;
+ if(guideOn&&!freeRide)return;
  const visited=ridePrefs.visited;
  for(let [x,z,name] of places){
    if(!visited.includes(name)&&Math.hypot(x-state.x,z-state.z)<12){
