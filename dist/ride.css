@@ -208,3 +208,5 @@ summary{cursor:pointer}
 .outing select{width:100%;padding:10px 12px;font:inherit;color:#153529;background:#fff2cf;border-radius:10px;border:none}
 .outing p{font-size:13px;margin:6px 0}
 .free-ride .course-next{font-weight:600;line-height:1.25}
+
+#wonBadges,#nextGoal{color:#f3d498;font-weight:600;line-height:1.55}

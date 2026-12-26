@@ -793,7 +793,9 @@ let lastEncounterHint=-10;
 function greetAtFarm(gesture=false){
  const d=Math.hypot(state.x-FINISH.x,state.z-FINISH.z);
  if(d>28){leftFarm=true;welcomed=false}
- if(!welcomed&&d<13&&state.started){welcomed=true;janneLookUntil=performance.now()+14000;notice('Janne: Välkomna hem, Helena och '+horseName()+'!');speakJanne(gesture)}
+ if(!welcomed&&d<13&&state.started){welcomed=true;
+ const hello=freeRide?'Vilken fin tur ni fick, Helena och '+horseName()+'!':'Välkomna hem, Helena och '+horseName()+'!';
+ $('#janneGreeting p').textContent='Janne: '+hello;janneLookUntil=performance.now()+14000;notice('Janne: '+hello);speakJanne(gesture)}
 }
 function lookAtJanne(){selectGait(0);state.speed=0;held={};resetJoystick();janneLookUntil=performance.now()+14000;camX=null;}
 function returnToJanne(gesture=true){
@@ -1586,7 +1588,7 @@ function natureLevels(){
  const night=clamp(Math.min((t-420)/180,(1040-t)/180),0,1);
  const storm=weatherMode==='storm'?rainAmount:weatherMode==='auto'&&Math.floor(natureClock/540)%4===2?clamp((rainAmount-.65)/.35,0,1):0;
  const greeting=performance.now()<janneLookUntil&&Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<18;
- const n=state.paused||mapOpen?.35:greeting?.55:1, rain=rainAmount;
+ const n=(state.paused||mapOpen) ? .35 : greeting ? .55 : 1, rain=rainAmount;
  const shore=clamp(1-Math.hypot(state.x-91,state.z-123)/42,0,1);
  const pines=clamp(1-Math.hypot(state.x-332,state.z+120)/48,0,1);
  return {forest:n*(1-night)*(1-.70*rain)*(.75+.19*shore),night:n*night*(1-.45*rain)*.65,leaves:n*(.24+.32*pines)*(1-.2*rain),rain:n*clamp(rain*2,0,1)*(1-storm*.6)*.35,heavy:n*clamp((rain-.35)/.65,0,1)*(1-storm*.65)*.42,thunder:n*storm*.48};
@@ -1781,10 +1783,10 @@ function resumeGameSound(){
  if(audioMode==='native'){startNative(true);prepareSpeech();unlockJanneAudio();return}
  if(ensureAudio()){prepareSpeech();syncHoofMedia(true)}else useNativeMode(true);
 }
-$('#audioMode').onchange=e=>{stopSoundPreview();if(e.target.value==='native')useNativeMode(true);else useLayeredMode()};
+$('#audioMode').onchange=e=>{ridePrefs.audioMode=e.target.value;storePrefs();stopSoundPreview();if(e.target.value==='native')useNativeMode(true);else useLayeredMode()};
 $('#weather').onchange=e=>{weatherMode=e.target.value;weather(60);syncHoofMedia(true)};
-$('#hoofVolume').oninput=e=>{hoofVolume=+e.target.value/100;syncHoofMedia()};
-$('#natureVolume').oninput=e=>{natureVolume=+e.target.value/100;syncHoofMedia()};
+$('#hoofVolume').oninput=e=>{ridePrefs.hoofVolume=hoofVolume=+e.target.value/100;storePrefs();syncHoofMedia()};
+$('#natureVolume').oninput=e=>{ridePrefs.natureVolume=natureVolume=+e.target.value/100;storePrefs();syncHoofMedia()};
 $('#testAudio').onclick=()=>{if(!soundOn)setSound(true);else resumeGameSound();paintSoundState()};
 $('#voiceTest').onclick=()=>{if(!soundOn)setSound(true);else if(audioMode==='layered')ensureAudio();speakLine('Bra!')};
 $('#voiceFile').onchange=async e=>{
@@ -1797,16 +1799,23 @@ $('#voiceFile').onchange=async e=>{
  }catch(err){status.textContent='Kunde inte läsa filen. Välj ett kort MP3-, M4A- eller WAV-klipp.'}
 };
 $('#sound').onclick=()=>{if(soundOn&&audioMode==='native'&&(nativeBlocked||nativeNatureBlocked)){nativeBlocked=false;nativeKey='';startNative(true)}else setSound(!soundOn)};
-useLayeredMode();
 $('#mapToggle').onclick=()=>{if(state.paused)return;let big=$('.map').classList.toggle('expanded');mapOpen=big;held={};resetJoystick();drawMap();$('#mapToggle').setAttribute('aria-expanded',String(big));$('#mapToggle').setAttribute('aria-label',big?'Förminska kartan':'Förstora kartan')};
 function pause(){orbitDrag=null;if(mapOpen)$('#mapToggle').click();if(!state.started||state.dismounted||!$('#finished').classList.contains('hidden'))return;state.paused=!state.paused;if(!state.paused){stopJanneRecording();stopSoundPreview();}$('#pauseActionStatus').textContent='';held={};resetJoystick();updateStats();saveRide();$('#paused').classList.toggle('hidden',!state.paused)}
 let hudAt=0,elapsed=0,accurate=0,chain=0,bonus=0,timingId=null,recorded=false;
 const ridePrefs={visited:[],auto:false,steady:matchMedia('(prefers-reduced-motion: reduce)').matches,mute:false,best:0,rounds:0};
 try{Object.assign(ridePrefs,JSON.parse(localStorage.getItem('mt-prefs-v1')))}catch{}
+if(!Array.isArray(ridePrefs.visited))ridePrefs.visited=[];
+if(Number.isFinite(ridePrefs.natureVolume))natureVolume=clamp(ridePrefs.natureVolume,0,1.25);
+if(Number.isFinite(ridePrefs.hoofVolume))hoofVolume=clamp(ridePrefs.hoofVolume,0,1);
+$('#natureVolume').value=Math.round(natureVolume*100);
+$('#hoofVolume').value=Math.round(hoofVolume*100);
+if(ridePrefs.audioMode==='native')useNativeMode(false);else useLayeredMode();
 function storePrefs(){try{localStorage.setItem('mt-prefs-v1',JSON.stringify(ridePrefs))}catch{}}
 function rideTime(t){return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')}
 function updateStats(){
  if(freeRide)updateExcursions();
+ const remaining=course.filter(o=>!o.done).length;
+ $('#nextGoal').textContent=state.finished?'Du är i mål!':!remaining?'Rid hem till Janne vid stallet.':!ridePrefs.first?'Första hoppet · klara ditt första hinder':!ridePrefs.triple&&!ridePrefs.auto&&remaining+chain>=3?'Tre i rad · '+chain+'/3 perfekta hopp':remaining+' hinder kvar till hemritten';
  $('#places').textContent='Upptäckta platser · '+ridePrefs.visited.length+'/8'+(ridePrefs.visited.length?' — '+ridePrefs.visited.join(', '):' · Följ de blå diamanterna på kartan.');
  $('#stats').textContent=rideTime(elapsed)+' i rörelse · '+accurate+' perfekta hopp · '+bonus+' bonuspoäng';
  $('#badges').textContent=[
@@ -1820,6 +1829,7 @@ function finishStats(){
  const best=score>ridePrefs.best;
  if(accurate===course.length)ridePrefs.all=true;ridePrefs.rounds++;ridePrefs.best=Math.max(score,ridePrefs.best);
  storePrefs();updateStats();
+ $('#wonBadges').textContent=['Hela leden',accurate===course.length?'Full pott':'',ridePrefs.triple?'Tre i rad':'',ridePrefs.first?'Första hoppet':''].filter(Boolean).map(name=>'★ '+name).join('   ');
  $('#result').textContent=(best?'Nytt personbästa! ':'')+rideTime(elapsed)+' i rörelse · '+accurate+' perfekta hopp · '+bonus+' bonuspoäng';
 }
 for(const option of ['auto','steady']){
@@ -1896,7 +1906,8 @@ function switchHorseAtStable(){
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();const saved=saveRide();state.paused=true;$('#error h2').textContent='Ridturen pausades';$('#error p').textContent=saved?'Ritten är sparad. Ladda om för att fortsätta.':'Det gick inte att spara nu. Vid omladdning används senaste sparade läget om det finns.';$('#error').classList.remove('hidden')});
 $('#reload').onclick=()=>location.reload();
 document.querySelectorAll('[data-ride]').forEach(btn=>btn.onclick=()=>chooseMode(btn.dataset.ride==='free'));
-chooseMode(false);
+chooseMode(location.hash==='#utflykt');
+if(location.hash==='#utflykt'){try{history.replaceState(null,'',location.pathname+location.search)}catch{}}
 document.querySelectorAll('input[name="horse-start"]').forEach(r=>r.addEventListener('change',()=>{
  if(r.checked){setHorse(r.value);startLabels()}
 }));
@@ -1926,6 +1937,11 @@ $('#excursion').onchange=e=>{
  updateCourseHUD();drawMap();
 };
 $('#saveExit').onclick=()=>saveAndExit('#pauseActionStatus');
+$('#finishFree').onclick=()=>{
+ if(!saveRide()){$('#finishActionStatus').textContent='Det gick inte att spara äventyret. Försök igen.';return}
+ // Return to the picker to preserve any existing free ride.
+ location.hash='utflykt';state.started=false;location.reload();
+};
 $('#finishSaveExit').onclick=()=>saveAndExit('#finishActionStatus');
 $('#stableSaveExit').onclick=()=>saveAndExit('#stableActionStatus');
 $('#switchHorse').onclick=switchHorseAtStable;
