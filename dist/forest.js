@@ -40,6 +40,8 @@ uniform vec3 fogColor,lightColor,skyTop,skyHorizon,sunDir,moonDir;
 uniform float waterMode,waterTime,nightAmount,rainStrength,groundWet;
 uniform vec2 mount, direction;
 uniform sampler2D paint,turf,canopy;
+uniform sampler2D treeReflection;
+uniform float poolCount;
 uniform vec3 lakeColor;
 uniform float overcast;
 varying float blade;
@@ -63,7 +65,7 @@ float noise(vec2 p){
 }
 void main(){
   vec3 src=col;
-  if(col.g<0.&&col.r>=0.){
+  if(col.g<0.&&col.r>=0.&&col.b<=1.){
     src.g=-src.g;
     vec2 bark=pos.xz*vec2(23.,17.)+pos.y*vec2(.55,.38);
     float grain=noise(bark+noise(bark*.28)*1.8);
@@ -81,14 +83,14 @@ void main(){
   if(lettering)src=texture2D(paint,col.xy).rgb;
   vec3 light=lightColor;
   vec3 mist=fogColor;
-  if(col.r<-.5)src=vec3(1.,.785,.55)*col.b;
+  if(col.r<-.5&&col.b<=1.)src=vec3(1.,.785,.55)*col.b;
   if(terrain>1.5)src=vec3(.40,.54,.24)*col.r;
   if(terrain>.5 && fog<.48){
     vec2 p=pos.xz+pos.y*vec2(.46,.29);
     float broad=noise(p*.24);
     float patches=noise(p*1.52+clockTime*.035);
     float sun=smoothstep(.34,.72,broad*.65+patches*.35);
-    if(col.r<-.5){
+    if(col.r<-.5&&col.b<=1.){
       float grit=noise(p*13.);
       float offset=abs(col.g+.074*(patches-.5));
       float shoulder=smoothstep(.70,1.04,offset+.24*(grit-.5)+.22*(patches-.5));
@@ -127,40 +129,63 @@ void main(){
     if(fog<.22){
       float detail=noise(p*8.);
       src*=1.+(.5-detail)*.23*(1.-smoothstep(.06,.22,fog));
-      if(waterMode>.5 && col.b>col.r*1.35 && col.b>col.g*.85){
-        float wave=noise(p*vec2(1.5,6.)+vec2(clockTime*.28,clockTime*.76));
-        float swell=noise(p*.63-vec2(clockTime*.19,.0));
-        src=mix(vec3(.065,.344,.385),vec3(.20,.64,.65),smoothstep(.33,.64,swell*.73+wave*.27));
-        src+=vec3(.47,.46,.31)*smoothstep(.84,.9,wave);
-        float ring=abs(fract(length(pos.xz-mount)*1.26-clockTime*1.9)-.5);
-        src+=vec3(.36)*step(ring,.065)*(1.-smoothstep(.7,2.4,length(pos.xz-mount)));
-      }
+
       vec2 d=pos.xz-mount;
       vec2 local=vec2(dot(d,direction),dot(d,vec2(direction.y,-direction.x)));
       src*=.55+.45*smoothstep(.1,1.,length((local-vec2(.12,.22))*vec2(.48,1.25)));
     }
   }
   if(terrain>.5)src*=1.-groundWet*.10;
-  if(waterMode>.5 && col.g>col.r*1.12){
+  if(waterMode>.5 && col.b>1.25){
    vec2 p=pos.xz;float t=waterTime;
    float a=dot(p,vec2(.72,.31))+t*.72;
    float b=dot(p,vec2(-.28,.97))-t*.52;
    float c=dot(p,vec2(1.9,-1.15))+t*1.13;
    vec2 slope=vec2(.72,.31)*cos(a)*.080+vec2(-.28,.97)*cos(b)*.045+vec2(1.9,-1.15)*cos(c)*.012;
-   slope*=1.+rainStrength*.55;
+   bool pool=col.b>1.75;
+   float shore=pool?length(col.rg):col.r;
+   float shoal=smoothstep(.56,1.,shore);
+   float gust=noise((p-vec2(1.35,.63)*t)*.22);
+   slope*=(.26+.45*gust+.64*rainStrength)*(1.-.52*shoal);
+   if(!pool){
+    float flow=col.g*4.2-t*3.1;
+    slope+=vec2(.042*sin(flow+col.r),.018*cos(flow*1.3));
+   }
    vec3 normal=normalize(vec3(-slope.x,1.,-slope.y));
    vec3 viewDir=normalize(eye-pos);
    float fresnel=pow(1.-clamp(dot(normal,viewDir),0.,1.),3.);
    vec3 reflected=reflect(-viewDir,normal);
    vec3 sky=mix(skyHorizon,skyTop,smoothstep(-.05,.70,reflected.y));
    float ripples=sin(a)*.5+sin(b)*.3+sin(c)*.2;
-   src=mix(src,lakeColor,.39)*(.94+.11*ripples);
+   float tree=0.;
+   if(pool){
+    vec2 rayXZ=reflected.xz+col.rg*vec2(.30,.22);
+    float u=.5+atan(rayXZ.x,rayXZ.y)/6.2831853;
+    vec2 axis=normalize(rayXZ+vec2(.0001));
+    float lean=noise(vec2(dot(p,vec2(axis.y,-axis.x))*2.4,length(p-eye.xz)*8.)-t*.53);
+    u=fract(u+(lean-.5)*(.008+.012*rainStrength));
+    float v=.12+.78*asin(clamp(reflected.y,-1.,1.));
+    vec4 bank=texture2D(treeReflection,vec2(u,(col.b-2.+clamp(v,.01,.99))/poolCount));
+    tree=bank.a*(1.-smoothstep(.76,1.,v));
+    sky=mix(sky,bank.rgb,tree);
+   }
+   float bed=noise(p*1.3);
+   vec3 mud=mix(vec3(.23,.32,.20),vec3(.54,.51,.31),bed);
+   vec3 deep=pool?vec3(.065,.30,.29):vec3(.09,.31,.32);
+   deep=mix(deep,lakeColor,.26);
+   src=mix(deep,mud,shoal*.85)*(.94+.085*ripples);
+   float crest=noise(p*vec2(3.2,8.)+vec2(-t*.46,t*.92))*.72+.28*noise(p*6.-t*.32);
+   src+=vec3(.25,.36,.33)*smoothstep(.74,.92,crest)*(.52+.48*gust)*(1.-shoal);
+   float hoofDist=length(p-mount);
+   float wake=abs(fract(hoofDist*1.26-clockTime*1.9)-.5);
+   src+=vec3(.24)*(1.-smoothstep(.02,.085,wake))*(1.-smoothstep(.7,2.4,hoofDist));
    vec2 cell=p*2.7;
    float phase=fract(t*1.92+hash(floor(cell)));
-   float ring=abs(length(fract(cell)-.5)-phase*.48);
+   vec2 jitter=vec2(hash(floor(cell)+3.),hash(floor(cell)-5.))-.5;
+   float ring=abs(length(fract(cell)-.5-jitter*.38)-phase*.306);
    src+=vec3(.24,.31,.32)*rainStrength*(1.-phase)*(1.-smoothstep(.01,.055,ring))*(1.-smoothstep(.03,.12,fog));
-   src=mix(src,sky,.16+.49*fresnel);
-   float sunVisible=smoothstep(-.06,.08,sunDir.y)*(1.-nightAmount)*(1.-rainStrength*.78);
+   src=mix(src,sky,(.21+.53*fresnel+.13*tree)*(1.-.48*shoal));
+   float sunVisible=(1.-tree)*smoothstep(-.06,.08,sunDir.y)*(1.-nightAmount)*(1.-rainStrength*.78);
    float shine=pow(max(0.,dot(reflected,normalize(sunDir))),105.);
    float sheen=pow(max(0.,dot(reflected,normalize(sunDir))),12.);
    float grain=noise(p*2.0+vec2(t*.22,-t*.12));
@@ -168,6 +193,10 @@ void main(){
    float moonshine=pow(max(0.,dot(reflected,normalize(moonDir))),90.)*nightAmount;
    src+=sunVisible*(vec3(1.,.79,.52)*shine*(.20+.50*glitter)+skyHorizon*sheen*.09);
    src+=vec3(.39,.55,.72)*moonshine*.58;
+  }
+  if(waterMode>.5&&col.b<=1.){
+    float grass=noise(pos.xz*1.52)*.64+noise(pos.xz*7.2)*.36;
+    src=mix(src,vec3(.34,.47,.21),smoothstep(.26,.65,grass)*.85);
   }
   vec3 ray=normalize(pos-eye);
   float veil=pow(max(0.,dot(ray,sunDir)),6.)*(1.-nightAmount)*(1.-wet);
@@ -304,5 +333,55 @@ function bindCanopy(){
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
  gl.generateMipmap(gl.TEXTURE_2D);
  gl.uniform1i(gl.getUniformLocation(prog,'canopy'),2);
+ gl.activeTexture(gl.TEXTURE0);
+}
+
+// Bake a horizon for each pool from the same trees that the rider sees.
+// One wraparound strip per pond. Alpha is coverage, kept transparent above
+// the crowns so that the time-of-day sky can show through.
+function bindTreeReflections(){
+ const sheet=document.createElement('canvas'),w=512,h=128;
+ sheet.width=w;sheet.height=h*ponds.length;
+ const g=sheet.getContext('2d');
+ for(let i=0;i<ponds.length;i++){
+  const p=ponds[i];
+  g.save();g.translate(0,i*h);g.beginPath();g.rect(0,0,w,h);g.clip();
+  const trees=[];
+  for(const [x,z,heightM,type] of forests){
+   const dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
+   if(d<3||d>135)continue;
+   trees.push({x,z,d,heightM,type,bearing:Math.atan2(dx,dz)});
+  }
+  trees.sort((a,b)=>b.d-a.d);
+  for(const {x,z,d,heightM,type,bearing} of trees){
+   const foot=height(x,z)-p.level,px=w*(.5+bearing/TAU),y0=h*(.12+Math.atan2(foot,d)*.78);
+   const y1=h*(.12+Math.atan2(foot+heightM,d)*.78),span=y1-y0;
+   const r=w/TAU*Math.atan2(heightM*(type?.34:.21),d);
+   g.globalAlpha=.88-.55*d/135;
+   for(const u of [px,px-w,px+w]){
+    if(u+r<0||u-r>w)continue;
+    g.fillStyle='#35362d';g.fillRect(u-r*.045,y0,Math.max(.7,r*.09),span*.81);
+    g.fillStyle=type?'#425d37':'#1c4139';
+    if(type){
+     g.beginPath();g.ellipse(u,y1-.25*span,r,span*.26,0,0,TAU);g.fill();
+    }else{
+     for(let k=0;k<3;k++){
+      const y=y1-span*(.36+.17*k),b=r*(.55+.22*k);
+      g.beginPath();g.moveTo(u-b,y);g.lineTo(u+b,y);g.lineTo(u,y+.36*span);g.fill();
+     }
+    }
+   }
+  }
+  g.restore();
+ }
+ gl.activeTexture(gl.TEXTURE3);
+ gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sheet);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.uniform1i(gl.getUniformLocation(prog,'treeReflection'),3);
+ gl.uniform1f(gl.getUniformLocation(prog,'poolCount'),ponds.length);
  gl.activeTexture(gl.TEXTURE0);
 }

@@ -13,12 +13,26 @@ const assert=require('node:assert/strict');
  const errors=[];
  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
  await page.goto(pathToFileURL(require('path').resolve('dist/index.html')).href);
- await page.click('#start',{timeout:30000});
- for(const [name,time,yaw,rain] of [['day',0,null,0],['dusk',324,2,0],['storm',120,1,1],['moon',680,.72,0],['brook',60,.1,0],['wood',44,0,0],['grove',277,0,0]]){
+ await page.click('#start',{timeout:60000});
+ const banks=await page.evaluate(()=>({
+   count:reedBeds.length,wetFaces:waterFaces.filter(f=>f.material).length,
+   clear:reedBeds.every(([x,y,z])=>Number.isFinite(x+y+z)&&!nearPath(x,z,.65)),
+   finite:waterFaces.every(f=>f.points.flat().every(Number.isFinite)&&(!f.material||f.material.flat().every(Number.isFinite)))
+ }));
+ console.log(banks);
+ assert(banks.count>0&&banks.wetFaces>0&&banks.clear&&banks.finite);
+ for(const [name,time,yaw,rain] of [['day',0,null,0],['dusk',324,2,0],['storm',120,1,1],['moon',680,.72,0],['brook',60,.1,0],['wood',44,0,0],['grove',277,0,0],['shore',32,0,0],['sunset',310,2,0],['ford',120,0,0],['squall',90,0,1]]){
    await page.evaluate(([t,h,r,name])=>{
      natureClock=t;rainAmount=r;atmosphere.cover=r?.98:.4;atmosphere.wet=r;
      weatherMode=r?'storm':'dry';
      if(h!==null){state.first=true;camHeading=state.heading=h;camX=null}
+     if(['shore','sunset','squall'].includes(name)){
+       const p=ponds[0];state.x=p.x-10*Math.sin(h);state.z=p.z-10*Math.cos(h);
+     }
+     if(name==='ford'){
+       const {o}=waterways[0];state.x=o.x-6*o.nx;state.z=o.z-6*o.nz;
+       state.heading=camHeading=Math.atan2(o.nx,o.nz);
+     }
      if(name==='brook'){state.x=102;state.z=111}
      if(name==='wood'||name==='grove'){
        const [x,z]=forests.find(([u,v,height,type])=>type===Number(name==='grove')&&height>13&&u<-46&&v>45&&v<195&&allowed(u,v-6)&&!nearWater(u,v-6,3));
