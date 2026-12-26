@@ -207,6 +207,12 @@ summary{cursor:pointer}
 .outing label{display:block;font-weight:700;margin-bottom:6px}
 .outing select{width:100%;padding:10px 12px;font:inherit;color:#153529;background:#fff2cf;border-radius:10px;border:none}
 .outing p{font-size:13px;margin:6px 0}
+.pausecard .outing #excursionNote{font-size:13px;margin:8px 0 0}
+#journal{margin:12px 0 2px;background:#102e2770}
+#journalEntries{list-style:none;padding:0;margin:6px 0 0}
+#journalEntries li{border-top:1px solid var(--edge);margin-top:8px}
+#journalEntries button{display:block;width:100%;text-align:left;background:transparent;border:none;color:#ffdc94;min-height:44px;font-weight:650;padding:0;margin:0}
+#journalEntries p{font-size:13px;margin:0 0 10px;line-height:1.45}
 .free-ride .course-next{font-weight:600;line-height:1.25}
 
 #wonBadges,#nextGoal{color:#f3d498;font-weight:600;line-height:1.55}
@@ -244,4 +250,23 @@ summary{cursor:pointer}
  .intro .small{display:none}
  .intro .primary{min-height:42px}
  .intro .horse-picker{margin-bottom:6px}
+}
+
+.horse-choices img.horse-swatch{width:58px;height:58px;border:1px solid #fff3d071;box-shadow:0 2px 6px #04150d42}
+.horse-choices label:has(input:checked) img{border-color:var(--honey)}
+.horse-choices label:has(:checked):after{display:grid;place-items:center;width:18px;height:18px;background:var(--honey);color:#163529;border-radius:100%;font-size:12px;right:5px;top:5px}
+@media(max-width:600px){
+ .horse-choices img.horse-swatch{width:48px;height:48px}
+}
+@media(max-width:600px) and (orientation:portrait) and (max-height:730px){
+ .horse-choices img.horse-swatch{width:39px;height:39px}
+ .intro .photo{height:clamp(94px,calc(100dvh - 425px),195px)}
+ .intro:has(#startHome:not(.hidden)) .photo{height:clamp(70px,calc(100dvh - 468px),160px)}
+}
+@media(orientation:landscape) and (max-height:520px){
+ .horse-choices img.horse-swatch{width:35px;height:35px}
+}
+@media(orientation:landscape) and (max-height:355px){
+ .horse-choices img.horse-swatch{width:28px;height:28px}
+ .horse-choices label{padding-block:3px}
 }

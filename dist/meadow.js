@@ -139,6 +139,30 @@ function updateExcursions(){
  list.replaceChildren(new Option('Ingen vägvisning',''),new Option('Hem till stallet','Stallet'));
  for(const [,,name] of places)list.add(new Option((ridePrefs.visited.includes(name)?'✓ ':'')+name,name));
  list.value=excursionGoal;
+ $('#journalTitle').textContent='Helenas utflyktsbok · '+ridePrefs.visited.length+'/'+places.length;
+ const entries=$('#journalEntries');
+ entries.replaceChildren();
+ places.forEach(([x,z,name],index)=>{
+   const seen=ridePrefs.visited.includes(name);
+   const entry=document.createElement('li');
+   const title=document.createElement('button');
+   title.textContent=(seen?'✓ ':'◇ ')+name;
+   title.type='button';
+   title.setAttribute('aria-label','Visa vägen till '+name);
+   title.onclick=()=>{
+     list.value=name;
+     list.dispatchEvent(new Event('change'));
+     $('#journal').open=false;
+     list.focus();
+   };
+   entry.append(title);
+   const note=document.createElement('p');
+   const firstHorse=ridePrefs.firstVisit?.[name];
+   const withHorse=seen&&Object.hasOwn(HORSES,firstHorse)?'Hit red du först med '+HORSES[firstHorse].name+'. ':'';
+   note.textContent=seen?withHorse+fieldNotes[index]:Math.round(Math.hypot(x-state.x,z-state.z))+' m fågelvägen';
+   entry.append(note);
+   entries.append(entry);
+ });
 }
 function discover(){
  if(freeRide&&excursionGoal){
@@ -152,7 +176,9 @@ function discover(){
  const visited=ridePrefs.visited;
  for(let [x,z,name] of places){
    if(!visited.includes(name)&&Math.hypot(x-state.x,z-state.z)<12){
-     visited.push(name);storePrefs();
+     visited.push(name);
+     ridePrefs.firstVisit={...ridePrefs.firstVisit,[name]:horseKey};
+     storePrefs();
      notice(visited.length===places.length?'Alla åtta platser upptäckta!':name+' · '+visited.length+'/8 upptäckta');
      if(freeRide)showHint(fieldNotes[places.findIndex(p=>p[2]===name)],4600);
    }
