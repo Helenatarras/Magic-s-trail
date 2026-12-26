@@ -91,6 +91,44 @@ function cloudTile(seed,side,shade,body,edge){
  }
  return sheet;
 }
+
+// Adapted from Medvind packages/weather.ts. A shared travelling field makes
+// the far veil, cloud shade and local precipitation respond to the same cell.
+function showerField(x,z,t){
+ const u=(x-1.35*t)*.014+17,v=(z-.63*t)*.014-7.31;
+ return .5+.21*sin(u+.46*cos(v*1.6))+.17*cos(v-.59*u)+.12*sin(1.63*v+1.89*u+t*.0021);
+}
+function windPulse(t){
+ return .61+.24*sin(t*.71+.82*sin(t*.21))+.15*cos(t*1.67);
+}
+let veilCanvas;
+function rainCurtain(eye,forward,right,F,horizon,W,H){
+ const strength=atmosphere.front;
+ if(strength<.02||horizon<1)return;
+ const start=horizon-F*.37;
+ // A single filtered alpha strip avoids seams between tilted rectangles.
+ if(!veilCanvas){
+  veilCanvas=document.createElement('canvas');
+  veilCanvas.width=96;veilCanvas.height=48;
+ }
+ const brush=veilCanvas.getContext('2d'),n=veilCanvas.width;
+ brush.clearRect(0,0,n,48);
+ const tone=skyRgb(blend3([.21,.29,.39],[.04,.07,.14],atmosphere.night));
+ const g=brush.createLinearGradient(0,0,0,48);
+ g.addColorStop(0,'transparent');g.addColorStop(.52,tone);g.addColorStop(1,tone);
+ brush.fillStyle=g;
+ const width=W+F*.3,lean=atmosphere.crosswind*.09;
+ for(let i=0;i<n;i++){
+  const k=((i+.5)/n-.5)*width/F,scale=275/Math.hypot(k,1);
+  const x=eye[0]+(forward[0]+right[0]*k)*scale,z=eye[2]+(forward[2]+right[2]*k)*scale;
+  const density=showerField(x,z,natureClock);
+  brush.globalAlpha=strength*smoothUnit((density-.29)*2.65)*(.58+.025*sin(x*.93+z*.51-natureClock));
+  brush.fillRect(i,0,1,48);
+ }
+ skyCtx.save();skyCtx.transform(1,0,lean,1,-lean*horizon,0);
+ skyCtx.drawImage(veilCanvas,-F*.15,start,width,horizon-start+F*.06);
+ skyCtx.restore();
+}
 function stormLevel(){
  return weatherMode==='storm'?rainAmount:weatherMode==='auto'&&Math.floor(natureClock/540)%4===2?clamp((rainAmount-.65)/.35,0,1):0;
 }
@@ -103,6 +141,10 @@ function paintSky(eye,target,portrait){
  let night=smoothUnit((-elevation+.04)/.32),twilight=(1-night)*Math.exp(-Math.abs(elevation)*5.5),overcast=clamp((cloudiness-.52)*.65+rain*.34,0,.72);
  const storm=stormLevel(),charge=natureClock%38;
  const flash=storm*Math.exp(-((charge-19)**2)/.14);
+ const dawn=smoothUnit((day-970)/95)*(1-smoothUnit((day-1085)/85));
+ atmosphere.mist=dawn*(1-rain)*(.63+.37*atmosphere.wet);
+ atmosphere.front=Math.max(rain,smoothUnit((cloudiness-.6)/.28)*.78);
+ atmosphere.windPower=(.47+.79*rain+.75*storm)*(.7+.6*windPulse(natureClock));
  light=blend3(blend3(light,[1.09,1.08,1.04],.52),[.39,.53,.78],night);
  horizon=blend3(horizon,middle,.28*(1-twilight));
  middle=blend3(middle,[.17,.23,.33],overcast*.64);
@@ -111,6 +153,9 @@ function paintSky(eye,target,portrait){
  top=blend3(top,[.094,.14,.24],storm*.58);
  horizon=blend3(horizon,[.36,.45,.53],storm*.42);
  horizon=blend3(horizon,[.78,.84,1],flash*.32);
+ middle=blend3(middle,blend3([.18,.24,.34],[.04,.055,.12],night),storm*.81);
+ middle=blend3(middle,[.79,.86,1],flash*.57);
+ top=blend3(top,[.63,.74,1],flash*.44);
  atmosphere.water=blend3(deep,sea,.56);
  atmosphere.top=top;atmosphere.horizon=horizon;atmosphere.night=night;
  atmosphere.light=blend3(light,blend3([.76,.79,.80],[.43,.49,.59],night),overcast*.83).map(v=>v*(1-.18*storm+.22*flash));
@@ -118,6 +163,7 @@ function paintSky(eye,target,portrait){
  let sunAngle=2.15+(day-350)*TAU/1200,sun=skyDirection(sunAngle,elevation),moon=skyDirection(sunAngle+PI,-elevation*.8+.09);
  atmosphere.sun=sun;atmosphere.moon=moon;
  const forward=norm(sub(target,eye)),right=norm(cross(forward,[0,1,0])),up=cross(right,forward),F=H/(2*Math.tan((portrait?70:60)*PI/360));
+ atmosphere.crosswind=dot(right,[.9,0,.42]);
  let horizonY=H*.5+F*forward[1]/Math.max(.15,Math.hypot(forward[0],forward[2]));
  const horizonLine=clamp(horizonY,-H,H*2);
  let g=skyCtx.createLinearGradient(0,horizonLine-F*.64,0,horizonLine);
@@ -142,10 +188,17 @@ function paintSky(eye,target,portrait){
  }
  visible.sort((a,b)=>b.distance-a.distance);
  const side=dot(sun,right),grey=[.24,.32,.44].map(v=>v*(1-night*.72));
- const shade=blend3(base,grey,overcast),lit=blend3(blend3(body,[.94,.97,1],.78*(1-twilight)*(1-night)),grey,overcast*.88);
- const rim=blend3(blend3(edge,[1,1,.97],.64*(1-twilight)*(1-night)),[.65,.71,.79],overcast*(1-night));
+ let shade=blend3(base,grey,overcast),lit=blend3(blend3(body,[.94,.97,1],.78*(1-twilight)*(1-night)),grey,overcast*.88);
+ let rim=blend3(blend3(edge,[1,1,.97],.64*(1-twilight)*(1-night)),[.65,.71,.79],overcast*(1-night));
+ const lead=blend3([.18,.236,.34],[.036,.055,.096],night);
+ shade=blend3(shade,lead,Math.max(rain*.61,storm));
+ lit=blend3(lit,lead,rain*.28+storm*.41);
+ rim=blend3(rim,blend3([.55,.61,.7],[.09,.12,.19],night),rain*.46+storm*.38);
+ lit=blend3(lit,[.72,.8,.99],flash*.68);
+ rim=blend3(rim,[.94,.97,1],flash*.74);
+ rainCurtain(eye,forward,right,F,horizonLine,W,H);
  for(let {x,y,r,distance,bank,alpha} of visible){
-  let h=r*(.55+bank.shape*.43);
+  let h=r*(.55+bank.shape*.43)*(1+rain*.34);
   skyCtx.globalAlpha=alpha*(.98-.38*smoothUnit(distance/6000));
   skyCtx.drawImage(cloudTile(Math.floor(bank.shape*9),side,shade,lit,rim),x-r,y-h*.72,2*r,h);
  }
