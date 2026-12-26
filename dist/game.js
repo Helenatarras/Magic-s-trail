@@ -808,6 +808,19 @@ function ridingSurface(x,z){
  return groundY+Math.max(verge*.16,inArena(x,z)||paved(x,z)?.06:0);
 }
 function horse(){sportHorse()}
+// Use the speed actually reached for the body, camera and layered hoof tracks.
+// Hysteresis keeps a short hill or a brief speed change from switching beats twice.
+function motionGait(){
+ if(state.speed<.18)return state.gait||state.lastGait||1;
+ return state.strideGait||state.gait||state.lastGait||1;
+}
+function advanceStride(dt){
+ const speed=state.speed,old=state.strideGait||1;
+ const pace=state.strideGait=speed>(old===3?5.15:5.7)?3:speed>(old>=2?2.16:2.55)?2:1;
+ const legLength=currentHorse().scale*currentHorse().length;
+ const reach=clamp(speed/(gaitSpeed[pace]*.85),.32,1);
+ state.phase+=dt*TAU*gaitFrequency[pace]*clamp(speed/(gaitSpeed[pace]*reach*legLength),.05,1.52);
+}
 function matMul(a,b){let r=new Float32Array(16);for(let c=0;c<4;c++)for(let i=0;i<4;i++)r[c*4+i]=a[i]*b[c*4]+a[4+i]*b[c*4+1]+a[8+i]*b[c*4+2]+a[12+i]*b[c*4+3];return r}
 function perspective(fov,aspect,near,far){let f=1/Math.tan(fov/2),nf=1/(near-far);return new Float32Array([f/aspect,0,0,0,0,f,0,0,0,0,(far+near)*nf,-1,0,0,2*far*near*nf,0])}
 function look(eye,target){let z=norm(sub(eye,target)),x=norm(cross([0,1,0],z)),y=cross(z,x);return new Float32Array([x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-dot(x,eye),-dot(y,eye),-dot(z,eye),1])}
@@ -841,7 +854,7 @@ function drawLandscape(eye,target){
 let freeRide=false,mapOpen=false;
 let guideOn=true,manualTrail=0,trailChoice=null,trailDir=1,trailSwitchAt=-Infinity,manualRouteUntil=-Infinity;
 let held={},joyX=0,joyPointer=null,joyLastGait=null,jumpTime=-1,jumpRun=null,pendingJump=null,jumpPlan=null,score=0,courseMessageTimer=null,last=performance.now(),camHeading=state.heading,camX=null,camY=null,camZ=null,frames=0;
-function reset(){janneLookUntil=0;orbit=0;orbitDrag=null;held={};equine.feet.clear();timingId=null;routeVisualAt=-Infinity;shownRoute=[];routeSigns=[];leftFarm=false;welcomed=false;setDismounted(false);resetJoystick();trailChoice=null;trailDir=1;trailSwitchAt=-Infinity;manualRouteUntil=-Infinity;manualTrail=0;Object.assign(state,{...HOME,gait:0,speed:0,distance:0,phase:0,air:0,bend:0,roll:0,turnRate:0});jumpTime=-1;jumpRun=null;pendingJump=null;jumpPlan=null;camX=null;camHeading=state.heading;selectGait(0);updateCourseHUD();showHint('Tillbaka vid gården');saveRide()}
+function reset(){janneLookUntil=0;orbit=0;orbitDrag=null;held={};equine.feet.clear();timingId=null;routeVisualAt=-Infinity;shownRoute=[];routeSigns=[];leftFarm=false;welcomed=false;setDismounted(false);resetJoystick();trailChoice=null;trailDir=1;trailSwitchAt=-Infinity;manualRouteUntil=-Infinity;manualTrail=0;Object.assign(state,{...HOME,gait:0,speed:0,distance:0,phase:0,strideGait:1,air:0,bend:0,roll:0,turnRate:0});jumpTime=-1;jumpRun=null;pendingJump=null;jumpPlan=null;camX=null;camHeading=state.heading;selectGait(0);updateCourseHUD();showHint('Tillbaka vid gården');saveRide()}
 function selectGait(g){if(state.dismounted&&g>0)return;if(g>0)janneLookUntil=0;state.gait=clamp(g,0,3);if(state.gait)state.lastGait=state.gait;if(state.gait===0&&!jumpPlan){pendingJump=null;timingId=null}document.querySelectorAll('[data-gait]').forEach(b=>b.classList.toggle('selected',+b.dataset.gait===state.gait));$('#gaitLabel').textContent=gaitNames[state.gait];if(state.gait)showHint(gaitNames[state.gait]+(guideOn?' · följer leden':' · fri ridning'),1100);else $('#hint').style.opacity=0}
 
 // Directly selectable views retain Hampus's anatomical horse and side camera.
@@ -932,7 +945,7 @@ function stepTargetJump(dt){
  state.phase+=dt*4;
  if(t>=.50)p.crossed=true;
  if(t===1){
-  state.air=0;jumpPlan=null;state.speed=gaitSpeed[state.gait];trailChoice=null;
+  state.air=0;jumpPlan=null;state.strideGait=state.gait||1;state.speed=gaitSpeed[state.gait];trailChoice=null;
   // Award only at the landing, beyond the full obstacle and the horse's hindquarters.
   if(p.crossed&&longitudinal(p.o,state.x,state.z)*p.sign<=-(p.o.depth+HORSE_CLEARANCE-.02)){
     if(freeRide){praiseJump();showHint("Fint hopp, "+horseName()+"!",1500);saveRide()}else if(!p.o.done)award(p.o);else{praiseJump();notice('Hela hindret klarat igen!');showHint('Bra landning!',1200)}
@@ -1250,7 +1263,7 @@ function update(dt){
    else if(allowedMove(state.x,state.z,nx,nz)){state.x=nx;state.z=nz;state.distance+=Math.hypot(dx,dz);if(plan){if(trailChoice!==plan.path){trailSwitchAt=natureClock;routeVisualAt=-Infinity;}trailChoice=plan.path;trailDir=plan.dir;if(plan.ended){state.speed=0;selectGait(0);showHint('Stigen tar slut här — vänd eller stäng av stighjälpen',3500)}}}
    else if(plan){state.speed=0;selectGait(0);showHint(horseName()+' stannar — välj en annan väg',2500)}
    else if(allowedMove(state.x,state.z,nx,state.z)&&!encounterBlocked(nx,state.z)){state.x=nx}else if(allowedMove(state.x,state.z,state.x,nz)&&!encounterBlocked(state.x,nz)){state.z=nz}else{state.speed*=.3}
-   const pace=state.gait||state.lastGait||1;state.phase+=dt*TAU*gaitFrequency[pace]*clamp(state.speed/gaitSpeed[pace],.05,1.2)
+   advanceStride(dt)
  }
  // Free jumps are for fun away from the obstacles; natural hurdles use the
  // distance-based jump above so their whole width is cleared before a landing.
@@ -1391,7 +1404,7 @@ function render(now){if(mobile&&now-last<32){requestAnimationFrame(render);retur
  const cameraYaw=camHeading+(state.first?0:orbit);
  let f=[sin(cameraYaw),0,cos(cameraYaw)],side=[cos(cameraYaw),0,-sin(cameraYaw)],portrait=canvas.clientWidth<canvas.clientHeight,eye,target;
  if(state.dismounted){let back=portrait?6.0:5.0;eye=[state.x-back,height(state.x-back,state.z-2.3)+1.7,state.z-2.3];target=[state.x,y+1.43,state.z+.05];}
- else if(state.first){let moving=state.speed>.2,step=moving&&!ridePrefs.steady?Math.abs(sin(state.phase*(state.gait===3?.5:1)))*[0,.045,.095,.15][state.gait]:0,sway=ridePrefs.steady?0:(moving?.016*sin(state.phase):0)+state.roll*.85,chin=.014*sin(state.phase)*clamp(state.speed,0,1),back=-.52;eye=[state.x+f[0]*back+side[0]*sway,y+2.70*currentHorse().scale+step+chin,state.z+f[2]*back+side[2]*sway];target=[state.x+f[0]*18+side[0]*state.bend*.38,y+1.05*currentHorse().scale+step,state.z+f[2]*18+side[2]*state.bend*.38]}else{let back=(portrait?8.2:6.7)-Math.min(1,Math.abs(orbit))*(portrait?.6:1.35),offset=portrait?-3.0:-4.2;eye=[state.x-f[0]*back+side[0]*offset,y+3.65,state.z-f[2]*back+side[2]*offset];target=[state.x+f[0]*1.3,y+1.65,state.z+f[2]*1.3]}
+ else if(state.first){let pace=motionGait(),weight=ridePrefs.steady?0:clamp(state.speed/1.6,0,1)*clamp(1-state.air,0,1),step=weight*(.5-.5*cos(state.phase*(pace===3?1:2)))*[0,.035,.075,.105][pace],sway=weight*(.016*sin(state.phase)+state.roll*.72),chin=.012*sin(state.phase)*weight,back=-.52;eye=[state.x+f[0]*back+side[0]*sway,y+2.70*currentHorse().scale+step+chin,state.z+f[2]*back+side[2]*sway];target=[state.x+f[0]*18+side[0]*state.bend*.38,y+1.05*currentHorse().scale+step,state.z+f[2]*18+side[2]*state.bend*.38]}else{let back=(portrait?8.2:6.7)-Math.min(1,Math.abs(orbit))*(portrait?.6:1.35),offset=portrait?-3.0:-4.2;eye=[state.x-f[0]*back+side[0]*offset,y+3.65,state.z-f[2]*back+side[2]*offset];target=[state.x+f[0]*1.3,y+1.65,state.z+f[2]*1.3]}
  if(state.profile&&!state.first&&!state.dismounted){
    const radius=portrait?Math.max(7.5,2.7*canvas.clientHeight/canvas.clientWidth):4.65;
    const yaw=cameraYaw-.13;
@@ -1418,7 +1431,7 @@ function render(now){if(mobile&&now-last<32){requestAnimationFrame(render);retur
    if(state.first)target[1]+=grade*12;
    else {eye[1]-=grade*4.5;target[1]+=grade*2.4}
  }
- if(camX===null){[camX,camY,camZ]=eye}else{let a=1-Math.exp(-dt*(state.first?28:guideOn?12:19));camX=mix(camX,eye[0],a);camY=mix(camY,eye[1],a);camZ=mix(camZ,eye[2],a)}
+ if(camX===null){[camX,camY,camZ]=eye}else{let a=1-Math.exp(-dt*(state.first?28:guideOn?12:19));camX=mix(camX,eye[0],a);camY=mix(camY,eye[1],1-Math.exp(-dt*(state.air>.04?14:state.first?18:9)));camZ=mix(camZ,eye[2],a)}
  eye=[camX,camY,camZ];eye[1]=Math.max(eye[1],height(eye[0],eye[2])+1.5);
  janneFocus=state.started&&now<janneLookUntil&&(state.speed<.45||state.dismounted||state.paused)&&Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<18;
  if(janneFocus){
@@ -1698,9 +1711,8 @@ function syncHoofMedia(gesture=false){
  const active=soundOn&&state.started&&!document.hidden&&!previewActive;
  master.gain.setTargetAtTime(active?1:0,audio.currentTime,.055);
  const riding=active&&!mapOpen&&!state.paused&&!state.dismounted&&state.air<.06&&state.speed>.10;
- let g=state.gait;
- if(riding&&state.speed>0&&state.speed<2.1&&g>1)g=1;
- const rate=clamp(state.speed/(gaitSpeed[g]||1),.68,1.10);
+ const g=motionGait();
+ const rate=clamp(state.speed/(gaitSpeed[g]*currentHorse().scale*currentHorse().length),.72,1.22);
  for(let i=1;i<=3;i++){let name=gaitTracks[i],l=layers[name];if(!l)continue;
    l.src.playbackRate.setTargetAtTime(i===g?rate:1,audio.currentTime,.12);
    layerGain(name,riding&&i===g?hoofVolume*(.45+.40*clamp(state.speed/(gaitSpeed[g]||1),0,1)):0)
