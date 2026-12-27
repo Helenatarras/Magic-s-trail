@@ -1464,7 +1464,11 @@ function renderJanneUI(eye,target){
  const tag=$('#janneTag'),panel=$('#janneGreeting'),near=state.started&&Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<20;
  const finishOpen=!$('#finished').classList.contains('hidden'),pauseOpen=!$('#paused').classList.contains('hidden');
  panel.classList.toggle('hidden',!near||!welcomed||state.dismounted||state.gait>0||state.speed>.45||finishOpen||pauseOpen);
- if(!near||finishOpen||pauseOpen){tag.classList.add('hidden');return}
+ if(!panel.classList.contains('hidden')){
+   const label=janneFocus?'Till hästen':'Titta på Janne';
+   if($('#janneLook').textContent!==label)$('#janneLook').textContent=label;
+ }
+ if(!near||finishOpen||pauseOpen||mapOpen||!panel.classList.contains('hidden')){tag.classList.add('hidden');return}
  const forward=norm(sub(target,eye)),right=norm(cross(forward,[0,1,0])),up=cross(right,forward);
  const W=canvas.clientWidth,H=canvas.clientHeight,F=H/(2*Math.tan((W<H?70:60)*PI/360));
  const v=sub([JANNE.x,height(JANNE.x,JANNE.z)+2.02,JANNE.z],eye),d=dot(v,forward);
@@ -1964,7 +1968,7 @@ function render(now){
    // Cut to a clear ground-level view of the greeter, not through the horse's ears.
    let cx=JANNE.x-4.1,cz=JANNE.z+.25;
    eye=[cx,height(cx,cz)+1.75,cz];
-   target=[JANNE.x,height(JANNE.x,JANNE.z)+.98,JANNE.z];
+   target=[JANNE.x,height(JANNE.x,JANNE.z)+(canvas.clientHeight<410?1.54:.98),JANNE.z];
  }
  paintSky(eye,target,portrait);if(software){softRender(eye,target)}else{gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);const vp=matMul(perspective((portrait?70:60)*PI/180,canvas.width/canvas.height,.075,360),look(eye,target));setFrustum(vp);gl.uniformMatrix4fv(loc.vp,false,vp);gl.uniform3fv(loc.eye,eye);gl.uniform3fv(loc.fogColor,atmosphere.fog);gl.uniform3fv(loc.lightColor,atmosphere.light);gl.uniform1f(loc.waterTime,natureClock);gl.uniform3fv(loc.skyTop,atmosphere.top);gl.uniform3fv(loc.skyHorizon,atmosphere.horizon);gl.uniform3fv(loc.sunDir,atmosphere.sun);gl.uniform3fv(loc.moonDir,atmosphere.moon);gl.uniform1f(loc.nightAmount,atmosphere.night);gl.uniform1f(loc.rainStrength,rainAmount);gl.uniform1f(loc.groundWet,atmosphere.wet);
 gl.uniform1f(loc.clockTime,natureClock);
@@ -2088,7 +2092,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){stopJanneR
 $('#janneVoiceRemove').onclick=()=>{nativeJanne.pause();janneVoiceData='';janneAudioUnlocked=false;$('#janneVoiceFile').value='';try{localStorage.removeItem(JANNE_VOICE_KEY)}catch(_){}updateJanneRecording()};
 $('#janneVoiceTest').onclick=()=>speakJanne(true);
 $('#janneReplay').onclick=()=>speakJanne(true);
-$('#janneLook').onclick=()=>lookAtJanne();
+$('#janneLook').onclick=()=>{if(janneFocus){janneLookUntil=0;camX=null}else lookAtJanne()};
 $('#stableJanne').onclick=()=>{lookAtJanne();speakJanne(true)};
 $('#finishJanne').onclick=()=>{leaveFinish();lookAtJanne();speakJanne(true)};
 const previewPlayer=$('#soundPreview'),previewNames={walk:'Skritt',trot:'Trav',canter:'Galopp',forest:'Skog och fåglar – dag',night:'Skog – natt',leaves:'Vind och löv',rain:'Lätt regn',heavy:'Kraftigt regn',thunder:'Åska',land:'Landning',horse1:'Frustning',horse2:'Hästens andning',horse3:'Gnägga'};
