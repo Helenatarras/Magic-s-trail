@@ -22,7 +22,7 @@ void main(){
     q.y-=blade*(.16*bend+.36*smoothstep(18.,26.,distance(eye,p)));
   }
   col=c;
-  if(c.r>1.5){
+  if(c.r>1.5&&c.r<3.5){
     col.r-=2.;
     float pulse=sin(dot(p.xz,vec2(.16,.075))-wind*1.6)+.33*sin(wind*2.7+p.y*.41);
     q.xz+=windPower*vec2(.055,.026)*pulse;
@@ -46,9 +46,10 @@ uniform float waterMode,waterTime,nightAmount,rainStrength,groundWet;
 uniform vec2 mount, direction;
 uniform sampler2D paint,turf,canopy;
 uniform sampler2D treeReflection;
-uniform float poolCount;
+uniform float poolCount,lampPower;
+uniform vec3 yardLamp[5];
 uniform vec3 lakeColor;
-uniform float overcast,dawnMist,rainFront;
+uniform float overcast,dawnMist,rainFront,lunarPower;
 uniform vec3 hoofCenters[4];
 uniform float liftOff;
 varying float blade;
@@ -92,7 +93,10 @@ void main(){
   vec3 mist=fogColor;
   if(col.r<-.5&&col.b<=1.)src=vec3(1.,.785,.55)*col.b;
   if(terrain>1.5)src=vec3(.40,.54,.24)*col.r;
-  if(terrain>.5 && fog<.48){
+  if(col.r>5.5){
+    src.r-=6.;
+    src*=.95+.075*noise(pos.xz*1.6+pos.y*vec2(.55,1.3));
+  }else if(terrain>.5 && fog<.48&&col.r<3.5){
     vec2 p=pos.xz+pos.y*vec2(.46,.29);
     float broad=noise(p*.24);
     float patches=noise(p*1.52+clockTime*.035);
@@ -116,7 +120,8 @@ void main(){
     // Clouds cross pastures in the same direction as the moving banks.
     float field=noise((pos.xz-vec2(1.35,.63)*clockTime)*.016);
     float cover=smoothstep(.51,.68,field+.48*(overcast-.52));
-    vec2 shift=sunDir.xz*11./max(.39,sunDir.y);
+    vec3 source=mix(sunDir,moonDir,nightAmount);
+    vec2 shift=source.xz*11./max(.39,source.y);
     vec2 uv=pos.xz/960.+.5;
     float shade=texture2D(canopy,uv+shift/960.,.65).r;
     vec3 canopySample=texture2D(canopy,uv,1.3).rgb;
@@ -129,7 +134,7 @@ void main(){
       if(blade>-.5&&blade*wood>.28+.36*patches)discard;
     }
     float direct=(1.-nightAmount)*(1.-wet*.88);
-    float shadow=max(shade*.95,cover*.54)*direct;
+    float shadow=max(shade*.95,cover*.54)*(direct+.57*lunarPower);
     src*=mix(vec3(1.),vec3(.49,.65,.82),max(shadow,contact*.68));
     src*=mix(vec3(1.),vec3(1.15,.88,.69),direct*(1.-smoothstep(.0,.32,sunDir.y))*(1.-shadow));
     src=mix(src,src.brg*vec3(.5,.8,1.1),nightAmount*.32);
@@ -218,7 +223,7 @@ void main(){
    float sheen=pow(max(0.,dot(reflected,normalize(sunDir))),12.);
    float grain=noise(p*2.0+vec2(t*.22,-t*.12));
    float glitter=smoothstep(.30,.75,grain*.72+.14+.14*sin(a*2.3));
-   float moonshine=pow(max(0.,dot(reflected,normalize(moonDir))),90.)*nightAmount;
+   float moonshine=pow(max(0.,dot(reflected,normalize(moonDir))),130.)*lunarPower*(1.-tree);
    src+=sunVisible*(vec3(1.,.79,.52)*shine*(.20+.50*glitter)+skyHorizon*sheen*.09);
    src+=vec3(.39,.55,.72)*moonshine*.58;
   }
@@ -244,8 +249,32 @@ void main(){
     mistAmount=mix(mistAmount,1.,thick);
     mist=mix(mist,skyHorizon,.5*dawnMist);
   }
-  vec3 result=mix(src*light,mist,min(.98,mistAmount));
+  vec3 lit=src*light;
+  if(col.r>3.5&&col.r<5.5){
+    float lamp=step(4.5,col.r);
+    float sheen=smoothstep(-.16,.17,ray.y+.026*sin(pos.x*3.+pos.z*2.));
+    vec3 pane=vec3(.11,.14,.14)*light+mix(skyHorizon,skyTop,sheen)*(.09+.19*sheen);
+    vec3 warm=mix(vec3(1.,.61,.23),vec3(1.,.84,.49),1.-sheen);
+    lit=mix(mix(pane,vec3(.85,.76,.53)*light,lamp),mix(warm,vec3(1.,.95,.62),lamp),col.g*lampPower);
+  }else if(lampPower>.001&&abs(pos.x+14.)<30.&&abs(pos.z)<30.){
+    vec3 delta=(pos-yardLamp[0])*vec3(1.,.61,1.);
+    float d2=dot(delta,delta);
+    float pool=.76*exp(-d2*.125)+.51*exp(-d2*1.85);
+    for(int i=1;i<5;i++){
+      delta=pos-yardLamp[i];
+      pool+=.31*exp(-dot(delta,delta)*.32);
+    }
+    float gain=pool*lampPower;
+    lit=mix(lit,src*vec3(.96,.50,.16),min(1.,gain)) + gain*vec3(.38,.19,.05);
+  }
+  vec3 result=mix(lit,mist,min(.98,mistAmount));
   result+=vec3(1.,.59,.23)*veil*lowSun*smoothstep(.01,.39,fog)*.26;
+  if(nightAmount>.001){
+    float moonHaze=pow(max(0.,dot(ray,moonDir)),9.)*lunarPower;
+    result+=vec3(.047,.075,.126)*moonHaze*smoothstep(.04,.44,fog);
+    result+=vec3(.014,.023,.042)*nightAmount*(1.-mistAmount);
+    if(col.r<-.5&&col.b<=1.)result+=vec3(.035,.044,.055)*nightAmount*(1.-mistAmount);
+  }
   gl_FragColor=vec4(result,1.);
 }`;
 

@@ -28,7 +28,7 @@ function gradeAt(t){
  const a=phases[i],b=phases[i+1],u=(t-a[0])/(b[0]-a[0]),hour=mix(a[1],b[1],u)%48;
  let j=0;while(hour>skyGrades[j+1][0])j++;
  const f=smoothUnit((hour-skyGrades[j][0])/(skyGrades[j+1][0]-skyGrades[j][0]));
- return [...skyPalette[j].map((c,k)=>blend3(c,skyPalette[j+1][k],f)),mix(a[2],b[2],u)];
+ return [...skyPalette[j].map((c,k)=>blend3(c,skyPalette[j+1][k],f)),mix(a[2],b[2],u),hour];
 }
 function skyHash(i){let x=Math.sin(i*127.1+83.37)*43758.5453;return x-Math.floor(x)}
 // Clouds have fixed positions, sizes and distinct families. The whole field
@@ -39,7 +39,118 @@ const cloudBanks=Array.from({length:60},(_,i)=>{
  const radius=(210+distance*.105)*(0.72+skyHash(i*7+1)*.55);
  return {x:Math.sin(angle)*distance,z:Math.cos(angle)*distance,y:360+ring*160+skyHash(i*11)*220,r:radius,seed:skyHash(i*3+5),shape:skyHash(i*13+2)};
 });
-const stars=Array.from({length:520},(_,i)=>({a:skyHash(i*3+77)*(Math.PI*2),e:.12+skyHash(i*7+64)*1.25,b:.35+skyHash(i*11+23)*.65}));
+
+// Map Medvind's east/up/south vectors to the riding map's west/up/north.
+const rideAxes=([x,y,z])=>[-x,y,-z];
+let starList,galaxyBytes,moonPixels,bandCanvas,discCanvas,discKey;
+function readSkyArt(){
+ if(starList)return;
+ const data=atob(nightSky.stars),word=i=>data.charCodeAt(i)+256*data.charCodeAt(i+1);
+ starList=[];
+ for(let i=0;i<data.length;i+=6){
+  const ra=word(i)*TAU/65535,dec=(word(i+2)/65535-.5)*PI;
+  const mag=data.charCodeAt(i+4)/25-2,colour=data.charCodeAt(i+5)/80-.5;
+  const tint=colour>.96?'#ffdab2':colour>.38?'#fff5dc':'#c6e2ff';
+  starList.push([cos(dec)*cos(ra),cos(dec)*sin(ra),sin(dec),mag,tint]);
+ }
+ const bytes=raw=>Uint8Array.from(atob(raw),c=>c.charCodeAt(0));
+ galaxyBytes=bytes(nightSky.galaxy);moonPixels=bytes(nightSky.moonMap);
+ bandCanvas=document.createElement('canvas');
+ discCanvas=document.createElement('canvas');discCanvas.width=discCanvas.height=80;
+}
+function equatorial(dir,m){
+ const [x,y,z]=rideAxes(dir);
+ return [x*m[0]+y*m[3]+z*m[6],x*m[1]+y*m[4]+z*m[7],x*m[2]+y*m[5]+z*m[8]];
+}
+function galactic(dir){
+ const [x,y,z]=dir;
+ return [-.054876*x-.873437*y-.483835*z,.494109*x-.444830*y+.746982*z,-.867666*x-.198076*y+.455984*z];
+}
+function paintGalaxy(frame,night,rain,moonlight){
+ const {W,H,F,horizon,forward,right,up,m}=frame;
+ const visibility=smoothUnit((night-.46)/.54)*(1-rain)*(1-.53*moonlight);
+ if(visibility<.01)return;
+ const w=mobile?96:144,h=Math.ceil(clamp(horizon,0,H)*w/W);
+ if(h<1)return;
+ if(bandCanvas.width!==w||bandCanvas.height!==h){bandCanvas.width=w;bandCanvas.height=h}
+ const g=bandCanvas.getContext('2d'),img=g.createImageData(w,h);
+ const a=galactic(equatorial(forward,m)),b=galactic(equatorial(right,m)),c=galactic(equatorial(up,m));
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+  const u=((i+.5)*W/w-W*.5)/F,v=(H*.5-(j+.5)*W/w)/F;
+  const z=(a[2]+b[2]*u+c[2]*v)/Math.sqrt(1+u*u+v*v);
+  if(Math.abs(z)>.64)continue;
+  const lon=Math.atan2(a[1]+b[1]*u+c[1]*v,a[0]+b[0]*u+c[0]*v)/TAU;
+  const x=Math.floor(((lon+1)%1)*320),y=Math.floor((.5+Math.asin(z)*2.25/PI)*72);
+  const k=2*(x+y*320),warm=galaxyBytes[k+1]/255;
+  const level=(galaxyBytes[k]/255)**2*visibility*smoothUnit((h-j)*W/w/F*4);
+  const n=4*(i+j*w);
+  img.data[n]=level*(66+44*warm);img.data[n+1]=level*85;
+  img.data[n+2]=level*(124-60*warm);img.data[n+3]=255;
+ }
+ g.putImageData(img,0,0);
+ skyCtx.save();skyCtx.globalCompositeOperation='lighter';
+ skyCtx.drawImage(bandCanvas,0,0,W,h*W/w);skyCtx.restore();
+}
+function moonDisc(s,right,up){
+ const sun=rideAxes(s.toSun),moon=rideAxes(s.moon);
+ const xAxis=norm(cross(moon,[0,1,0])),yAxis=cross(xAxis,moon);
+ const sx=dot(sun,xAxis),sy=dot(sun,yAxis),sz=-dot(sun,moon);
+ const key=[sx,sy,sz].map(v=>Math.round(v*100)).join('/');
+ if(discKey!==key){
+  const g=discCanvas.getContext('2d'),img=g.createImageData(80,80);
+  for(let j=0;j<80;j++)for(let i=0;i<80;i++){
+   const x=(i+.5)/40-1,y=1-(j+.5)/40,r=x*x+y*y;
+   if(r>1)continue;
+   const shade=x*sx+y*sy+Math.sqrt(1-r)*sz;
+   const light=smoothUnit((shade+.015)*17);
+   const albedo=moonPixels[i+(79-j)*80],value=light*(albedo*.87+61),n=(i+80*j)*4;
+   img.data[n]=value+13;img.data[n+1]=value+23;img.data[n+2]=value*.92+47;img.data[n+3]=255;
+  }
+  g.putImageData(img,0,0);discKey=key;
+ }
+ return Math.atan2(-dot(xAxis,up),dot(xAxis,right));
+}
+function firmament(s,frame,night,rain,moonP){
+ const {W,H,F,horizon,forward,right,up,m}=frame;
+ readSkyArt();
+ paintGalaxy(frame,night,rain,atmosphere.moonlight);
+ const intensity=night*(1-.98*rain);
+ const a=equatorial(forward,m),b=equatorial(right,m),c=equatorial(up,m);
+ function star(d,x,y,mag,tint){
+  if(d<.05)return;
+  const u=W*.5+x*F/d,v=H*.5-y*F/d;
+  if(u<0||u>W||v<0||v>horizon)return;
+  const radius=mag<1.6?1.8:mag<3.4?1.25:.95;
+  const strength=intensity*clamp(1.32-.192*mag,.17,1)*smoothUnit((horizon-v)/(.11*F));
+  skyCtx.globalAlpha=strength;skyCtx.fillStyle=tint;
+  skyCtx.fillRect(u-radius*.5,v-radius*.5,radius,radius);
+  if(mag<1.25){
+   skyCtx.globalAlpha=strength*.27;
+   skyCtx.fillRect(u-2.7,v-.4,5.4,.8);skyCtx.fillRect(u-.4,v-2.7,.8,5.4);
+  }
+ }
+ for(const [x,y,z,mag,tint] of starList){
+  const d=x*a[0]+y*a[1]+z*a[2];
+  if(d>.05)star(d,x*b[0]+y*b[1]+z*b[2],x*c[0]+y*c[1]+z*c[2],mag,tint);
+ }
+ for(const planet of s.planets){
+  const v=rideAxes(planet.direction);
+  star(dot(v,forward),dot(v,right),dot(v,up),planet.magnitude,planet.name==='Mars'?'#ffb48e':'#ffedcd');
+ }
+ skyCtx.globalAlpha=1;
+ if(!moonP||atmosphere.moon[1]<-.04)return;
+ const [x,y]=moonP;
+ if(x<-.2*W||x>W*1.2||y<-.2*H||y>H)return;
+ const radius=F*s.radius*5.25*(1+.45*(1-smoothUnit(atmosphere.moon[1]/.45)));
+ const power=atmosphere.moonlight;
+ skyGlow(x,y,radius*6,'rgba(169,203,255,ALPHA)',power*.23);
+ skyGlow(x,y,radius*1.7,'rgba(211,228,255,ALPHA)',power*.34);
+ const angle=moonDisc(s,right,up);
+ skyCtx.save();skyCtx.translate(x,y);skyCtx.rotate(angle);
+ skyCtx.globalAlpha=night*(1-rain*.94)*smoothUnit((atmosphere.moon[1]+.04)/.065);
+ skyCtx.drawImage(discCanvas,-radius,-radius,2*radius,2*radius);
+ skyCtx.restore();
+}
 const skyRgb=c=>'rgb('+c.map(v=>Math.round(clamp(v,0,1)*255)).join(',')+')';
 function skyDirection(bearing,elevation){let c=cos(elevation);return [sin(bearing)*c,sin(elevation),cos(bearing)*c]}
 function skyProject(v,forward,right,up,F,W,H){let d=dot(v,forward);return d>.03?[W*.5+dot(v,right)*F/d,H*.5-dot(v,up)*F/d,d]:null}
@@ -137,7 +248,7 @@ function paintSky(eye,target,portrait){
  // screens, avoiding extra fill cost on phones while remaining smooth.
  let ratio=Math.min(mobile?.75:1,950/Math.max(1,canvas.width)),W=Math.max(2,Math.round(canvas.width*ratio)),H=Math.max(2,Math.round(canvas.height*ratio));
  if(skyCanvas.width!==W||skyCanvas.height!==H){skyCanvas.width=W;skyCanvas.height=H}
- let day=natureClock%1200,[top,middle,horizon,deep,sea,light,base,body,edge,elevation]=gradeAt(day),cloudiness=clamp(atmosphere.cover,0,1),rain=clamp(rainAmount,0,1);
+ let day=natureClock%1200,[top,middle,horizon,deep,sea,light,base,body,edge,elevation,hour]=gradeAt(day),cloudiness=clamp(atmosphere.cover,0,1),rain=clamp(rainAmount,0,1);
  let night=smoothUnit((-elevation+.04)/.32),twilight=(1-night)*Math.exp(-Math.abs(elevation)*5.5),overcast=clamp((cloudiness-.52)*.65+rain*.34,0,.72);
  const storm=stormLevel(),charge=natureClock%38;
  const flash=storm*Math.exp(-((charge-19)**2)/.14);
@@ -160,7 +271,13 @@ function paintSky(eye,target,portrait){
  atmosphere.top=top;atmosphere.horizon=horizon;atmosphere.night=night;
  atmosphere.light=blend3(light,blend3([.76,.79,.80],[.43,.49,.59],night),overcast*.83).map(v=>v*(1-.18*storm+.22*flash));
  atmosphere.fog=blend3(horizon,blend3([.65,.69,.66],[.12,.17,.27],night),.37);
- let sunAngle=2.15+(day-350)*TAU/1200,sun=skyDirection(sunAngle,elevation),moon=skyDirection(sunAngle+PI,-elevation*.8+.09);
+ let sunAngle=2.15+(day-350)*TAU/1200,sun=skyDirection(sunAngle,elevation),moon;
+ const heavens=nightSky.skyAt(nightSky.skyDays(15+Math.floor(natureClock/1200),hour));
+ moon=rideAxes(heavens.moon);
+ const lunar=night*smoothUnit((heavens.lit-.02)/.83)*smoothUnit((moon[1]+.015)/.14)*(1-.83*rain);
+ atmosphere.moonlight=lunar;
+ atmosphere.light=atmosphere.light.map((v,i)=>v+lunar*[.064,.092,.13][i]);
+ atmosphere.fog=blend3(atmosphere.fog,[.16,.27,.46],.3*lunar);
  atmosphere.sun=sun;atmosphere.moon=moon;
  const forward=norm(sub(target,eye)),right=norm(cross(forward,[0,1,0])),up=cross(right,forward),F=H/(2*Math.tan((portrait?70:60)*PI/360));
  atmosphere.crosswind=dot(right,[.9,0,.42]);
@@ -171,9 +288,7 @@ function paintSky(eye,target,portrait){
  skyCtx.fillStyle=g;skyCtx.fillRect(0,0,W,H);
  let sunP=skyProject(sun,forward,right,up,F,W,H),moonP=skyProject(moon,forward,right,up,F,W,H);
  if(sunP&&sunP[0]>-W&&sunP[0]<2*W){let x=sunP[0],y=sunP[1],visible=(1-smoothUnit((-elevation+.015)/.08))*(1-rain*.8);skyGlow(x,y,H*(.28+twilight*.15),'rgba(255,176,112,ALPHA)',visible*(.10+twilight*.23));skyGlow(x,y,H*.075,'rgba(255,233,174,ALPHA)',visible*.33);if(elevation>-.025){skyCtx.globalAlpha=visible*.94;skyCtx.fillStyle='#fff0c1';skyCtx.beginPath();skyCtx.arc(x,y,Math.max(3,H*.023),0,TAU);skyCtx.fill();skyCtx.globalAlpha=1}}
- if(night>.01){skyCtx.fillStyle='#e6edff';for(const star of stars){let p=skyProject(skyDirection(star.a,star.e),forward,right,up,F,W,H);if(!p||p[0]<0||p[0]>W||p[1]<0||p[1]>horizonY)continue;skyCtx.globalAlpha=night*(1-rain*.85)*star.b*.82;let size=star.b>.86?1.7:1;skyCtx.fillRect(p[0],p[1],size,size)}skyCtx.globalAlpha=1;
-  if(moonP&&moon[1]>0){let x=moonP[0],y=moonP[1],alpha=night*(1-rain*.8);skyGlow(x,y,H*.09,'rgba(182,207,255,ALPHA)',alpha*.24);skyCtx.globalAlpha=alpha*.94;skyCtx.fillStyle='#e8eeed';skyCtx.beginPath();skyCtx.arc(x,y,Math.max(3,H*.019),0,TAU);skyCtx.fill();skyCtx.globalAlpha=1}
- }
+ if(night>.01)firmament(heavens,{W,H,F,horizon:horizonY,forward,right,up,m:heavens.matrix},night,rain,moonP);
  // Far layers first. Wrap the wind in world space with a soft boundary.
  const visible=[],wrap=v=>v-12000*Math.floor((v+6000)/12000);
  for(const bank of cloudBanks){

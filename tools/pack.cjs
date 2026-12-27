@@ -26,6 +26,7 @@ for(const [file,b64] of Object.entries(${JSON.stringify(tracks)})){
 }
 for(const el of document.querySelectorAll('[data-asset]'))el[el.tagName==='A'?'href':'src']=offlineFiles[el.dataset.asset];
 `;
+// Keep script order identical to the web edition, including the sky modules.
 let injected=false;
 html=html.replace(/<script src="([\w-]+\.js)(?:\?[^"]*)?"><\/script>/g,(_,name)=>{
  const prelude=injected?'':'<script>'+assets+'</script>';
