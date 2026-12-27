@@ -48,7 +48,7 @@ uniform sampler2D paint,turf,canopy;
 uniform sampler2D treeReflection;
 uniform float poolCount;
 uniform vec3 lakeColor;
-uniform float overcast,dawnMist,rainFront;
+uniform float overcast,dawnMist,rainFront,lunarPower;
 varying float blade;
 // Keep meadow paint continuous between the blades and the grass below.
 vec3 meadowPaint(vec2 p,float field,float patchTone,float damp,float time){
@@ -114,7 +114,8 @@ void main(){
     // Clouds cross pastures in the same direction as the moving banks.
     float field=noise((pos.xz-vec2(1.35,.63)*clockTime)*.016);
     float cover=smoothstep(.51,.68,field+.48*(overcast-.52));
-    vec2 shift=sunDir.xz*11./max(.39,sunDir.y);
+    vec3 source=mix(sunDir,moonDir,nightAmount);
+    vec2 shift=source.xz*11./max(.39,source.y);
     vec2 uv=pos.xz/960.+.5;
     float shade=texture2D(canopy,uv+shift/960.,.65).r;
     vec3 canopySample=texture2D(canopy,uv,1.3).rgb;
@@ -127,7 +128,7 @@ void main(){
       if(blade>-.5&&blade*wood>.28+.36*patches)discard;
     }
     float direct=(1.-nightAmount)*(1.-wet*.88);
-    float shadow=max(shade*.95,cover*.54)*direct;
+    float shadow=max(shade*.95,cover*.54)*(direct+.57*lunarPower);
     src*=mix(vec3(1.),vec3(.49,.65,.82),max(shadow,contact*.68));
     src*=mix(vec3(1.),vec3(1.15,.88,.69),direct*(1.-smoothstep(.0,.32,sunDir.y))*(1.-shadow));
     src=mix(src,src.brg*vec3(.5,.8,1.1),nightAmount*.32);
@@ -194,7 +195,7 @@ void main(){
    float sheen=pow(max(0.,dot(reflected,normalize(sunDir))),12.);
    float grain=noise(p*2.0+vec2(t*.22,-t*.12));
    float glitter=smoothstep(.30,.75,grain*.72+.14+.14*sin(a*2.3));
-   float moonshine=pow(max(0.,dot(reflected,normalize(moonDir))),90.)*nightAmount;
+   float moonshine=pow(max(0.,dot(reflected,normalize(moonDir))),130.)*lunarPower*(1.-tree);
    src+=sunVisible*(vec3(1.,.79,.52)*shine*(.20+.50*glitter)+skyHorizon*sheen*.09);
    src+=vec3(.39,.55,.72)*moonshine*.58;
   }
@@ -222,6 +223,12 @@ void main(){
   }
   vec3 result=mix(src*light,mist,min(.98,mistAmount));
   result+=vec3(1.,.59,.23)*veil*lowSun*smoothstep(.01,.39,fog)*.26;
+  if(nightAmount>.001){
+    float moonHaze=pow(max(0.,dot(ray,moonDir)),9.)*lunarPower;
+    result+=vec3(.047,.075,.126)*moonHaze*smoothstep(.04,.44,fog);
+    result+=vec3(.014,.023,.042)*nightAmount*(1.-mistAmount);
+    if(col.r<-.5&&col.b<=1.)result+=vec3(.035,.044,.055)*nightAmount*(1.-mistAmount);
+  }
   gl_FragColor=vec4(result,1.);
 }`;
 
