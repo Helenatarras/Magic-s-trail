@@ -2,6 +2,8 @@
 
 Rid med Helena i Toarp utanför Ängelholm. Följ skogsstigarna, välj en utflykt på kartan eller ta dig runt hinderbanan och hem till Janne.
 
+[Nattprovet i Toarp](docs/NATTPROV.md) beskriver sparningarna, de verifierade spelversionerna, hur man upprepar provritter och vad som återstår på fysisk telefon.
+
 ## Utveckla spelet lokalt
 
 Spelet är byggt med HTML, CSS och JavaScript och behöver ingen paketinstallation. Klona projektet, öppna terminalen i projektmappen och kör:
@@ -49,12 +51,14 @@ Tryck Hoppa eller mellanslag inom 18 meter med stighjälp eller 12 meter när du
 - `node tests/journey.cjs` rider en hel runda i normal takt med hopphjälp. Med `--benchmark` mäts tre starter på ungefär en minut vardera. Lägg till `--desktop` för datorstorlek.
 - `node tests/modes.cjs`, `node tests/recovery.cjs` och `node tests/touch.cjs` kontrollerar bland annat sparplatser, äldre ritter, avbrott och två fingrar samtidigt.
 - `node tests/outings.cjs --all` provar 72 färdvägar. `node tests/daytrip.cjs` kontrollerar en utflykt till dammen och hem i normal fart.
+- `node tests/journal.cjs` rider i verklig tid med Qimra till alla åtta platser och hem. `node tests/long-ride.cjs` rider sex varv på hinderbanan i samma session. Avsätt ungefär en timme för sex varv.
 - `node tests/takeoff.cjs` jämför avstamp och landningar vid tre bildfrekvenser. `node tests/contact.cjs` mäter hovkontakt i sväng och backe.
 - `node tests/photo.cjs` och `node tests/backup.cjs` kontrollerar fotografier och sparfiler. Sätt miljövariabeln `GAME` till sökvägen till en fristående HTML-fil för att prova den.
 - `node tests/rescue.cjs` provar lagringsfel och två samtidiga flikar. `node tests/background.cjs` provar avbrott och återkomst.
 - `node tests/ride-home.cjs` rider i verklig tid, provar ett missat hopp och byter mellan två pågående turer. Testet fortsätter hela vägen hem. Avsätt minst tio minuter. `node tests/care.cjs` provar att klappa hästarna.
 - `node tests/keys.cjs`, `node tests/layout.cjs` och `node tests/result.cjs` provar tangentbord, åtkomliga reglage och målgång på olika skärmstorlekar.
 - `node tests/sound-check.cjs`, `node tests/footfalls.cjs` och `node tests/mix.cjs` kontrollerar uppspelning, hovslag och ljudnivåer. Lyssna även på den tänkta enheten.
+- `node tests/nature-audio.cjs Magics-Trail.html` provar uppspelning vid tidigt byte av ljudläge, sex delade naturljud och uppspelning utan nät. `node tests/loops.cjs Magics-Trail.html` jämför stereoövergångarna med en referens.
 - `node tests/motion.cjs` mäter hovarnas rörelse i markkontakt under en sekund rakt fram per häst och gångart. `node tests/visibility.cjs` jämför fem renderade vyer med och utan bortsortering av geometri utanför bilden.
 - `node tools/portraits.cjs` återskapar hästporträtten från spelets 3D-modeller. Bygg sedan om den fristående filen och kontrollera den med `node tests/offline.cjs`.
 
