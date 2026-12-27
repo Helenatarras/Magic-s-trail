@@ -1215,7 +1215,12 @@ function beginTargetJump(o){
  // Centre the crossing within the flags, including when a late press needs a small step back.
  const offset=clamp(lateral(o,state.x,state.z),-Math.min(.7,o.width-.50),Math.min(.7,o.width-.50));
  const point=d=>[o.x+o.ux*offset+o.nx*d,o.z+o.uz*offset+o.nz*d];
- const start=point(sign*extent),end=point(-sign*extent);
+ // Ride straight into the arc when already on line. A moving horse should
+ // never have to slow to a walk to cover the last few centimetres.
+ const approach=sign*longitudinal(o,state.x,state.z);
+ const rolling=state.speed>1&&approach>=extent-.045&&approach<=extent+.46&&
+   Math.abs(lateral(o,state.x,state.z)-offset)<.08;
+ const start=rolling?[state.x,state.z]:point(sign*extent),end=point(-sign*extent);
  if(fenceCrossing(state.x,state.z,...start)||fenceCrossing(...start,...end)){
   pendingJump=null;state.speed=0;selectGait(0);showHint('Staket i vägen — rid till en öppning',3200);return;
  }
@@ -1259,17 +1264,25 @@ function stepTargetJump(dt){
   if(t===1){p.phase='flight';p.time=0;showHint('Hopp!',1200)}
   return
  }
- const t=clamp(p.time/p.duration,0,1);p.progress=t;
+ const t=p.time>=p.duration-1e-9?1:clamp(p.time/p.duration,0,1);p.progress=t;
  const oldX=state.x,oldZ=state.z;
  state.x=mix(p.start[0],p.end[0],t);state.z=mix(p.start[1],p.end[1],t);state.heading=p.heading;
  state.speed=Math.hypot(p.end[0]-p.start[0],p.end[1]-p.start[1])/p.duration;
  state.distance+=Math.hypot(state.x-oldX,state.z-oldZ);
- // A broad arc gives both forelegs and hind legs sufficient time and clearance.
- state.air=p.height*Math.pow(Math.max(0,sin(PI*t)),.72);
+ // A parabola gives a finite takeoff velocity and constant acceleration.
+ state.air=4*p.height*t*(1-t);
  state.phase+=dt*4;
  if(t>=.50)p.crossed=true;
  if(t===1){
   state.air=0;jumpPlan=null;state.strideGait=state.gait||1;state.speed=gaitSpeed[state.gait];trailChoice=null;
+  // Carry the unused fraction of the frame into the first ground stride.
+  const stride=state.speed*clamp(p.time-p.duration,0,dt);
+  if(stride>0){
+   const x=state.x+sin(p.heading)*stride,z=state.z+cos(p.heading)*stride;
+   if(allowedMove(state.x,state.z,x,z)&&!fenceCrossing(state.x,state.z,x,z)&&!encounterBlocked(x,z)){
+    state.x=x;state.z=z;state.distance+=stride;
+   }
+  }
   // Award only at the landing, beyond the full obstacle and the horse's hindquarters.
   if(p.crossed&&longitudinal(p.o,state.x,state.z)*p.sign<=-(p.o.depth+HORSE_CLEARANCE-.02)){
     if(freeRide){praiseJump();showHint("Fint hopp, "+horseName()+"!",1500);saveRide()}else if(!p.o.done)award(p.o);else{praiseJump();notice('Hela hindret klarat igen!');showHint('Bra landning!',1200)}
@@ -1583,7 +1596,10 @@ function update(dt){
  if(pendingJump&&(!next||next.o!==pendingJump)){pendingJump=null;timingId=null}
  if(!freeRide&&ridePrefs.auto&&next&&next.distance<=10&&state.gait&&jumpTime<0&&!pendingJump)jump(true);
  if(!jumpPlan&&next&&(guideOn||pendingJump||Math.abs(lateral(next.o,state.x,state.z))<next.o.width)&&Math.abs(longitudinal(next.o,state.x,state.z))<=next.o.depth+HORSE_CLEARANCE+.25&&jumpTime<0){
-   if(pendingJump===next.o)beginTargetJump(next.o);
+   if(pendingJump===next.o){
+     beginTargetJump(next.o);
+     if(jumpPlan)stepTargetJump(dt);
+   }
    else if(state.gait>0&&state.speed>.15){state.speed=0;selectGait(0);showHint(freeRide?'Styr runt eller välj Hoppa':horseName()+' väntar framför '+next.o.name.toLowerCase()+' — tryck Hoppa',4000);updateCourseHUD()}
  }
  if(!jumpPlan&&state.speed>.035){
