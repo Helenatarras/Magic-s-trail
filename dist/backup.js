@@ -1,6 +1,7 @@
 'use strict';
-// Only the two ride slots and the shared journal are portable. The player
-// opens this panel from the title, so no in-progress autosave can race it.
+// The title menu handles imports. A failed in-game save can also export the
+// current ride directly from memory, without reading or overwriting a slot.
+let offerRideFile;
 (()=>{
  const panel=$('#backupPanel'),file=$('#backupFile'),review=$('#backupReview');
  const status=$('#backupStatus'),apply=$('#backupApply');
@@ -60,12 +61,40 @@
  };
  $('#backupClose').onclick=()=>panel.close();
  panel.onclose=clear;
+ function download(data){
+   const link=document.createElement('a');
+   const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+   link.href=url;link.download='Magics-Trail-'+new Date().toISOString().slice(0,10)+'.json';
+   link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+ }
+ offerRideFile=where=>{
+   const get=document.createElement('button'),exit=document.createElement('button');
+   const note=document.createElement('span');
+   get.type=exit.type='button';
+   get.className=exit.className='pause-action';
+   get.textContent='Hämta den här turen som fil';
+   exit.textContent='Till start utan att spara';
+   note.textContent=(saveIssue||'Utflyktsboken kunde inte sparas.')+' Du kan fortsätta rida eller hämta en kopia.';
+   where.replaceChildren(note,get,exit);
+   get.onclick=()=>{
+     if(!state.started||jumpPlan||jumpTime>=0||state.air>.05)return;
+     try{
+       const data={format,free:null,adventure:null,journal:journal(ridePrefs)};
+       data[freeRide?'free':'adventure']=ride(currentRide(),freeRide);
+       download(data);
+       note.textContent='Kontrollera att filen har hämtats. Läs in den under Sparade turer på startskärmen.';
+     }catch{note.textContent='Kunde inte skapa en fil. Fortsätt rida och försök spara igen.'}
+   };
+   exit.onclick=()=>{
+     if(!confirm('Lämna turen utan att spara på enheten? Ändringar som saknar en filkopia kan gå förlorade.'))return;
+     state.started=false;location.reload();
+   };
+   get.focus();
+   where.scrollIntoView({block:'nearest'});
+ };
  $('#backupExport').onclick=()=>{
    try{
-     const data=local(),link=document.createElement('a');
-     const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
-     link.href=url;link.download='Magics-Trail-'+new Date().toISOString().slice(0,10)+'.json';
-     link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+     download(local());
      status.textContent='Kopian är klar för hämtning.';
    }catch{status.textContent='Det gick inte att skapa kopian.'}
  };

@@ -2640,7 +2640,22 @@ if(Number.isFinite(ridePrefs.hoofVolume))hoofVolume=clamp(ridePrefs.hoofVolume,0
 $('#natureVolume').value=Math.round(natureVolume*100);
 $('#hoofVolume').value=Math.round(hoofVolume*100);
 if(ridePrefs.audioMode==='native')useNativeMode(false);else useLayeredMode();
-function storePrefs(){try{localStorage.setItem('mt-prefs-v1',JSON.stringify(ridePrefs))}catch{}}
+function storePrefs(){
+ try{
+   // Another tab may have discovered a place or finished a round since boot.
+   let previous;
+   try{previous=JSON.parse(localStorage.getItem('mt-prefs-v1'))}catch{}
+   if(previous){
+     const visits=Array.isArray(previous.visited)?previous.visited.filter(name=>places.some(p=>p[2]===name)):[];
+     ridePrefs.visited=[...new Set([...visits,...ridePrefs.visited])];
+     if(previous.firstVisit)ridePrefs.firstVisit={...ridePrefs.firstVisit,...previous.firstVisit};
+     for(const key of ['first','triple','all'])if(previous[key]===true)ridePrefs[key]=true;
+     for(const key of ['best','rounds'])if(Number.isSafeInteger(previous[key]))ridePrefs[key]=Math.max(ridePrefs[key],previous[key]);
+   }
+   localStorage.setItem('mt-prefs-v1',JSON.stringify(ridePrefs));
+   return true;
+ }catch{return false}
+}
 function rideTime(t){return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')}
 function performanceSummary(){
  const time=rideTime(elapsed)+' i rörelse';
@@ -2675,7 +2690,31 @@ for(const option of ['auto','steady']){
 updateStats();
 const ADVENTURE_KEY='magic-trail-ride-v11', FREE_KEY='magic-trail-free-v1';
 let RIDE_KEY=ADVENTURE_KEY;
-function saveRide(){if(!state.started||jumpPlan||jumpTime>=0||state.air>.05)return false;try{localStorage.setItem(RIDE_KEY,JSON.stringify({excursionGoal:freeRide?excursionGoal:'',guideOn,elapsed,chain,bonus,accurate,horse:horseKey,x:state.x,z:state.z,heading:state.heading,first:state.first,profile:!!state.profile,finished:state.finished,dismounted:state.dismounted,done:course.filter(o=>o.done).map(o=>o.id)}));return true}catch(e){return false}}
+let lastRideText,saveIssue='';
+function currentRide(){
+ return {excursionGoal:freeRide?excursionGoal:'',guideOn,elapsed,chain,bonus,accurate,horse:horseKey,
+   x:state.x,z:state.z,heading:state.heading,first:state.first,profile:!!state.profile,
+   finished:state.finished,dismounted:state.dismounted,done:course.filter(o=>o.done).map(o=>o.id)};
+}
+function rideText(){
+ try{return localStorage.getItem(RIDE_KEY)}catch{return undefined}
+}
+function saveRide(){
+ if(!state.started||jumpPlan||jumpTime>=0||state.air>.05)return false;
+ let issue='';
+ try{
+   const before=localStorage.getItem(RIDE_KEY);
+   const text=JSON.stringify(currentRide());
+   if(before!==lastRideText&&before!==text)issue='En annan flik har ändrat turen.';
+   else{
+     if(text!==before)localStorage.setItem(RIDE_KEY,text);
+     lastRideText=text;
+   }
+ }catch{issue='Ridturen kunde inte sparas på denna enhet.'}
+ if(issue&&issue!==saveIssue)notice(issue+' Välj Spara i menyn för en filkopia.');
+ saveIssue=issue;
+ return !issue;
+}
 let savedRide=null;
 function readRide(key){
  try{
@@ -2702,6 +2741,7 @@ function startLabels(){
 function chooseMode(free){
  freeRide=free;
  RIDE_KEY=free?FREE_KEY:ADVENTURE_KEY;
+ lastRideText=rideText();
  savedRide=readRide(RIDE_KEY);
  document.body.classList.toggle('free-ride',free);
  for(const btn of document.querySelectorAll('[data-ride]')){
@@ -2727,8 +2767,8 @@ window.addEventListener('pagehide',saveRide);document.addEventListener('visibili
 function saveAndExit(statusSelector){
  const status=$(statusSelector);
  if(jumpPlan||state.air>.05){status.textContent='Fortsätt rida tills hästen har landat, pausa igen och spara.';return}
- if(!saveRide()){status.textContent='Ridturen kunde inte sparas på denna enhet. Du kan fortsätta rida och försöka igen.';return}
- state.started=false;state.paused=true;const mute=ridePrefs.mute;setSound(false);ridePrefs.mute=mute;storePrefs();location.reload();
+ if(!saveRide()||!storePrefs()){offerRideFile(status);return}
+ state.started=false;state.paused=true;location.reload();
 }
 function switchHorseAtStable(){
  const status=$('#pauseActionStatus');
@@ -2751,6 +2791,11 @@ $('#stableHorse').onchange=()=>{if(state.dismounted){setHorse($('#stableHorse').
 $('#startHome').onclick=()=>beginRide(true);
 $('#start').onclick=()=>beginRide(false);
 function beginRide(newRide){
+ if(rideText()!==lastRideText){
+   chooseMode(freeRide);
+   $('#record').textContent='Turen har ändrats i en annan flik. Kontrollera valet och tryck igen.';
+   return;
+ }
  if(savedRide&&(newRide||horseKey!==savedRide.horse)){
    if(!confirm('Ersätt '+(freeRide?'den fria turen':'äventyret')+' med en ny tur på '+horseName()+'? Det andra spelläget påverkas inte.'))return;
    savedRide=null;leftFarm=false;welcomed=false;
@@ -2772,7 +2817,10 @@ $('#finishDismount').onclick=()=>setDismounted(true);
 $('#finishNew').onclick=()=>resetCourse();
 $('#stableDismount').onclick=()=>{if(state.speed<.42&&!jumpPlan&&Math.hypot(state.x-FINISH.x,state.z-FINISH.z)<3.2)setDismounted(true)};
 $('#mountAgain').onclick=()=>{janneLookUntil=0;$('#stableActionStatus').textContent='';setDismounted(false);$('#place').textContent=horseName()+' · Vid stallet';showHint('Sitt upp och välj gångart')};
-$('#dismountNew').onclick=()=>resetCourse();
+$('#dismountNew').onclick=()=>{
+ if(!state.finished&&score&&!confirm('Börja om och nollställa dina '+score+' poäng?'))return;
+ resetCourse();
+};
 $('#excursion').onchange=e=>{
  chooseOuting(e.target.value);
  $('#excursionNote').textContent=excursionGoal?'Pilen visar riktningen. Med stighjälp följer hästen den blå vägen runt hinder och stannar vid målet.':'Välj ett utflyktsmål för att visa riktning och avstånd.';
@@ -2780,7 +2828,7 @@ $('#excursion').onchange=e=>{
 };
 $('#saveExit').onclick=()=>saveAndExit('#pauseActionStatus');
 $('#finishFree').onclick=()=>{
- if(!saveRide()){$('#finishActionStatus').textContent='Det gick inte att spara äventyret. Försök igen.';return}
+ if(!saveRide()||!storePrefs()){offerRideFile($('#finishActionStatus'));return}
  // Return to the picker to preserve any existing free ride.
  location.hash='utflykt';state.started=false;location.reload();
 };
