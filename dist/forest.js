@@ -123,7 +123,10 @@ void main(){
   if(lettering)src=texture2D(paint,col.xy).rgb;
   vec3 light=lightColor;
   vec3 mist=fogColor;
-  if(col.r<-.5&&col.b<=1.)src=vec3(1.,.785,.55)*col.b;
+  float gravelMargin=0.;
+  float road=1.-step(-1.5,col.r);
+  vec3 trackColor=mix(vec3(1.,.785,.55),vec3(1.,.95,.84),road);
+  if(col.r<-.5&&col.b<=1.)src=trackColor*col.b;
   if(terrain>1.5)src=vec3(.40,.54,.24)*col.r;
   if(leaf>.5){
     // Coarse painted clusters and sunlit flecks are anchored to the
@@ -159,14 +162,19 @@ void main(){
     float sun=smoothstep(.34,.72,broad*.65+patches*.35);
     if(col.r<-.5&&col.b<=1.){
       float grit=noise(p*13.);
-      float offset=abs(col.g+.074*(patches-.5));
-      float shoulder=smoothstep(.70,1.04,offset+.24*(grit-.5)+.22*(patches-.5));
+      // Keep soil and stones fixed. Wind and cloud light change independently.
+      float verge=noise(pos.xz*2.35);
+      float offset=abs(col.g+.085*(verge-.5));
+      float side=offset+.20*(grit-.5)+.14*(verge-.5);
+      float shoulder=smoothstep(.66+.055*road,.99,side);
+      gravelMargin=max(shoulder,smoothstep(.88,.99,abs(col.g)));
+      if(gravelMargin>.985)discard;
       float worn=1.-smoothstep(.06,.32,abs(offset-.46));
       float gravel=smoothstep(.74,.87,grit)*.095*(1.-smoothstep(.04,.16,fog));
-      vec3 soil=vec3(1.,.785,.55)*col.b*(.89+.14*worn+.1*broad+.11*(grit-.5))+gravel;
+      vec3 soil=trackColor*col.b*(.89+.14*worn+.1*broad+.11*(grit-.5))+gravel;
       float puddle=smoothstep(.62,.85,broad*.63+patches*.37)*groundWet*worn;
       soil=mix(soil*.99,skyHorizon*.74,puddle*.63);
-      src=mix(soil,meadowPaint(pos.xz,noise(pos.xz*.052),noise(pos.xz*.29),wet,clockTime),shoulder);
+      src=mix(soil,meadowPaint(pos.xz,noise(pos.xz*.052),noise(pos.xz*.29),wet,clockTime),gravelMargin);
     }
     if(blade>-.5||terrain>1.5){
       src=meadowPaint(pos.xz,noise(pos.xz*.052),noise(pos.xz*.29),wet,clockTime)*luma*(terrain>1.5?col.r:1.);
@@ -182,11 +190,11 @@ void main(){
     float shade=texture2D(canopy,uv+shift/960.,.65).r;
     vec3 canopySample=texture2D(canopy,uv,1.3).rgb;
     float contact=canopySample.g;
-    if(terrain>1.5||blade>-.5){
+    if(terrain>1.5||blade>-.5||gravelMargin>.001){
       float wood=smoothstep(.12,.86,canopySample.b+.29*(broad-.5)+.19*(patches-.5));
       vec3 moss=mix(vec3(.15,.239,.132),vec3(.39,.45,.184),broad);
       vec3 litter=mix(moss,vec3(.35,.294,.15),smoothstep(.41,.78,patches*.68+broad*.32));
-      src=mix(src,litter*luma,wood*.91);
+      src=mix(src,litter*luma,wood*.91*(col.r<-.5?gravelMargin:1.));
       if(blade>-.5&&blade*wood>.28+.36*patches)discard;
     }
     float direct=(1.-nightAmount)*(1.-wet*.88);
@@ -307,7 +315,7 @@ void main(){
     float moonHaze=pow(max(0.,dot(ray,moonDir)),9.)*lunarPower;
     result+=vec3(.047,.075,.126)*moonHaze*smoothstep(.04,.44,fog);
     result+=vec3(.014,.023,.042)*nightAmount*(1.-mistAmount);
-    if(col.r<-.5&&col.b<=1.)result+=vec3(.035,.044,.055)*nightAmount*(1.-mistAmount);
+    if(col.r<-.5&&col.b<=1.)result+=vec3(.035,.044,.055)*nightAmount*(1.-mistAmount)*(1.-gravelMargin);
   }
   gl_FragColor=vec4(result,1.);
 }`;
