@@ -749,7 +749,7 @@ const currentHorse=()=>HORSES[horseKey];
 const horseName=()=>currentHorse().name;
 function setHorse(key){
  if(!Object.hasOwn(HORSES,key))return;
- horseKey=key;equine.feet.clear();camX=null;
+ horseKey=key;equine.feet.clear();equine.release.clear();camX=null;
  document.querySelectorAll('input[name="horse-start"]').forEach(r=>r.checked=r.value===key);
  $('#stableHorse').value=key;
  $('#finishText').textContent='Du och '+horseName()+' har klarat alla tolv hinder och ridit hem tillsammans. Janne väntar vid stallet.';
@@ -1166,7 +1166,7 @@ function drawLandscape(eye,target){
 let freeRide=false,mapOpen=false;
 let guideOn=true,manualTrail=0,trailChoice=null,trailDir=1,trailSwitchAt=-Infinity,manualRouteUntil=-Infinity;
 let held={},joyX=0,joyPointer=null,joyLastGait=null,jumpTime=-1,jumpRun=null,pendingJump=null,jumpPlan=null,score=0,courseMessageTimer=null,last=performance.now(),camHeading=state.heading,camX=null,camY=null,camZ=null,frames=0;
-function reset(){janneLookUntil=0;orbit=0;orbitDrag=null;held={};equine.feet.clear();timingId=null;routeVisualAt=-Infinity;shownRoute=[];routeSigns=[];leftFarm=false;welcomed=false;setDismounted(false);resetJoystick();trailChoice=null;trailDir=1;trailSwitchAt=-Infinity;manualRouteUntil=-Infinity;manualTrail=0;Object.assign(state,{...HOME,gait:0,speed:0,distance:0,phase:0,strideGait:1,air:0,bend:0,roll:0,turnRate:0});jumpTime=-1;jumpRun=null;pendingJump=null;jumpPlan=null;camX=null;camHeading=state.heading;selectGait(0);updateCourseHUD();showHint('Tillbaka vid gården');saveRide()}
+function reset(){janneLookUntil=0;orbit=0;orbitDrag=null;held={};equine.feet.clear();equine.release.clear();timingId=null;routeVisualAt=-Infinity;shownRoute=[];routeSigns=[];leftFarm=false;welcomed=false;setDismounted(false);resetJoystick();trailChoice=null;trailDir=1;trailSwitchAt=-Infinity;manualRouteUntil=-Infinity;manualTrail=0;Object.assign(state,{...HOME,gait:0,speed:0,distance:0,phase:0,strideGait:1,air:0,bend:0,roll:0,turnRate:0});jumpTime=-1;jumpRun=null;pendingJump=null;jumpPlan=null;camX=null;camHeading=state.heading;selectGait(0);updateCourseHUD();showHint('Tillbaka vid gården');saveRide()}
 function selectGait(g){if(state.dismounted&&g>0)return;if(g>0)janneLookUntil=0;state.gait=clamp(g,0,3);if(state.gait)state.lastGait=state.gait;if(state.gait===0&&!jumpPlan){pendingJump=null;timingId=null}document.querySelectorAll('[data-gait]').forEach(b=>b.classList.toggle('selected',+b.dataset.gait===state.gait));$('#gaitLabel').textContent=gaitNames[state.gait];if(state.gait){
    if(state.started&&!ridePrefs.ridingTip){
      ridePrefs.ridingTip=true;storePrefs();

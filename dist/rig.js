@@ -1,6 +1,6 @@
 'use strict';
 // Local-space joints, world-space hoof contacts. The skin is generated around the posed bones.
-const equine={bones:new Map(),muscles:new Map(),feet:new Map()};
+const equine={bones:new Map(),muscles:new Map(),feet:new Map(),release:new Map()};
 function joint(name,parent,position){
  const base=equine.bones.get(parent);
  equine.bones.set(name,{parent,position,offset:base?sub(position,base.position):position});
@@ -52,14 +52,25 @@ function sportHorse(visitor=null){
  const blend=(a,b,t)=>[mix(a[0],b[0],t),mix(a[1],b[1],t),mix(a[2],b[2],t)];
  const pt=(u,v,w=0)=>[u,v,w];
  const segment=(a,b,t,r,d=r)=>[...blend(a,b,t),r,d];
+ const curveShift=a=>curve*(a*a*.00055+Math.max(a-105,0)**2*.0012);
  const root=p=>{
    let f=(p[0]-390)*depth,y=660-p[1]+bounce;
    const a=f*cos(pitch)-(y-265)*sin(pitch);
    y=265+(y-265)*cos(pitch)+f*sin(pitch);
-   const shift=curve*(a*a*.00055+Math.max(a-105,0)**2*.0012);
+   const shift=curveShift(a);
    const w=p[2]*wide+shift+y*lean;
    return [x+scale*(w*cp+a*sp),base+air+scale*(y-lean*p[2]),z+scale*(a*cp-w*sp)];
  };
+ // Invert the same pitch, roll, bend and scale used to place the skin. This
+ // keeps a supporting hoof fixed in world space even as the back rises or turns.
+ function planted(px,pz){
+   const dx=(px-x)/scale,dz=(pz-z)/scale;
+   const a=dx*sp+dz*cp,across=dx*cp-dz*sp-curveShift(a);
+   const h=11+clamp((ridingSurface(px,pz)-base-air)/scale,-105,105);
+   const w=(across-h*lean)/(wide+lean*lean),localHeight=h+lean*w-265;
+   return [390+(a*cos(pitch)+localHeight*sin(pitch))/depth,
+     395+bounce-localHeight*cos(pitch)+a*sin(pitch),w];
+ }
  transform=root;
  // Skin rings normal to the bone or cut on a fixed plane for the chest, neck and skull.
  function skinMesh(rows,color,axis='bone',count=segments){
@@ -177,28 +188,37 @@ function sportHorse(visitor=null){
    const recovery=sin(PI*swing);
    const dx=(t<duty?1-2*t/duty:-cos(PI*swing))*reach;
    const stance=fore?512:251;
-   const w=side*(fore?39:42);
+   let w=side*(fore?39:42);
    let footX=stance+dx+side*9*(1-moving);
    const lift=recovery*([0,31,68,79][g]*moving+36*pivot)*(1+.18*sin(2*PI*swing));
-   const contact=!npc&&t<duty&&moving>.26&&arc===0&&Math.abs(state.turnRate)<.75;
+   const contact=!npc&&t<duty&&moving>.26&&arc===0&&air<.005&&Math.abs(state.turnRate)<.75;
    const previous=equine.feet.get(id);
-   let anchor=null;
-   if(contact&&previous&&previous.g===g&&previous.t<=t){
-     const intended=root([footX,649,w]);
-     const delta=((previous.x-intended[0])*sp+(previous.z-intended[2])*cp)/(scale*depth);
-     if(Math.abs(delta)<40){footX+=delta;anchor=previous}
-   }
    const groundPoint=root([footX,649,w]);
    const surface=ridingSurface(groundPoint[0],groundPoint[2]);
    const level=clamp((base-surface)/scale,-105,105);
-   const footY=649-lift+(level+bounce+pitch*(footX-390)-lean*w)*(1-.9*recovery);
+   let footY=649-lift+(level+bounce+pitch*(footX-390)-lean*w)*(1-.9*recovery);
+   if(contact){
+     let anchor=previous&&previous.g===g&&previous.t<=t?previous:null;
+     let locked=anchor?planted(anchor.x,anchor.z):null;
+     // Release stale contacts after a teleport, a steep step or a rapid turn.
+     if(!locked||Math.abs(locked[0]-footX)>65||Math.abs(locked[2]-w)>54){
+       anchor={x:groundPoint[0],z:groundPoint[2]};
+       locked=planted(anchor.x,anchor.z);
+     }
+     equine.feet.set(id,{x:anchor.x,z:anchor.z,t,g});
+     equine.release.set(id,{g,t,dx:locked[0]-footX,dy:locked[1]-footY,dw:locked[2]-w});
+     [footX,footY,w]=locked;
+   }else if(!npc){
+     equine.feet.delete(id);
+     const last=equine.release.get(id);
+     if(last&&last.g===g&&last.t<t&&t>=duty&&swing<.4&&air<.005&&moving>.26){
+       const amount=1-smoothUnit(swing/.4);
+       footX+=last.dx*amount;footY+=last.dy*amount;w+=last.dw*amount;
+     }else equine.release.delete(id);
+   }
    const tuck=fore?clamp(sin(PI*Math.pow(flight,.76))*1.18,0,1):clamp(sin(PI*flight**1.29)*1.13,0,1);
    const high=tuck*tuck*(3-2*tuck);
    const foot=blend(pt(footX,footY,w),fore?pt(529-side*12,535-side*5,w):pt(136-side*9,604+side*11,w),high);
-   if(!npc){
-     if(contact){const p=root(foot);equine.feet.set(id,{x:anchor?.x??p[0],z:anchor?.z??p[2],t,g})}
-     else equine.feet.delete(id);
-   }
    const ankle=blend(pt(footX-13,footY-25,w),fore?pt(554-side*11,531-side*4,w):pt(145-side*9,571+side*9,w),high);
    const upper=fore?pt(502+dx*.18,449-19*recovery*moving,side*43):pt(303+dx*.23,450-12*recovery*moving,side*42);
    const elbow=blend(upper,fore?pt(510,436,side*52):pt(264,447,side*46),high);
