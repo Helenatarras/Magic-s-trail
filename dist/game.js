@@ -1167,7 +1167,15 @@ let freeRide=false,mapOpen=false;
 let guideOn=true,manualTrail=0,trailChoice=null,trailDir=1,trailSwitchAt=-Infinity,manualRouteUntil=-Infinity;
 let held={},joyX=0,joyPointer=null,joyLastGait=null,jumpTime=-1,jumpRun=null,pendingJump=null,jumpPlan=null,score=0,courseMessageTimer=null,last=performance.now(),camHeading=state.heading,camX=null,camY=null,camZ=null,frames=0;
 function reset(){janneLookUntil=0;orbit=0;orbitDrag=null;held={};equine.feet.clear();timingId=null;routeVisualAt=-Infinity;shownRoute=[];routeSigns=[];leftFarm=false;welcomed=false;setDismounted(false);resetJoystick();trailChoice=null;trailDir=1;trailSwitchAt=-Infinity;manualRouteUntil=-Infinity;manualTrail=0;Object.assign(state,{...HOME,gait:0,speed:0,distance:0,phase:0,strideGait:1,air:0,bend:0,roll:0,turnRate:0});jumpTime=-1;jumpRun=null;pendingJump=null;jumpPlan=null;camX=null;camHeading=state.heading;selectGait(0);updateCourseHUD();showHint('Tillbaka vid gården');saveRide()}
-function selectGait(g){if(state.dismounted&&g>0)return;if(g>0)janneLookUntil=0;state.gait=clamp(g,0,3);if(state.gait)state.lastGait=state.gait;if(state.gait===0&&!jumpPlan){pendingJump=null;timingId=null}document.querySelectorAll('[data-gait]').forEach(b=>b.classList.toggle('selected',+b.dataset.gait===state.gait));$('#gaitLabel').textContent=gaitNames[state.gait];if(state.gait)showHint(gaitNames[state.gait]+(guideOn?' · följer leden':' · fri ridning'),1100);else $('#hint').style.opacity=0}
+function selectGait(g){if(state.dismounted&&g>0)return;if(g>0)janneLookUntil=0;state.gait=clamp(g,0,3);if(state.gait)state.lastGait=state.gait;if(state.gait===0&&!jumpPlan){pendingJump=null;timingId=null}document.querySelectorAll('[data-gait]').forEach(b=>b.classList.toggle('selected',+b.dataset.gait===state.gait));$('#gaitLabel').textContent=gaitNames[state.gait];if(state.gait){
+   if(state.started&&!ridePrefs.ridingTip){
+     ridePrefs.ridingTip=true;storePrefs();
+     showHint(mobile?'Tryck Halt när du vill stanna':'Stanna med Halt eller 0',2600);
+   }else{
+     const direction=guideOn?(freeRide&&excursionGoal?'mot '+excursionGoal:'följer leden'):'du styr själv';
+     showHint(gaitNames[state.gait]+' · '+direction,1100);
+   }
+ }else $('#hint').style.opacity=0}
 
 // Directly selectable views retain Hampus's anatomical horse and side camera.
 function chooseCamera(mode){
@@ -1900,9 +1908,16 @@ function clearCameraArm(x,z,dx,dz,houses=buildings){
  }
  return stop;
 }
-let cameraArm=1,photoMode=null;
+let cameraArm=1,photoMode=null,nextRestFrame=0;
 function render(now){
  if(!state.started||document.hidden){last=now;nextMobileFrame=0;requestAnimationFrame(render);return}
+ // Keep audio fades alive while the world is frozen under an opaque panel.
+ // Never delay an input frame, a photo, or a return to the riding view.
+ const resting=!photoMode&&(mapOpen||state.paused&&!$('#paused').classList.contains('hidden'));
+ if(resting&&now<nextRestFrame){
+   last=now;nextMobileFrame=0;requestAnimationFrame(render);return;
+ }
+ nextRestFrame=resting?now+250:0;
  // Pace against the original deadline. A late refresh should not lose another whole frame.
  if(mobile){
    if(now+.75<nextMobileFrame){requestAnimationFrame(render);return}
@@ -2430,6 +2445,7 @@ $('#voiceFile').onchange=async e=>{
 $('#sound').onclick=()=>{if(soundOn&&audioMode==='native'&&(nativeBlocked||nativeNatureBlocked)){nativeBlocked=false;nativeKey='';startNative(true)}else setSound(!soundOn)};
 $('#mapToggle').onclick=e=>{
  if(state.paused)return;
+ if(freeRide&&!ridePrefs.mapTip){ridePrefs.mapTip=true;storePrefs()}
  if(mapOpen&&freeRide&&e.detail>0&&!e.target.closest('.map-expand')){
    const rect=mc.canvas.getBoundingClientRect();
    const x=(e.clientX-rect.left)*240/rect.width,y=(e.clientY-rect.top)*240/rect.height;
@@ -2569,7 +2585,13 @@ function beginRide(newRide){
    if(!confirm('Ersätt '+(freeRide?'den fria turen':'äventyret')+' med en ny tur på '+horseName()+'? Det andra spelläget påverkas inte.'))return;
    savedRide=null;leftFarm=false;welcomed=false;
  }
- restoreRide();state.started=true;const firstSave=saveRide();$('#place').textContent=horseName()+' · '+(nearbyPlace(state.x,state.z)||(Math.hypot(state.x,state.z)<48?'Vid gården':'Ute i Toarp'));$('#welcome').classList.add('hidden');setSound(!ridePrefs.mute);greetAtFarm(true);drawMap();updateCourseHUD();refreshTrailUI();if(!firstSave)notice('Ritten kan inte sparas på denna enhet.');if(!state.dismounted)showHint(freeRide?'Tryck på kartan för att välja utflyktsmål':guideOn?'Välj en gångart för att följa leden':'Styr själv eller slå på stighjälpen',3500);updateStableButton()};
+ restoreRide();state.started=true;const firstSave=saveRide();$('#place').textContent=horseName()+' · '+(nearbyPlace(state.x,state.z)||(Math.hypot(state.x,state.z)<48?'Vid gården':'Ute i Toarp'));$('#welcome').classList.add('hidden');setSound(!ridePrefs.mute);greetAtFarm(true);drawMap();updateCourseHUD();refreshTrailUI();if(!firstSave)notice('Ritten kan inte sparas på denna enhet.');if(!state.dismounted){
+   if(!ridePrefs.ridingTip)showHint(mobile?'Tryck Skritt för att börja rida':'Välj Skritt eller tryck 1 för att rida',4700);
+   else if(freeRide&&excursionGoal)showHint('Mot '+excursionGoal+(guideOn?' · välj gångart':''),2300);
+   else if(freeRide&&!ridePrefs.mapTip)showHint('Öppna kartan och välj en blå diamant',3500);
+   else if(!freeRide&&!ridePrefs.first)showHint(ridePrefs.auto?'Hästen hoppar automatiskt':'Tryck Hoppa när knappen blir grön',3500);
+   else showHint('Välkommen tillbaka till Toarp, Helena',2000);
+ }updateStableButton()};
 $('#trailToggle').onclick=()=>{
  if(jumpPlan||jumpTime>=0)return;
  guideOn=!guideOn;routeVisualAt=-Infinity;
@@ -2637,4 +2659,8 @@ window.addEventListener('keydown',e=>{if(!codes.includes(e.code)||!state.started
  e.preventDefault();held[e.code]=true;if(e.repeat)return;if(e.code==='Escape'){pause();return}if(state.paused)return;if(['ArrowUp','KeyW'].includes(e.code))selectGait(state.gait+1);if(['ArrowDown','KeyS'].includes(e.code))selectGait(state.gait-1);if(e.code.startsWith('Digit'))selectGait(+e.code.slice(-1));if(e.code==='Space')jump();if(e.code==='KeyC')turnCamera();if(e.code==='KeyH')returnToJanne(true);resumeGameSound()});
 window.addEventListener('keyup',e=>held[e.code]=false);window.addEventListener('blur',()=>{held={};resetJoystick()});
 updateCourseHUD();refreshTrailUI();requestAnimationFrame(render);
+// Cache the fixed topography while the rider chooses a horse, when possible.
+if(typeof requestIdleCallback==='function'){
+ requestIdleCallback(()=>{if(!state.started&&!mapCache&&!document.hidden)drawMap()});
+}
 
