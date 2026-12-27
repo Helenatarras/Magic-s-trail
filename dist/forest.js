@@ -22,6 +22,10 @@ void main(){
     q.y-=blade*(.16*bend+.36*smoothstep(18.,26.,distance(eye,p)));
   }
   col=c;
+  if(c.g>1.5&&c.r>=0.&&c.r<=1.&&c.b<=1.){
+    col.g-=2.;
+    q.xz+=vec2(.065,.027)*sin(dot(p.xz,vec2(.45,.24))-wind*1.6)*windPower;
+  }
   if(c.r>1.5&&c.r<3.5){
     col.r-=2.;
     leaf=floor(c.b)+1.;
@@ -60,7 +64,16 @@ vec3 meadowPaint(vec2 p,float field,float patchTone,float damp,float time){
  float wave=sin(dot(p,vec2(.45,.24))+patchTone*3.-time*1.6);
  float glow=smoothstep(.23,.76,.47*field+.53*patchTone-.15*damp+.038*wave);
  glow=floor(glow*4.+.5)/4.;
- return mix(vec3(.206,.405,.222),vec3(.655,.748,.305),glow);
+ vec3 meadow=mix(vec3(.206,.405,.222),vec3(.655,.748,.305),glow);
+ vec2 moor=p-vec2(-307.,-243.);
+ if(dot(moor,moor)<900.){
+   float band=sin(p.x*.52)+cos(p.y*.63+sin(p.x*.42));
+   float patch=smoothstep(-1.25,1.22,band+.6*(patchTone-.5));
+   float mask=1.-smoothstep(13.,29.,length(moor)+2.*band);
+   vec3 peat=mix(vec3(.27,.34,.15),vec3(.63,.36,.53),patch);
+   meadow=mix(meadow,peat*(.69+.55*glow),mask*(.58+.39*patch));
+ }
+ return meadow;
 }
 uniform bool lettering;
 float hash(vec2 p){
