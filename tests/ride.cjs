@@ -56,8 +56,12 @@ const path=require('node:path');
     return r.x<0||r.y<0||r.right>innerWidth||r.bottom>innerHeight||!el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
    }));
    console.log(width,height,'blocked',bad);
+   if(bad.length||width===568||width===320)await snap('view'+width);
+   if(bad.length)console.log(await page.evaluate(selectors=>selectors.map(s=>{
+     const r=$(s).getBoundingClientRect();
+     return [s,r.toJSON(),document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.outerHTML.slice(0,120)];
+   }),bad));
    assert.deepEqual(bad,[]);
-   if(width===568||width===320)await snap('view'+width);
  }
  for(const [horse,auto,gait] of [['maggie',false,3],['mirre',true,3],['qimra',true,2]]){
   // Let the outgoing page finish its pagehide save before clearing this ride.

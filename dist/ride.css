@@ -270,3 +270,15 @@ summary{cursor:pointer}
  .horse-choices img.horse-swatch{width:28px;height:28px}
  .horse-choices label{padding-block:3px}
 }
+/* Keep the joystick clear when the next obstacle wraps on a short screen. */
+@media(orientation:landscape) and (max-height:520px){
+ #game header{justify-content:flex-end}
+ #game header .brand{display:none}
+ #game .course-hud .trail-actions{position:absolute;top:-52px;left:-1px;flex-wrap:nowrap;width:max-content}
+ #game .trail-actions button{background:var(--glass);white-space:nowrap;min-height:44px}
+ #game .trail-actions #findTrail{background:#e5cc98}
+ #game .course-hud .view-controls{margin-bottom:0}
+ #game .course-hud .nature-cue{position:absolute;left:200px;top:-51px;width:max-content;max-width:calc(100vw - 395px);padding:5px 8px;background:var(--glass);border-radius:10px}
+ #game #hint{left:calc(50% + 40px);max-width:calc(100vw - 345px);top:57px;bottom:auto;padding:6px 10px}
+ #game .course-notice.visible{left:204px;top:66px;width:max-content;max-width:calc(100vw - 345px)}
+}
