@@ -7,6 +7,12 @@ const {pathToFileURL}=require('node:url');
  try{
   const phone=!!process.env.TOUCH;
   const page=await browser.newPage({viewport:phone?{width:390,height:844}:{width:980,height:556},hasTouch:phone});
+  if(process.env.STRAIGHT)await page.addInitScript(()=>{
+   const original=HTMLCanvasElement.prototype.getContext;
+   HTMLCanvasElement.prototype.getContext=function(mode,options){
+    return original.call(this,mode,mode==='webgl'?{...options,premultipliedAlpha:false}:options);
+   };
+  });
   const errors=[];
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
   page.setDefaultTimeout(90000);
@@ -22,7 +28,7 @@ const {pathToFileURL}=require('node:url');
    const [u,v,h]=forests.find(([u,v,h,k])=>k===kind&&h>12&&h<16&&v>-200&&v<190&&u< -40
     &&allowed(u,v-27)&&!nearWater(u,v-27,2)&&!forests.some(([x,z])=>Math.abs(u-x)<4&&z>v-29&&z<v-4));
    const id=kind?'leaf':'fir';
-   for(const [suffix,day] of [['-day',15],['-gold',275],['-blue',418]])out.push([id+suffix,day,u,v-27,u,v]);
+   for(const [suffix,day] of [['-day',15],['-gold',275],['-blue',418],['-mist',1086]])out.push([id+suffix,day,u,v-27,u,v]);
    out.push([id+'-side',110,u,v-27,u-9,v]);
   }
   return out;
@@ -33,10 +39,10 @@ const {pathToFileURL}=require('node:url');
     natureClock=t;weatherMode='dry';rainAmount=0;atmosphere.cover=.27;atmosphere.wet=0;
     camHeading=state.heading=Math.atan2(u-x,v-z);camX=null;document.querySelector('#hint').style.opacity=0;
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
-    return {trees:forests.length,night:atmosphere.night,valid:allowed(x,z),error:software?0:gl.getError()};
+    return {trees:forests.length,aa:!software&&gl.getContextAttributes().antialias,alpha:!software&&gl.getContextAttributes().premultipliedAlpha,night:atmosphere.night,valid:allowed(x,z),error:software?0:gl.getError()};
    },[id,t,x,z,u,v]);
    console.log(id,report);
-   assert.equal(report.error,0);assert.ok(report.valid);
+   assert.equal(report.error,0);assert.ok(report.valid);if(!process.env.SOFT)assert.equal(report.alpha,!process.env.STRAIGHT);
    if(process.env.SHOTS)await page.screenshot({path:path.join(process.env.SHOTS,id+'.jpg'),quality:93});
   }
   assert.deepEqual(errors,[]);
