@@ -1719,7 +1719,7 @@ drawLandscape(eye,target);
 meadow(eye,target);
 gl.uniform1f(loc.terrain,0);
 if(!janneFocus)drawWaymarks();
-data=[];drawMill();wildlifeMesh(state.profile&&!state.first?cameraYaw+PI/2:cameraYaw);if(Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<65)janneMesh();if(!janneFocus)horse();gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/6)}paintRain(natureClock*1000);renderJanneUI(eye,target);if(frames++%(mobile?9:5)===0)drawMap();requestAnimationFrame(render)}
+data=[];drawMill();wildlifeMesh(state.profile&&!state.first?cameraYaw+PI/2:cameraYaw);if(Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<65)janneMesh();if(!janneFocus)horse();gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/6);drawForestLight(eye,target)}paintRain(natureClock*1000);renderJanneUI(eye,target);if(frames++%(mobile?9:5)===0)drawMap();requestAnimationFrame(render)}
 // Field recordings are mixed at their native tempo, with independently adjustable ambience.
 const soundFiles={walk:'audio/mixkit-walk.mp3',trot:'audio/mixkit-trot.mp3',canter:'audio/mixkit-canter.mp3',forest:'audio/dag.mp3',night:'audio/natt.mp3',leaves:'audio/leaves.mp3',rain:'audio/latt-regn.mp3',heavy:'audio/kraftigt-regn.mp3',thunder:'audio/aska.mp3',land:'audio/mixkit-land.mp3',horse1:'audio/mixkit-snort.mp3',horse2:'audio/mixkit-breath.mp3',horse3:'audio/mixkit-neigh.mp3'};
 const gaitTracks=['','walk','trot','canter'];
