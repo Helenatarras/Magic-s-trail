@@ -1856,6 +1856,30 @@ for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.add
 });
 window.addEventListener('blur',()=>{orbitDrag=null});
 let nextMobileFrame=0;
+// Intersect the whole camera arm with the walls in each building's local axes.
+// The old 15-point sweep could skip narrow corners and ignored rotated houses.
+function clearCameraArm(x,z,dx,dz,houses=buildings){
+ let stop=1;
+ const reach=Math.hypot(dx,dz);
+ for(const b of houses){
+   const ox=x-b.x,oz=z-b.z;
+   const radius=reach+.5+Math.hypot(b.w,b.d)*.5;
+   if(Math.abs(ox)>radius||Math.abs(oz)>radius)continue;
+   const c=cos(b.angle||0),s=sin(b.angle||0);
+   let near=0,far=stop;
+   for(const [a,d,r] of [[ox*c+oz*s,dx*c+dz*s,b.w*.5+.28],[oz*c-ox*s,dz*c-dx*s,b.d*.5+.28]]){
+     if(Math.abs(d)<1e-8){
+       if(Math.abs(a)>r){near=2;break}
+       continue;
+     }
+     const t0=(-r-a)/d,t1=(r-a)/d;
+     near=Math.max(near,Math.min(t0,t1));far=Math.min(far,Math.max(t0,t1));
+   }
+   if(near<=far&&far>0)stop=Math.min(stop,near);
+ }
+ return stop;
+}
+let cameraArm=1;
 function render(now){
  if(!state.started||document.hidden){last=now;nextMobileFrame=0;requestAnimationFrame(render);return}
  // Pace against the original deadline. A late refresh should not lose another whole frame.
@@ -1879,26 +1903,35 @@ function render(now){
    // Follow translation one-to-one. The camera yaw is already damped.
    camX=null;
  }
- if(!state.first&&!state.dismounted){
-   // Move the chase camera inside the unobstructed segment instead of filming through a barn.
-   for(let b of buildings){
-     if(Math.abs(b.x-state.x)>b.w*.5+11||Math.abs(b.z-state.z)>b.d*.5+11)continue;
-     for(let k=1;k<=15;k++){
-       const t=k/15;
-       if(Math.abs(mix(state.x,eye[0],t)-b.x)<b.w*.5+.28&&Math.abs(mix(state.z,eye[2],t)-b.z)<b.d*.5+.28){
-         eye[0]=mix(state.x,eye[0],(k-1)/15);eye[2]=mix(state.z,eye[2],(k-1)/15);
-         eye[1]+=1.7*(1-t);camX=null;break;
-       }
-     }
-   }
- }
  if(!state.dismounted&&!state.profile){
    const grade=clamp(incline(state.x,state.z,camHeading,6),-.24,.24);
    if(state.first)target[1]+=grade*12;
    else {eye[1]-=grade*4.5;target[1]+=grade*2.4}
  }
  if(camX===null){[camX,camY,camZ]=eye}else{let a=1-Math.exp(-dt*(state.first?28:guideOn?12:19));camX=mix(camX,eye[0],a);camY=mix(camY,eye[1],1-Math.exp(-dt*(state.air>.04?14:state.first?18:9)));camZ=mix(camZ,eye[2],a)}
- eye=[camX,camY,camZ];eye[1]=Math.max(eye[1],height(eye[0],eye[2])+1.5);
+ eye=[camX,camY,camZ];
+ if(!state.first&&!state.dismounted){
+   const dx=camX-state.x,dz=camZ-state.z;
+   const limit=clearCameraArm(state.x,state.z,dx,dz);
+   // Pull in immediately, ease back out. Clamp after smoothing to keep a
+   // previous camera position from sliding through a corner during a turn.
+   cameraArm=Math.min(limit,1-(1-cameraArm)*Math.exp(-dt*5.5));
+   // Keep the whole horse in frame even when close to plaster. A side
+   // view needs more space across a narrow portrait screen.
+   const room=state.profile?(portrait?Math.max(6,2.4*canvas.clientHeight/canvas.clientWidth):3.95):5.6;
+   const horizontal2=(dx*dx+dz*dz)*cameraArm*cameraArm;
+   const rise=Math.sqrt(Math.max(0,room*room-horizontal2));
+   const lift=Math.max(0,target[1]+rise-camY);
+   eye=[state.x+dx*cameraArm,camY+lift,state.z+dz*cameraArm];
+   if(!state.profile){
+     target[0]=state.x+1.3*f[0]*cameraArm;
+     target[2]=state.z+1.3*f[2]*cameraArm;
+   }
+   if(cameraArm<.03){
+     target[0]-=dx*(.03-cameraArm);target[2]-=dz*(.03-cameraArm);
+   }
+ }else cameraArm=1;
+ eye[1]=Math.max(eye[1],height(eye[0],eye[2])+1.5);
  janneFocus=state.started&&now<janneLookUntil&&(state.speed<.45||state.dismounted||state.paused)&&Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<18;
  if(janneFocus){
    // Cut to a clear ground-level view of the greeter, not through the horse's ears.
