@@ -7,8 +7,11 @@ const assert=require('node:assert/strict');
  const browser=await chromium.launch({channel:process.env.CHANNEL||undefined,executablePath:process.env.CHROMIUM_EXECUTABLE||undefined});
  try{
   const page=await browser.newPage({hasTouch:true});
-  await page.route('**/*.js',route=>route.abort());
+  // Keep this CSS fixture independent of the live intro's focus management.
+  // Script URLs carry cache keys such as game.js?v=39.
+  await page.route(/\.js(?:\?.*)?$/,route=>route.abort());
   await page.goto(pathToFileURL(path.resolve('dist/index.html')).href);
+  assert.equal(await page.evaluate(()=>typeof sportHorse),'undefined');
   const failures=[];
   for(const [width,height] of [[568,320],[640,360],[667,375],[844,390],[896,414],[932,430],[1024,500],[320,568],[375,667],[390,844],[430,932],[768,1024],[1024,768]]){
    await page.setViewportSize({width,height});

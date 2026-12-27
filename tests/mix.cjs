@@ -15,7 +15,10 @@ const assert=require('node:assert/strict');
    });
    await page.goto(pathToFileURL(path.resolve(process.env.GAME||process.argv[2]||'Magics-Trail.html')).href);
    await page.tap('#start');
-   await page.waitForFunction(()=>audio?.state==='running'&&soundBuffers.rain&&soundBuffers.land&&soundBuffers.horse3);
+   // Edge may report "running" several seconds before the device clock starts.
+   const waiting=Date.now();
+   await page.waitForFunction(()=>audio?.state==='running'&&audio.currentTime>.05&&soundBuffers.rain&&soundBuffers.land&&soundBuffers.horse3,null,{timeout:30000});
+   console.log('Audio clock and clips ready after start (ms)',Date.now()-waiting);
    const result=await page.evaluate(async fixed=>{
     setSound(true);useLayeredMode();
     weatherMode='dry';rainAmount=0;natureClock=60;
@@ -25,14 +28,15 @@ const assert=require('node:assert/strict');
     meter.fftSize=2048;shoreBus.connect(meter);
     const samples=new Float32Array(meter.fftSize);
     const measure=async milliseconds=>{
-     let max=0,limit=performance.now()+milliseconds;
+     let max=0,limit=audio.currentTime+milliseconds/1000,deadline=performance.now()+milliseconds+10000;
      do{
       meter.getFloatTimeDomainData(samples);
       let sum=0;
       for(const x of samples)sum+=x*x;
       max=Math.max(max,Math.sqrt(sum/samples.length));
       await new Promise(resolve=>setTimeout(resolve,50));
-     }while(performance.now()<limit);
+      if(performance.now()>deadline)throw Error('The playback clock stalled');
+     }while(audio.currentTime<limit);
      return max;
     };
     const lap=await measure(4300);
