@@ -8,9 +8,16 @@ const path=require('node:path');
  const errors=[];
  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
  page.setDefaultTimeout(6500);
+ page.setDefaultNavigationTimeout(90000);
  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
  const snap=async name=>{if(process.env.SHOTS)await page.screenshot({path:path.join(process.env.SHOTS,name+'.jpg'),quality:91})};
- const go=async()=>page.goto(pathToFileURL(path.resolve('dist/index.html')).href);
+ const go=async()=>{
+  await page.goto(pathToFileURL(path.resolve('dist/index.html')).href);
+  console.log('Start (ms)',await page.evaluate(()=>{
+    const n=performance.getEntriesByType('navigation')[0];
+    return {interactive:Math.round(n.domInteractive),load:Math.round(n.loadEventEnd),ready:Math.round(performance.now())};
+  }));
+ };
  await go();
  await snap('intro');
  await page.tap('#start');

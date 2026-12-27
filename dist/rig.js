@@ -303,7 +303,9 @@ function sportHorse(visitor=null){
    }
    const shoulder=R(386,181,s*39),elbow=R(395,249,s*47);
    const hand=S(456+fold*91+nod*.24,284+nod*.55-46*fold,firstPerson?54:48);
-   skinMesh([[...shoulder,12,13],segment(shoulder,elbow,.19,18,17),segment(shoulder,elbow,.72,14,14),[...elbow,15,14],segment(elbow,hand,.32,13,12),segment(elbow,hand,.86,9,9),[...hand,8,8]],jacket,'bone',10);
+   const sleeve=[segment(elbow,hand,.32,13,12),segment(elbow,hand,.86,9,9),[...hand,8,8]];
+   if(!firstPerson)sleeve.unshift([...shoulder,12,13],segment(shoulder,elbow,.19,18,17),segment(shoulder,elbow,.72,14,14),[...elbow,15,14]);
+   skinMesh(sleeve,jacket,'bone',10);
    bead(hand,10,12,ink);
    const bit=head(627,352,s*24),middle=blend(hand,bit,.5);
    middle[2]=s*71;middle[1]+=4;
