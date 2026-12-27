@@ -1455,7 +1455,8 @@ function softRender(eye,target){
  const span=Math.hypot(forward[0],forward[2])||1;
  const farGround=(d,k)=>{
   const offset=d*k*(W*.55/F+.12);
-  return ground(eye[0]+forward[0]*d/span+right[0]*offset,eye[2]+forward[2]*d/span+right[2]*offset);
+  const x=eye[0]+forward[0]*d/span+right[0]*offset,z=eye[2]+forward[2]*d/span+right[2]*offset;
+  return [x,beyondFarm(x,z),z];
  };
  let back=null;
  for(const d of [380,305,245,196,157,126,101,81,65]){
