@@ -348,3 +348,44 @@ summary{cursor:pointer}
 #careClose{align-self:end;margin-bottom:max(16px,env(safe-area-inset-bottom));background:#f8d08e;color:#132b24;min-height:44px;font-weight:700}
 #dismountedPanel{max-height:calc(100dvh - 24px - env(safe-area-inset-bottom));overflow-y:auto}
 @media(max-height:430px){#careMessage{margin-top:7px;padding:7px 12px;font-size:13px}#careClose{margin-bottom:7px;padding:7px 18px}}
+
+/* Consistent focus across the riding controls and open panels. */
+#game :is(button,summary,select,a,input):focus-visible,#backupPanel button:focus-visible{outline:3px solid #fff4bd;outline-offset:2px}
+#game .horse-choices label:has(input:focus-visible){outline:3px solid #fff4bd;outline-offset:2px}
+#game #joystick:focus-visible{outline:2px solid #fff4bd;outline-offset:2px}
+#game #careStroke:focus-visible{outline-offset:-4px}
+body:not(.free-ride) #badges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;padding-block:10px;white-space:normal}
+#badges span{color:#d7e3d8;line-height:1.55}
+#badges .earned{color:#ffdc8b}
+@media(max-width:345px){#badges span{font-size:12px}}
+
+/* Keep the result and all six ways to leave it visible after rotation. */
+#finished .finishcard{width:min(456px,100%);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#finished .finishcard>:not(button),#finishDismount,#finishSaveExit{grid-column:1/-1}
+#finished .finishcard>button{margin:0;min-height:44px;padding:10px 8px;line-height:1.24}
+#finished .finishcard p,#finished .finishcard h2{margin:0}
+#finished .finishcard .finish-total{padding:0 0 5px}
+#finished .finishcard #result{margin:4px 0}
+#finished .finishcard #wonBadges{font-size:14px}
+#finished #finishNew,#finished #finishFree{color:var(--honey);border-color:#e4c78c66}
+#finished #finishActionStatus:not(:empty){display:flex;flex-direction:column}
+@media(max-width:360px){
+ #finished .finishcard{padding:15px;gap:6px}
+ #finished .finishcard p,#finished .finishcard #wonBadges{font-size:13px;line-height:1.4}
+ #finished .finishcard h2{font-size:27px}
+ #finished .finishcard>button:not(.primary){font-size:13px;padding:8px 4px}
+}
+@media(min-width:520px) and (max-height:520px){
+ #finished{padding:6px max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left))}
+ #finished .finishcard{width:min(750px,100%);max-height:calc(100dvh - 12px);padding:12px;gap:6px 16px;grid-template-columns:1.12fr 1fr;grid-template-rows:repeat(6,auto)}
+ #finished .finishcard>:not(button){grid-column:1}
+ #finished .finishcard #finishTitle{grid-row:1;align-self:center;font-size:clamp(23px,4vw,31px)}
+ #finished .finishcard #finishText{grid-row:2/4;align-self:center}
+ #finished .finishcard #result{grid-row:4;align-self:center}
+ #finished .finishcard #wonBadges{grid-row:5;align-self:center}
+ #finished .finishcard .finish-total{grid-row:6;align-self:center;padding:0}
+ #finished .finishcard .finish-total strong{font-size:30px}
+ #finished .finishcard>button{grid-column:2;padding:7px 10px;min-height:40px;font-size:14px}
+ #finished .finishcard p,#finished .finishcard #wonBadges{font-size:13px;line-height:1.35}
+ #finished .finishcard #finishActionStatus{grid-column:1/-1}
+}

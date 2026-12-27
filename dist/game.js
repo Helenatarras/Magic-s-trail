@@ -1321,7 +1321,7 @@ let freeRide=false,mapOpen=false;
 let guideOn=true,manualTrail=0,trailChoice=null,trailDir=1,trailSwitchAt=-Infinity,manualRouteUntil=-Infinity;
 let held={},joyX=0,joyPointer=null,joyLastGait=null,jumpTime=-1,jumpRun=null,pendingJump=null,jumpPlan=null,score=0,courseMessageTimer=null,last=performance.now(),camHeading=state.heading,camX=null,camY=null,camZ=null,frames=0;
 function reset(){janneLookUntil=0;orbit=0;orbitDrag=null;held={};equine.feet.clear();equine.release.clear();timingId=null;routeVisualAt=-Infinity;shownRoute=[];routeSigns=[];leftFarm=false;welcomed=false;setDismounted(false);resetJoystick();trailChoice=null;trailDir=1;trailSwitchAt=-Infinity;manualRouteUntil=-Infinity;manualTrail=0;Object.assign(state,{...HOME,gait:0,speed:0,distance:0,phase:0,strideGait:1,air:0,bend:0,roll:0,turnRate:0});jumpTime=-1;jumpRun=null;pendingJump=null;jumpPlan=null;camX=null;camHeading=state.heading;selectGait(0);updateCourseHUD();showHint('Tillbaka vid gården');saveRide()}
-function selectGait(g){if(state.dismounted&&g>0)return;if(g>0)janneLookUntil=0;state.gait=clamp(g,0,3);if(state.gait)state.lastGait=state.gait;if(state.gait===0&&!jumpPlan){pendingJump=null;timingId=null}document.querySelectorAll('[data-gait]').forEach(b=>b.classList.toggle('selected',+b.dataset.gait===state.gait));$('#gaitLabel').textContent=gaitNames[state.gait];if(state.gait){
+function selectGait(g){if(state.dismounted&&g>0)return;if(g>0)janneLookUntil=0;state.gait=clamp(g,0,3);if(state.gait)state.lastGait=state.gait;if(state.gait===0&&!jumpPlan){pendingJump=null;timingId=null}document.querySelectorAll('[data-gait]').forEach(b=>{const on=+b.dataset.gait===state.gait;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on))});$('#gaitLabel').textContent=gaitNames[state.gait];if(state.gait){
    if(state.started&&!ridePrefs.ridingTip){
      ridePrefs.ridingTip=true;storePrefs();
      showHint(mobile?'Tryck Halt när du vill stanna':'Stanna med Halt eller 0',2600);
@@ -1461,7 +1461,10 @@ function updateCourseHUD(){
  if(pendingJump){el.textContent=pendingJump.name+' · hopp förbereds';el.classList.add('ready');button.classList.add('ready');return}
  if(course.every(o=>o.done)&&!close){el.textContent=state.finished?(Math.hypot(state.x-FINISH.x,state.z-FINISH.z)<5?'I mål vid stallet!':'Hinderrundan klar · fri ridning'):'Mål: stallet · '+Math.round(Math.hypot(state.x-FINISH.x,state.z-FINISH.z))+' m fågelvägen';el.classList.remove('ready');button.classList.remove('ready');return}
  if(!guideOn&&!next){
-   el.textContent=nextRouteTarget?'Hinder '+nextRouteTarget.id+' · '+Math.round(routeMeters)+' m längs leden':'Fri ridning · '+ridePrefs.visited.length+'/8 platser';
+   const goal=course.find(o=>!o.done);
+   const angle=headingDiff(Math.atan2(goal.x-state.x,goal.z-state.z),state.heading);
+   const direction=Math.abs(angle)>2.35?'bakom dig':angle>.19?'åt vänster':angle<-.19?'åt höger':'rakt fram';
+   el.textContent='Hinder '+goal.id+' · '+Math.round(Math.hypot(goal.x-state.x,goal.z-state.z))+' m '+direction;
    el.classList.remove('ready');button.classList.remove('ready');return
  }
  if(next){let ready=next.distance<=18;
@@ -2744,10 +2747,19 @@ function updateStats(){
  $('#nextGoal').textContent=state.finished?'Du är i mål!':!remaining?'Rid hem till Janne vid stallet.':!ridePrefs.first?'Första hoppet · klara ditt första hinder':!ridePrefs.triple&&!ridePrefs.auto&&remaining+chain>=3?'Tre i rad · '+chain+'/3 perfekta hopp':remaining+' hinder kvar till hemritten';
  $('#places').textContent='Upptäckta platser · '+ridePrefs.visited.length+'/8'+(ridePrefs.visited.length?' — '+ridePrefs.visited.join(', '):' · Följ de blå diamanterna på kartan.');
  $('#stats').textContent=performanceSummary();
- $('#badges').textContent=[
+ const badges=[
    [ridePrefs.first,'Första hoppet'],[ridePrefs.triple,'Tre i rad'],[ridePrefs.rounds,'Hela leden'],[ridePrefs.all,'Full pott']
- ].map(([won,title])=>(won?'★ ':'☆ ')+title).join('   ');
- $('#record').textContent=ridePrefs.rounds?'Personbästa '+ridePrefs.best+' p · Ritt '+(ridePrefs.rounds+1):'12 hinder · Rid tillbaka till stallet';
+ ];
+ const badgeList=$('#badges');
+ badgeList.replaceChildren();
+ for(const [earned,title] of badges){
+   const badge=document.createElement('span');
+   badge.textContent=(earned?'★ ':'☆ ')+title;
+   badge.setAttribute('aria-label',title+(earned?', avklarat':', kvar'));
+   if(earned)badge.classList.add('earned');
+   badgeList.append(badge);
+ }
+ $('#record').textContent=ridePrefs.rounds?'Personbästa '+ridePrefs.best+' p · Ritt '+(ridePrefs.rounds+1):'Hoppa tolv hinder och rid hem till Janne';
 }
 function finishStats(){
  if(recorded)return;
@@ -2756,7 +2768,7 @@ function finishStats(){
  if(accurate===course.length)ridePrefs.all=true;ridePrefs.rounds++;ridePrefs.best=Math.max(score,ridePrefs.best);
  storePrefs();updateStats();
  const won=['Hela leden',ridePrefs.all?'Full pott':'',ridePrefs.triple?'Tre i rad':'',ridePrefs.first?'Första hoppet':''].filter(Boolean);
- $('#wonBadges').textContent='Dina märken · '+won.map(name=>'★ '+name).join('   ');
+ $('#wonBadges').textContent='Dina märken · '+won.map(name=>'★ '+name.replaceAll(' ',' ')).join('   ');
  $('#result').textContent=(best?'Nytt personbästa! ':'')+performanceSummary();
 }
 for(const option of ['auto','steady']){
@@ -2811,7 +2823,7 @@ function startLabels(){
  $('#start').textContent=same?'Fortsätt med '+horseName():'Rid ut med '+horseName()+' →';
  $('#startHome').classList.toggle('hidden',!same);
  updateStats();
- if(freeRide)$('#record').textContent='Blå diamanter visar utflyktsmål på kartan';
+ if(freeRide)$('#record').textContent='Rid vart du vill i din egen takt';
  if(savedRide)$('#record').textContent='Sparad tur · '+rideSummary(savedRide,freeRide);
 }
 function chooseMode(free){
