@@ -1923,7 +1923,9 @@ function render(now){
    const reach=distance*cos(tilt),dx=-reach*sin(heading),dz=-reach*cos(heading);
    const arm=Math.max(.001,clearCameraArm(state.x,state.z,dx,dz));
    const lift=distance*Math.sqrt(Math.max(0,1-(cos(tilt)*arm)**2));
-   target=[state.x,y+1.42,state.z];
+   const close=smoothUnit((.77-zoom)/.39);
+   const portraitHeight=1.42*currentHorse().scale+1.06;
+   target=[state.x,y+mix(1.42,portraitHeight,close),state.z];
    eye=[state.x+dx*arm,target[1]+lift,state.z+dz*arm];
  }else if(!state.first&&!state.dismounted){
    const dx=camX-state.x,dz=camZ-state.z;

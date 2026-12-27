@@ -52,7 +52,7 @@ const assert=require('node:assert/strict');
   await tap('#photoAgain');
   await page.keyboard.press('Escape');
   assert.deepEqual(await read(),before);
-  assert.equal(await page.evaluate(()=>photoMode===null&&!$('#photoImage').hasAttribute('src')),true);
+  assert.equal(await page.evaluate(()=>photoMode===null&&!$('#photoImage')&&!$('#photoSave').hasAttribute('href')),true);
   await tap('#resume');
   await page.waitForFunction(()=>!state.paused);
   assert.deepEqual(errors,[]);

@@ -269,27 +269,53 @@ function sportHorse(visitor=null){
      [397,204,36,39],[396,184,35,43],[396,169,30,42],[397,155,17,24],[398,151,12,15]];
    skinMesh(torso.map(([u,v,r,d])=>[...R(u,v),r*riderScale,d*riderScale]),jacket,'bone',14);
    tube(R(400,165),R(402,132),16*riderScale,14*riderScale,ivory,9);
-   tri(R(410,153,-15),R(410,153,15),R(433,200),ivory,false);
+   // Follow the curved front of the jacket so the shirt and brass stay visible.
+   const bib=[[420,154,12],[428,169,10],[433,184,6],[435,196,0]];
+   for(let i=1;i<bib.length;i++){
+     const [a,b,c]=bib[i-1],[u,v,w]=bib[i];
+     quad(R(a,b,-c),R(a,b,c),R(u,v,w),R(u,v,-w),ivory,false);
+   }
    for(let side of [-1,1]){
-     tri(R(410,151,15*side),R(422,179,26*side),R(431,215,5*side),col(jacket,1.42),false);
+     const lapel=col(jacket,1.62);
+     quad(R(420,154,side*12),R(411,154,side*24),R(426,171,side*24),R(429,170,side*10),lapel,false);
+     tri(R(429,170,side*10),R(430,177,side*22),R(435,199,side*2),lapel,false);
+     cord([R(421,154,side*12),R(430,170,side*10),R(436,198,side*2)],.75*riderScale,steel,4);
      if(fold<.3)tri(R(371,261,31*side),R(344,312,51*side),R(388,295,49*side),jacket);
-     for(let i=0;i<3;i++)bead(R(430-i*6,204+16*i,6*side),2,2,gold);
+     for(const [u,v] of [[434,204],[424,219],[416,234]])bead(R(u,v,side*6),1.85*riderScale,1.85*riderScale,gold);
    }
    const face=(u,v,w=0)=>{const a=R(400,131);return [a[0]+(u-400)*riderScale,a[1]+(v-131)*riderScale,w*riderScale]};
-   skinMesh([[402,97,9,10],[403,108,24,21],[405,124,23,20],[409,140,17,16],[415,149,10,10],[416,151,3,3]]
-     .map(([u,v,r,d])=>[...face(u,v),r*riderScale,d*riderScale]),skin,'up',12);
+   skinMesh([[402,97,9,10],[403,108,24,21],[405,124,23,20],[406,131,21,19],[409,140,17,16],[414,147,10,11],[416,150,3,3]]
+     .map(([u,v,r,d])=>[...face(u,v),r*riderScale,d*riderScale]),(i,s,c)=>col(skin,1-.28*s+(i===2?.025:0)),'up',npc?12:18);
    const helmet=rgba(28,36,50);
    skinMesh([[402,81,0,0],[402,83,13,14],[402,89,23,22],[402,98,28,26],[402,112,30,27],[402,116,29,26]]
      .map(([u,v,r,d])=>[...face(u,v),r*riderScale,d*riderScale]),helmet,'up',14);
    ell(...face(429,113),19*riderScale,2.8,24*riderScale,ink,0,12,4);
-   ell(...face(383,122),10,18,19,rgba(69,43,29),0,10,6);
-   bead(face(371,135),12,12,rgba(71,44,31));
-   for(let s of [-1,1]){
-     cord([face(395,115,s*21),face(402,139,s*16),face(415,149,s*7)],1.9,ink);
-     bead(face(420,122,s*15),2.2,1.8,ink);
-     bead(face(396,125,s*20),3,5,skin);
+   const hair=rgba(96,54,30),sunlit=rgba(151,86,42),lip=rgba(130,56,47);
+   ell(...face(383,122),12*riderScale,18*riderScale,20*riderScale,hair,0,10,6);
+   ell(...face(370,135),14*riderScale,13*riderScale,14*riderScale,hair,0,10,6);
+   if(!npc){
+     for(let i=-2;i<=2;i++){
+       const w=i*5.2;
+       cord([face(375,119,w),face(365,123,w+2),face(358+Math.abs(i)*2,132,w+1),face(360+Math.abs(i)*2,141,w-2),face(371,147,w-3)],1.8*riderScale,i%2?hair:sunlit,4);
+     }
+     cord([face(375,111,-2),face(373,100,-2),face(380,89,-2),face(391,83,-2),face(402,81,-2)],.85,rgba(71,83,98),4);
+     cord([face(425,137,-6),face(426.5,139,-3),face(426.8,139.5),face(426.5,139,3),face(425,137,6)],.95*riderScale,lip,4);
    }
-   bead(face(427,130),3.7,4.2,skin);
+   const blinking=!npc&&((clock+2.7)%5.1)<.115;
+   for(let s of [-1,1]){
+     cord([face(395,115,s*21),face(402,139,s*16),face(415,149,s*7)],1.75*riderScale,ink);
+     bead(face(396,125,s*20),3.7*riderScale,5.5*riderScale,skin);
+     if(!npc){
+       cord([face(386,114,s*22),face(390,124,s*20),face(390,134,s*17),face(380,140,s*14)],3.3*riderScale,sunlit);
+       cord([face(402,115,s*22),face(398,120,s*22),face(399,128,s*20)],1.55*riderScale,hair);
+       bead(face(400,136,s*18),1.75*riderScale,1.75*riderScale,gold);
+       cord([face(425,119,s*8),face(423,118,s*12),face(419,119,s*16)],1.05*riderScale,hair,4);
+       if(!blinking)bead(face(424,123,s*11),2.8*riderScale,2.4*riderScale,ivory);
+     }
+     bead(face(425,123,s*11),2.15*riderScale,(blinking?.45:2.1)*riderScale,ink);
+     if(!npc&&!blinking)bead(face(426.8,122.4,s*11.7),.68*riderScale,.68*riderScale,ivory);
+   }
+   bead(face(427,130),3.2*riderScale,4.2*riderScale,skin);
  }
  for(let s of [-1,1]){
    const S=(u,v,w)=>[u,v,s*w];

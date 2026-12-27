@@ -3,12 +3,13 @@
 // The riding camera, storage and simulation remain untouched throughout.
 (()=>{
  const game=$('#game'),panel=$('#photoTools'),open=$('#openPhoto');
- const preview=$('#photoPreview'),image=$('#photoImage'),save=$('#photoSave');
+ const preview=$('#photoPreview'),image=new Image(),save=$('#photoSave');
+ image.id='photoImage';
  const help=$('#photoHelp'),instructions='Dra för att vrida kameran';
  let drag=null,url='';
  function discard(){
    if(url)URL.revokeObjectURL(url);
-   url='';image.removeAttribute('src');save.removeAttribute('href');
+   url='';image.remove();image.removeAttribute('src');save.removeAttribute('href');
    preview.hidden=true;
  }
  function close(){
@@ -26,7 +27,7 @@
  };
  $('#photoBack').onclick=close;
  $('#photoAgain').onclick=()=>{discard();$('#shutter').focus()};
- function zoom(factor){photoMode.zoom=clamp(photoMode.zoom*factor,.66,1.95)}
+ function zoom(factor){photoMode.zoom=clamp(photoMode.zoom*factor,.38,1.95)}
  $('#photoNear').onclick=()=>zoom(.88);
  $('#photoFar').onclick=()=>zoom(1/.88);
  const pad=$('#photoDrag');
@@ -83,6 +84,7 @@
          session.busy=false;
          discard();url=URL.createObjectURL(blob);
          image.src=save.href=url;
+         preview.prepend(image);
          save.download='Toarp-'+horseName()+'-'+Date.now()+'.jpg';
          image.alt=horseName()+' i Toarp';
          preview.hidden=false;save.focus();
