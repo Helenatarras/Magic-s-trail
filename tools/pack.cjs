@@ -3,7 +3,10 @@ const fs=require('node:fs');
 const path=require('node:path');
 const root=path.resolve(__dirname,'../dist');
 const read=file=>fs.readFileSync(path.join(root,file),'utf8');
-const data=file=>fs.readFileSync(path.join(root,file)).toString('base64');
+// Git may check out text files with CRLF. Normalize only text, leaving
+// recordings and portraits byte-for-byte unchanged on every platform.
+const lf=text=>text.replace(/\r\n?/g,'\n');
+const data=file=>(file.endsWith('.txt')?Buffer.from(lf(read(file))):fs.readFileSync(path.join(root,file))).toString('base64');
 const tracks={};
 // Only include files referenced by this edition. The sound archive also holds
 // alternate takes, source files and older mixes that are not used in the game.
@@ -44,4 +47,4 @@ html=html.replace(/<script src="([\w-]+\.js)(?:\?[^"]*)?"><\/script>/g,(_,name)=
  return prelude+'<script>'+code+'</script>';
 });
 if(!html.includes('function render(now)')||/<link rel="?stylesheet|<script src=/.test(html))throw Error('Missing embedded game resources');
-fs.writeFileSync(process.argv[2]||'Magics-Trail.html',html);
+fs.writeFileSync(process.argv[2]||'Magics-Trail.html',lf(html));
