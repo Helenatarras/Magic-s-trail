@@ -2356,12 +2356,19 @@ function chooseNativeKey(){
 }
 // Independent nature recordings in both audio modes.
 const nativeNatureNames=['forest','night','leaves','rain','heavy','thunder'];
-const nativeNature=Object.fromEntries(nativeNatureNames.map(name=>{const player=new Audio(soundFiles[name]);player.loop=true;player.preload='auto';if(canMixMedia)player.volume=0;else player.muted=true;return [name,player]}));
+const nativeNature=Object.fromEntries(nativeNatureNames.map(name=>{
+ const player=new Audio(),url=soundFiles[name];
+ player.loop=true;
+ player.preload=url.startsWith('blob:')?'auto':'none';
+ if(canMixMedia)player.volume=0;else player.muted=true;
+ player.src=url;
+ return [name,player];
+}));
 let nativeNatureLast=performance.now(),nativeNatureBlocked=false;
 function natureLevels(){
  const t=((natureClock%1200)+1200)%1200;
  const night=clamp(Math.min((t-420)/180,(1040-t)/180),0,1);
- const storm=weatherMode==='storm'?rainAmount:weatherMode==='auto'&&Math.floor(natureClock/540)%4===2?clamp((rainAmount-.65)/.35,0,1):0;
+ const storm=stormLevel();
  const greeting=(!nativeJanne.paused&&!nativeJanne.muted)||(performance.now()<janneLookUntil&&Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<18);
  const n=(state.paused||mapOpen) ? .15 : greeting ? .26 : 1, rain=rainAmount;
  const shore=smoothUnit(1-Math.hypot(state.x-91,state.z-123)/42);
@@ -2476,11 +2483,27 @@ function useLayeredMode(){
 }
 
 function soundGain(value){const g=audio.createGain();g.gain.value=value;g.connect(master);return g}
+async function loadRecording(name,url){
+ const response=await fetch(url);
+ if(!response.ok)throw Error('Ljudfil saknas');
+ const bytes=await response.arrayBuffer();
+ // The compatibility player can reuse this exact compressed recording.
+ // In the single-file edition the source is already a local blob.
+ const player=nativeNature[name];
+ if(player&&audioMode==='layered'&&player.paused&&!url.startsWith('blob:')){
+  player.src=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));
+  player.preload='auto';
+  player.load();
+ }
+ soundBuffers[name]=await audio.decodeAudioData(bytes);
+ if(name!=='land'&&!name.startsWith('horse'))startLayer(name);
+ paintSoundState();
+}
 function ensureAudio(){
  try{
   if(!audio){let C=window.AudioContext||window.webkitAudioContext;if(!C)return false;audio=new C();master=audio.createGain();master.gain.value=0;let limiter=audio.createDynamicsCompressor();limiter.threshold.value=-12;limiter.ratio.value=3;master.connect(limiter);limiter.connect(audio.destination)}
   if(audio.state==='suspended'||audio.state==='interrupted')audio.resume().catch(()=>{if(audioMode==='layered')useNativeMode(false)});
-  if(!audioLoadStarted){audioLoadStarted=true;for(let [name,url] of Object.entries(soundFiles))fetch(url).then(r=>{if(!r.ok)throw Error('Ljudfil saknas');return r.arrayBuffer()}).then(b=>audio.decodeAudioData(b)).then(b=>{soundBuffers[name]=b;if(name!=='land'&&!name.startsWith('horse'))startLayer(name);paintSoundState()}).catch(e=>{console.warn('Ljud:',name,e);if(name==='forest'||name==='walk'){if(audioMode==='layered')useNativeMode(false);$('#sound').title='Tryck på ljudknappen om du inte hör något.'}})}
+  if(!audioLoadStarted){audioLoadStarted=true;for(let [name,url] of Object.entries(soundFiles))loadRecording(name,url).catch(e=>{console.warn('Ljud:',name,e);if(name==='forest'||name==='walk'){if(audioMode==='layered')useNativeMode(false);$('#sound').title='Tryck på ljudknappen om du inte hör något.'}})}
   return true;
  }catch(e){console.warn(e);return false}
 }
