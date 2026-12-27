@@ -15,6 +15,10 @@ function hinge(a,b,l1,l2,sign){
 }
 // Anatomical construction plane: 200 units per metre, forward, down, lateral.
 // The side outlines determine cross-sections, not camera-facing silhouettes.
+function legPhase(g,fore,side){
+ return g===1?(fore?.25:0)+(side>0?.5:0):g===3?(fore?.43:0)+(side>0?.21:0):(fore?.5:0)+(side>0?.5:0);
+}
+const hoofOffsets=[0,1,2,3].map(g=>[...new Set([false,true].flatMap(fore=>[-1,1].map(side=>legPhase(g,fore,side)%1)))]);
 function sportHorse(visitor=null){
  const npc=!!visitor;
  const b=npc?HORSES.qimra:currentHorse(),small=b===HORSES.qimra,grey=b===HORSES.mirre;
@@ -167,7 +171,7 @@ function sportHorse(visitor=null){
  const pivot=npc?0:clamp(Math.abs(state.turnRate)*.45,0,1)*(1-moving);
  for(const fore of [false,true])for(const side of [-1,1]){
    const id=(fore?'fore':'hind')+(side>0?'L':'R');
-   const offset=g===1?(fore?.25:0)+(side>0?.5:0):g===3?(fore?.43:0)+(side>0?.21:0):(fore?.5:0)+(side>0?.5:0);
+   const offset=legPhase(g,fore,side);
    const t=(cycle+offset+(npc?0:state.pivot*.65))%1;
    const swing=clamp((t-duty)/(1-duty),0,1);
    const recovery=sin(PI*swing);

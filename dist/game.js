@@ -1997,15 +1997,15 @@ function natureLevels(){
  const t=((natureClock%1200)+1200)%1200;
  const night=clamp(Math.min((t-420)/180,(1040-t)/180),0,1);
  const storm=weatherMode==='storm'?rainAmount:weatherMode==='auto'&&Math.floor(natureClock/540)%4===2?clamp((rainAmount-.65)/.35,0,1):0;
- const greeting=performance.now()<janneLookUntil&&Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<18;
- const n=(state.paused||mapOpen) ? .35 : greeting ? .55 : 1, rain=rainAmount;
+ const greeting=(!nativeJanne.paused&&!nativeJanne.muted)||(performance.now()<janneLookUntil&&Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<18);
+ const n=(state.paused||mapOpen) ? .15 : greeting ? .26 : 1, rain=rainAmount;
  const shore=clamp(1-Math.hypot(state.x-91,state.z-123)/42,0,1);
  const pines=clamp(1-Math.hypot(state.x-332,state.z+120)/48,0,1);
  return {forest:n*(1-night)*(1-.70*rain)*(.75+.19*shore),night:n*night*(1-.45*rain)*.65,leaves:n*(.24+.32*pines)*(1-.2*rain),rain:n*clamp(rain*2,0,1)*(1-storm*.6)*.35,heavy:n*clamp((rain-.35)/.65,0,1)*(1-storm*.65)*.42,thunder:n*storm*.48};
 }
 function syncNativeNature(gesture=false){
  const active=soundOn&&state.started&&!document.hidden&&!previewActive&&audioMode==='native';
- const now=performance.now(),step=1-Math.exp(-Math.min((now-nativeNatureLast)/1000,1)/1.2);nativeNatureLast=now;
+ const now=performance.now(),step=1-Math.exp(-Math.min((now-nativeNatureLast)/1000,1)/(state.paused||mapOpen||!nativeJanne.paused?.18:1.2));nativeNatureLast=now;
  const levels=natureLevels();
  for(const name of nativeNatureNames){const player=nativeNature[name];
   if(!active){player.pause();continue}
@@ -2069,9 +2069,62 @@ function ensureAudio(){
   return true;
  }catch(e){console.warn(e);return false}
 }
+// Peak times in the game's original field recordings. Trim in memory, leaving
+// the source clips available as continuous loops for native media playback.
+const hoofPeaks={
+ walk:[.27,.58,.86,1.12,1.41,1.71,2,2.31,2.58,2.85,3.15,3.43],
+ trot:[.31,.67,1.02,1.73,2.09,2.42,2.76,3.13,3.48,3.81],
+ canter:[.33,.55,.85,1.06,1.47,1.57,1.88,2.09,2.41,2.61,2.93,3.09]
+};
+function hoofSurface(x,z){
+ if(paved(x,z))return 'yard';
+ if(inArena(x,z))return 'sand';
+ const t=nearestTrail(x,z);
+ if(!t||t.d>t.seg.path.w/2+.24)return 'grass';
+ return t.seg.path.road?'yard':'trail';
+}
+const hoofTone={yard:[8700,1.01,1],trail:[5300,1,.95],sand:[2600,.985,.79],grass:[1550,.965,.68]};
+let lastBeatPhase=null,lastBeatGait=0;
+function playFootfall(layer,g){
+ const name=gaitTracks[g],peaks=hoofPeaks[name];
+ const index=layer.index++%peaks.length;
+ const [hz,pitch,volume]=hoofTone[hoofSurface(state.x,state.z)];
+ const start=audio.currentTime;
+ const duration=g===1?.215:g===2?.285:index%2?.185:.094;
+ const node=audio.createBufferSource(),env=audio.createGain();
+ node.buffer=soundBuffers[name];
+ node.playbackRate.value=pitch*(.99+.02*((index*7)%11)/10);
+ layer.filter.frequency.setTargetAtTime(hz,start,.035);
+ const gain=env.gain;
+ gain.setValueAtTime(0,start);
+ gain.linearRampToValueAtTime(volume,start+.007);
+ gain.setValueAtTime(volume,start+duration*.51);
+ gain.linearRampToValueAtTime(0,start+duration);
+ node.connect(env);env.connect(layer.filter);
+ node.onended=()=>{node.disconnect();env.disconnect()};
+ node.start(start,peaks[index]-.025,duration*1.03);
+}
+function hoofBeats(g,phase,riding){
+ // Contact happens at t=0 in rig.js. Diagonal pairs in trot share one beat.
+ const previous=lastBeatPhase;
+ lastBeatPhase=riding?phase:null;
+ const changed=lastBeatGait!==g;lastBeatGait=g;
+ if(!riding||previous===null||changed||previous>phase||phase-previous>.48)return 0;
+ let beats=0;
+ for(const offset of hoofOffsets[g]){
+   if(Math.floor(previous+offset)<Math.floor(phase+offset))beats++;
+ }
+ return beats;
+}
 function startLayer(name){
  if(layers[name]||!soundBuffers[name]||!audio)return;
- const src=audio.createBufferSource(),gain=soundGain(0);src.buffer=seamlessLoop(soundBuffers[name],gaitTracks.includes(name)?.045:Math.min(3,soundBuffers[name].duration*.2));src.loop=true;src.connect(gain);src.start();layers[name]={src,gain};
+ if(hoofPeaks[name]){
+   const filter=audio.createBiquadFilter(),gain=soundGain(0);
+   filter.type='lowpass';filter.Q.value=-3;filter.frequency.value=5300;
+   filter.connect(gain);layers[name]={filter,gain,index:0};
+   return;
+ }
+ const src=audio.createBufferSource(),gain=soundGain(0);src.buffer=seamlessLoop(soundBuffers[name],Math.min(3,soundBuffers[name].duration*.2));src.loop=true;src.connect(gain);src.start();layers[name]={src,gain};
 }
 // A changing forecast independent of the day/night cycle. Each situation
 // lasts several minutes and blends continuously into the next one.
@@ -2140,19 +2193,19 @@ function paintRain(now){
  }
 }
 function layerGain(name,value){
- let l=layers[name];if(l)l.gain.gain.setTargetAtTime(value,audio.currentTime,gaitTracks.includes(name)?.18:1.2);
+ let l=layers[name];if(l)l.gain.gain.setTargetAtTime(value,audio.currentTime,gaitTracks.includes(name)?.028:(state.paused||mapOpen||!nativeJanne.paused)?.18:1.2);
 }
 function syncHoofMedia(gesture=false){
  if(soundOn&&state.started&&!document.hidden&&!state.paused&&!mapOpen&&!state.dismounted&&state.air<.06)occasionalHorseSound();
- if(audioMode==='native'){startNative(gesture);return}
+ if(audioMode==='native'){lastBeatPhase=null;startNative(gesture);return}
  if(!audio)return;
  const active=soundOn&&state.started&&!document.hidden&&!previewActive;
  master.gain.setTargetAtTime(active?1:0,audio.currentTime,.055);
  const riding=active&&!mapOpen&&!state.paused&&!state.dismounted&&state.air<.06&&state.speed>.10;
  const g=motionGait();
- const rate=clamp(state.speed/(gaitSpeed[g]*currentHorse().scale*currentHorse().length),.72,1.22);
+ const beats=hoofBeats(g,state.phase/TAU+state.pivot*.65,riding);
  for(let i=1;i<=3;i++){let name=gaitTracks[i],l=layers[name];if(!l)continue;
-   l.src.playbackRate.setTargetAtTime(i===g?rate:1,audio.currentTime,.12);
+   if(i===g)for(let beat=0;beat<beats;beat++)playFootfall(l,g);
    layerGain(name,riding&&i===g?hoofVolume*(.45+.40*clamp(state.speed/(gaitSpeed[g]||1),0,1)):0)
  }
  const levels=natureLevels();
@@ -2172,7 +2225,7 @@ function occasionalHorseSound(){
  src.buffer=buffer;src.connect(gain);gain.gain.setValueAtTime(0,now);gain.gain.linearRampToValueAtTime(.42*hoofVolume,now+.12);gain.gain.setValueAtTime(.42*hoofVolume,now+Math.max(.12,buffer.duration-.22));gain.gain.linearRampToValueAtTime(0,now+buffer.duration);src.start(now);src.onended=()=>{src.disconnect();gain.disconnect()};
 }
 function ambience(){weather()}
-function hoofSound(){} // Recorded gait loops are paced by actual speed in syncHoofMedia.
+function hoofSound(){} // Footfalls are triggered together in syncHoofMedia.
 function landingSound(){
  if(audioMode==='native'){if(soundOn){if(nativeLanding)nativeLanding.pause();nativeLanding=new Audio(soundFiles.land);nativeLanding.volume=.55;nativeLanding.play().catch(()=>{})}return;}
  if(!soundOn||!audio||audio.state!=='running'||!soundBuffers.land)return;
