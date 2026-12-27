@@ -453,6 +453,11 @@ function bindCanopy(){
   }
   brush.fill();
  }
+ for(const [x,z,r] of stoneFeet){
+  const shade=brush.createRadialGradient(x,z,0,x,z,r);
+  shade.addColorStop(0,'rgba(0,255,0,1)');shade.addColorStop(.58,'rgba(0,245,0,.92)');shade.addColorStop(1,'rgba(0,200,0,0)');
+  brush.fillStyle=shade;brush.fillRect(x-r,z-r,r*2,r*2);
+ }
  gl.activeTexture(gl.TEXTURE2);
  gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,map);

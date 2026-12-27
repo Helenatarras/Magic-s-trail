@@ -64,6 +64,14 @@ function landmarkTree(x,z,h,pine){
 // Meadow tufts from Medvind club-nature.ts. Nearby blossoms share
 // wind with the grass. Keep flowers off the rideable trail surface.
 const meadowBlooms=[];
+function moorPaint(x,z,c){
+ const d=Math.hypot(x-places[5][0],z-places[5][1]);
+ if(d>33)return c;
+ const wave=sin(x*.52)+cos(z*.63+sin(x*.42));
+ const patch=smoothUnit((wave+1.25)/2.47);
+ const mask=1-smoothUnit((d+2*wave-13)/16);
+ return blend3(c,blend3([.27,.34,.15],[.48,.35,.406],patch),mask*(.58+.39*patch));
+}
 function bloomPatch(x,z,seed,heath=false,shade=false){
  const roll=k=>skyHash(seed+k);
  const N=heath?9:3;
@@ -106,6 +114,159 @@ function bloomPatch(x,z,seed,heath=false,shade=false){
   }
  }
 }
+// Continue the Toarp heightfield beyond the rideable map. The inner
+// square follows the last DEM row, the four outer corners meet exactly.
+// The compressing scale lets the entire valley fit within the far clip.
+function beyondFarm(x,z){
+ const span=Math.max(Math.abs(x),Math.abs(z));
+ if(span<=480)return height(x,z);
+ const k=span-480,edge=height(x*480/span,z*480/span);
+ const roll=5*sin(.038*x+.025*z)+3*cos(.059*z-.022*x)+4*sin(.017*z-.021*x);
+ return edge+(roll+15*smoothUnit((k-24)/86)+6*sin(.071*k))*smoothUnit(k/41);
+}
+function countryside(){
+ const meadow=rgba(119,148,71),oats=rgba(205,167,84),beech=rgba(54,99,68);
+ const distances=[0,5,14,24,37,54,75,97,126,164,218,285];
+ for(let side=0;side<4;side++){
+  function point(u,r){
+   const X=u*(480+r)/480,Z=(side%2?1:-1)*(480+r);
+   const x=side<2?X:Z,z=side<2?Z:X;
+   return [x,beyondFarm(x,z),z];
+  }
+  for(let u=-480;u<480;u+=6){
+   let a=point(u,0),b=point(u+6,0);
+   // Seal the sub-metre differences between the two grid resolutions.
+   quad(a,b,[b[0],b[1]-3,b[2]],[a[0],a[1]-3,a[2]],meadow,false);
+   for(let j=1;j<distances.length;j++){
+    const r=distances[j],c=point(u+6,r),d=point(u,r),seed=u+side*811+113*j;
+    const field=skyHash(side*13+Math.floor((u+34)/66)*5+Math.floor(j/3));
+    const base=field>.56&&j>2?oats:meadow;
+    const shade=.96+.14*sin(.041*u+.73*j)+.12*field;
+    quad(a,b,c,d,col(base,shade),false);
+    if((j===3||j===6||j===8||j===10)&&sin(u*.064+j+side)+cos(u*.029+side)>(j===10?-3:-.46)){
+     const leafy=skyHash(seed+4)>.18,steps=leafy?6:3;
+     const h=(j===3?4.7:8.4)*(1+.37*sin(u*.18)+.21*skyHash(seed));
+     const tone=col(beech,.65+.34*skyHash(seed+8));
+     let last;
+     for(let q=0;q<=steps;q++){
+      const t=q/steps,low=point(u-1+8*t,r),n=skyHash(seed+q);
+      const form=leafy?.36+.57*Math.sin(t*PI)+.17*n:.26+.8*(1-Math.abs(t*2-1));
+      const top=[low[0],low[1]+h*form,low[2]];
+      low[1]-=1.5;
+      if(last){
+       const color=col(tone,.92+.16*n);
+       vertex(last[0],tone);vertex(low,tone);vertex(top,color);
+       vertex(last[0],tone);vertex(top,color);vertex(last[1],last[2]);
+      }
+      last=[low,top,col(tone,.92+.16*n)];
+     }
+    }
+    a=d;b=c;
+   }
+  }
+ }
+}
+const stoneFeet=[];
+// Glacial blocks with a broken crown, weathered facets and mossy footing.
+function standingStone(x,y,z,h,index){
+ const k=317*index+39,n=9,heading=2.4*index;
+ const tilt=(skyHash(k)-.5)*.49;
+ const stone=blend3(rgba(115,119,114),rgba(172,153,132),skyHash(k+14));
+ const at=(i,t,r)=>{
+  const a=i*TAU/n+heading;
+  const scale=r*(.83+.24*skyHash(k+i)+.09*sin(8*t+i));
+  return [x+scale*cos(a)+tilt*t,y+h*t,z+scale*sin(a)*.89+.16*t];
+ };
+ const rings=[[-.19,1.22],[.12,1.07],[.56,.96],[.88,.75],[.98,.49]].map(([f,r],j)=>
+  Array.from({length:n},(_,i)=>at(i,f+(skyHash(k+19*j+i)-.5)*(j===4?.09:.18),r)));
+ const tone=c=>software?c:[6+c[0],c[1],c[2]];
+ for(let i=0;i<n;i++){
+  const j=(i+1)%n;
+  for(let layer=0;layer<4;layer++){
+   const a=rings[layer][i],b=rings[layer][j],c=rings[layer+1][j],d=rings[layer+1][i];
+   const shade=.79+.26*skyHash(k+i+layer*11)+.13*cos(i*TAU/n+heading);
+   const face=col(layer===0?rgba(76,88,52):stone,shade*(.77+.09*layer));
+   tri(a,b,c,tone(face),false);tri(c,d,a,tone(col(face,1.07)),false);
+   if(layer<1||skyHash(i*17+k+layer)<.4)continue;
+   const o=add(add(mul(a,.31),mul(b,.36)),mul(c,.33));
+   const u=norm(sub(b,a)),v=norm(sub(c,b)),normal=norm(cross(v,u));
+   const point=(p,q)=>add(add(o,mul(normal,.009)),add(mul(u,p),mul(v,q)));
+   const lichen=tone(col(layer===1?rgba(109,119,57):rgba(198,190,135),shade));
+   for(let q=0;q<5;q++){
+    const a=2.39*q,r=.04+.06*skyHash(q+11*i+k),s=.16*cos(a),t=.14*sin(a);
+    quad(point(s-r,t),point(s,t+r*.51),point(s+r,t),point(s,t-r*.6),lichen,false);
+   }
+  }
+  tri(rings[4][i],rings[4][j],[x+tilt,y+h*1.03,z+.16],tone(col(stone,1.18)),false);
+ }
+ stoneFeet.push([x,z,1.7]);
+}
+function lookout(x,y,z){
+ const wood=rgba(126,91,58),rail=rgba(187,151,98),end=rgba(76,50,37);
+ const P=(u,h,v)=>[x+u,y+h,z+v];
+ const brace=(a,b,r)=>tube(P(...a),P(...b),r,r,wood,5);
+ for(const side of [-1,1]){
+  for(const other of [-1,1]){
+   const u=side*1.6,v=other*1.6;
+   box(x+u,y-.9,z+v,.24,6.45,.24,bark);
+   box(x+u,y-.4,z+v,.41,.81,.41,rgba(97,95,84));
+   brace([u,2.7,v],[u,3.83,v*.31],.105);
+   brace([u,2.7,v],[u*.31,3.83,v],.105);
+   box(x+u,y+4.09,z+v,.3,.18,.3,end);
+  }
+  for(const h of [4.42,4.92,5.39]){
+   box(x+side*1.6,y+h,z,.11,.11,3.32,rail);
+   box(x,y+h,z+side*1.6,3.32,.11,.11,rail);
+  }
+  for(let k=-1;k<=1;k++){
+   box(x+side*1.6,y+4,z+k*.75,.09,.92,.09,wood);
+   box(x+k*.75,y+4,z+side*1.6,.09,.92,.09,wood);
+  }
+  box(x+side*.66,y-.19,z-1.77,.12,4.37,.15,wood);
+ }
+ for(let i=0;i<11;i++)box(x,y+.24+i*.34,z-1.79,1.36,.1,.15,rail);
+ for(let i=0;i<14;i++)box(x-1.82+i*.28,y+3.89,z,.269,.18,4,col(wood,1+.12*sin(i)));
+ const top=P(0,7,0);
+ for(let i=0;i<4;i++){
+  const corner=j=>P(3.21*cos(PI/4+j*PI/2),5.48,3.21*sin(PI/4+j*PI/2));
+  const a=corner(i),b=corner(i+1);
+  tri(a,b,top,rgba(151,65,41));tube(a,b,.11,.11,end,5);
+  tube(a,top,.09,.061,rgba(106,53,37),5);
+ }
+ stoneFeet.push([x,z,3.5]);
+}
+function millHouse(x,y,z){
+ const trim=rgba(228,211,174),oak=rgba(95,65,41),iron=rgba(61,62,54),red=rgba(135,54,39);
+ const post=(u,v,r1,r2,c)=>tube([x,y+u,z],[x,y+v,z],r1,r2,c,16);
+ post(-.85,.61,3.28,3.04,rgba(117,111,97));
+ post(.58,7.85,3.01,1.97,rgba(206,180,133));
+ post(.55,.74,3.1,3.07,oak);
+ post(7.7,8.05,2.38,2.49,oak);
+ post(8.04,9.18,2.58,2.01,red);
+ post(9.18,10.56,2.01,.31,rgba(158,65,38));
+ post(10.49,10.76,.39,.17,iron);
+ for(let k=0;k<16;k++){
+  const t=k*TAU/16,c=cos(t),s=sin(t);
+  tube([x+3.01*c,y+.69,z+3.01*s],[x+2*c,y+7.82,z+2*s],.043,.038,rgba(145,102,68),4);
+  tube([x+2.6*c,y+8.08,z+2.6*s],[x+2.04*c,y+9.2,z+2.04*s],.037,.033,rgba(170,72,48),4);
+ }
+ for(let i=0;i<8;i++){
+  const a=i*TAU/8,t=cos(a),s=sin(a);
+  const P=(u,h,r)=>[x+t*r-s*u,y+h,z+s*r+t*u];
+  const panel=(w,h,lo,depth,c)=>quad(P(-w,lo,depth),P(w,lo,depth),P(w,lo+h,depth-h*.143),P(-w,lo+h,depth-h*.143),c,false);
+  panel(.46,1.15,4,2.6,trim);
+  panel(.36,.95,4.1,2.61,rgba(48,68,72));
+  panel(.031,.95,4.1,2.631,trim);
+  panel(.36,.053,4.6,2.55,trim);
+ }
+ box(x,y-.07,z+2.92,1.82,2.74,.19,trim);
+ for(let i=0;i<9;i++)box(x+(i-4)*.174,y,z+3.028,.168,2.48,.085,col(oak,.83+.14*sin(i*7)));
+ for(let h of [.31,2.12])box(x,y+h,z+3.09,1.57,.14,.08,oak);
+ tube([x-.67,y+.39,z+3.1],[x+.67,y+2.1,z+3.1],.074,.074,oak,4);
+ box(x-.54,y+1.23,z+3.17,.09,.22,.07,iron);
+ tube([x,y+6.7,z+1.75],[x,y+6.7,z+3.8],.34,.26,oak,10);
+ stoneFeet.push([x,z,4.5]);
+}
 function outerForest(){
  let n=128;
  const roll=()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296);
@@ -115,38 +276,22 @@ function outerForest(){
    if(sin(x*.07)+cos(z*.066)<-.75)continue;
    if(i%6===0)leafTree(x,z,9+roll()*7);else fir(x,z,10+roll()*13);
  }
- // Ridge silhouettes form a continuous rim outside the riding area.
- for(let i=0;i<4;i++)for(let j=-480;j<480;j+=21){
-   const x=i<2?j:(i===2?455:-455),z=i>=2?j:(i?455:-455);
-   // Rolling wooded ridges, softened by distance haze.
-   const ridge=u=>{
-     const X=i<2?u:x,Z=i>=2?u:z;
-     const Y=height(X,Z)+15+8*sin(u*.024+i)+4*sin(u*.056)+2*sin(u*.14);
-     return [[X,Y,Z],[X,Y-90,Z]];
-   };
-   const [a,b]=ridge(j),[c,d]=ridge(j+21);
-   quad(a,b,d,c,rgba(49,93,97),false);
-   roll();roll(); // keep subsequent landmark seeds unchanged
- }
+ if(!software)countryside();
+ for(let i=0;i<4*46*2;i++)roll(); // keep subsequent landmark seeds unchanged
  for(let [x,z,name] of places){
    const y=height(x,z);
    if(software){data=[];transform=p=>p}
    if(name==='Väderkvarnen'){
-     tube([x,y-.8,z],[x,y+8,z],3.2,1.95,rgba(211,181,137),12);
-     tube([x,y+8,z],[x,y+11,z],2.65,.18,rgba(125,52,36),12);
-     box(x,y,z+2.9,1.6,2.4,.33,rgba(72,49,32));
+     millHouse(x,y,z);
      obstacles.push({x,z,r:3.3});
    }else if(name==='Stenringen'){
      for(let i=0;i<9;i++){
        let u=x+8*cos(i*TAU/9),v=z+8*sin(i*TAU/9),b=height(u,v);
-       tube([u,b-.4,v],[u+.25,b+2+roll()*2,v],1.2,.7,rgba(127,136,112),6);
+       standingStone(u,b,v,2+roll()*2,i);
        obstacles.push({x:u,z:v,r:1});
      }
    }else if(name==='Utsikten'){
-     for(let i of [-1,1])for(let j of [-1,1])box(x+i*1.6,y-.9,z+j*1.6,.24,6.4,.24,bark);
-     box(x,y+3.9,z,4,.22,4,bark);
-     tube([x,y+5.4,z],[x,y+7,z],3.5,.1,rgba(151,65,41),4);
-     for(let i=0;i<11;i++)box(x,y+i*.36,z-1.6,1.4,.11,.15,bark);
+     lookout(x,y,z);
      obstacles.push({x,z,r:2.2});
    }else if(name==='Björkbacken'||name==='Tallhöjden'){
      for(let i=0;i<12;i++){
@@ -174,7 +319,13 @@ function drawMill(){
    const a=natureClock*.42+j*PI/2;
    const P=(u,v)=>[x+cos(a)*u-sin(a)*v,y+sin(a)*u+cos(a)*v,z+3.5];
    tube(P(0,0),P(6,0),.14,.08,bark,5);
-   quad(P(1,0),P(6,0),P(6,1.05),P(1,.34),rgba(255,232,180),false);
+   const rail=(u,v)=>{const p=P(u,v);p[2]+=.044;return p};
+   for(let i=0;i<7;i++){
+    const u=1+i*5/7,v=u+5/7,w=t=>.28+.132*t;
+    quad(P(u,0),P(v,0),P(v,w(v)),P(u,w(u)),col(rgba(252,231,184),i%2?.94:1),false);
+    quad(rail(v-.043,0),rail(v,0),rail(v,w(v)+.15),rail(v-.043,w(v)+.15),bark,false);
+   }
+   tube(rail(1,.41),rail(6,1.07),.038,.029,bark,4);
  }
 }
 const fieldNotes=[
@@ -291,7 +442,7 @@ function discover(){
    }
  }
  if(Math.max(Math.abs(state.x),Math.abs(state.z))>LIMIT-9&&natureClock>edgeHint){
-   showHint('Vid bergskanten · vänd in mot dalen',2300);edgeHint=natureClock+5;
+   showHint('Vid kartans kant · vänd in mot dalen',2300);edgeHint=natureClock+5;
  }
 }
 let edgeHint=0;
@@ -436,7 +587,9 @@ function meadow(eye,target,view,project){
      const root=view([u,y,v]);if(root[2]<1||root[2]>radius)continue;
      const [a,b]=project(root),[l,m]=project(view([u+.09*sin(natureClock*2+u),y+h,v]));
      if(a<0||a>canvas.width)continue;
-     ctx.fillStyle=palette[c>.77?0:c>.56?1:2];
+     ctx.fillStyle=Math.abs(u-places[5][0])<35&&Math.abs(v-places[5][1])<35?
+      skyRgb(moorPaint(u,v,[.52,.62,.27]).map((v,i)=>v*atmosphere.light[i]*c*1.38)):
+      palette[c>.77?0:c>.56?1:2];
      const scale=b-m;
      ctx.beginPath();
      for(let k=-1;k<=1;k++){
@@ -457,8 +610,28 @@ function meadow(eye,target,view,project){
   const radius=Math.min(11,Math.max(.7,(b-v)*.14));
   ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(u,v);
   ctx.strokeStyle=skyRgb(atmosphere.light.map((v,i)=>[.29,.35,.15][i]*v));ctx.lineWidth=1;ctx.stroke();
-  ctx.beginPath();ctx.ellipse(u,v,radius,radius*(heath?2:.52),0,0,TAU);
-  ctx.fillStyle=skyRgb(c.map((v,i)=>v*atmosphere.light[i]));ctx.fill();
+  if(heath){
+    ctx.fillStyle=skyRgb(atmosphere.light.map((v,i)=>[.31,.38,.16][i]*v));
+    ctx.beginPath();ctx.moveTo(a-radius,b);ctx.lineTo(u-radius*1.5,v+radius);ctx.lineTo(u,v+radius*2.7);
+    ctx.lineTo(u+radius*1.6,v+radius*.67);ctx.lineTo(a+radius*.44,b);ctx.fill();
+    for(let i=0;i<3;i++){
+     const w=radius*(.75-i*.17),k=v+radius*(.83-i*.85),p=u+.22*radius*sin(x+z+i*3);
+     ctx.fillStyle=skyRgb(c.map((ch,j)=>ch*atmosphere.light[j]*(.69+.17*i)));
+     ctx.beginPath();ctx.moveTo(p-w,k);ctx.lineTo(p,k-w*2.45);ctx.lineTo(p+w,k);ctx.lineTo(p,k+w*.24);ctx.fill();
+    }
+  }else{
+    ctx.fillStyle=skyRgb(c.map((v,i)=>v*atmosphere.light[i]));
+    ctx.beginPath();
+    for(let i=0;i<10;i++){
+     const angle=i*TAU/10,r=i%2?radius:radius*.43;
+     ctx.lineTo(u+r*cos(angle),v+r*.56*sin(angle));
+    }
+    ctx.fill();
+    if(radius>1.8){
+     ctx.fillStyle=skyRgb(atmosphere.light.map((v,i)=>[1,.74,.15][i]*v));
+     ctx.beginPath();ctx.arc(u,v,radius*.23,0,TAU);ctx.fill();
+    }
+  }
  }
 }
 
