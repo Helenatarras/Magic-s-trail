@@ -16,7 +16,7 @@ const {pathToFileURL}=require('node:url');
    for(let t=0;t<=1200;t++){
     natureClock=t;
     paintSky(eye,target,false);
-    const all=[...atmosphere.fog,...atmosphere.top,...atmosphere.horizon,...atmosphere.light,...atmosphere.water,...atmosphere.sun,...atmosphere.moon];
+    const all=[...atmosphere.fog,...atmosphere.top,...atmosphere.horizon,...atmosphere.light,...atmosphere.water,...atmosphere.sun,atmosphere.moonlight,...atmosphere.moon];
     if(!all.every(Number.isFinite))throw Error('Non-finite light at '+t);
     if(!first)first=all;
     if(last){
@@ -32,10 +32,12 @@ const {pathToFileURL}=require('node:url');
     }
     previous=pixels;last=all;
    }
-   return {peak,peakSecond,pixelJump,jumpAt,loop:Math.max(...first.map((v,i)=>Math.abs(v-last[i]))),tiles:vapourAtlas.size};
+   return {peak,peakSecond,pixelJump,jumpAt,loop:Math.max(...first.slice(0,-3).map((v,i)=>Math.abs(v-last[i]))),moonTravel:Math.hypot(...first.slice(-3).map((v,i)=>v-last.at(i-3))),tiles:vapourAtlas.size};
   });
   console.log(metrics);
   assert(metrics.loop<1e-6);
+  // The moon continues into the next sky date even at noon.
+  assert(metrics.moonTravel>.05&&metrics.moonTravel<.4);
   assert(metrics.peak<.04);
   assert(metrics.pixelJump<8);
  }finally{await browser.close()}
