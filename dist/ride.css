@@ -323,3 +323,15 @@ summary{cursor:pointer}
  #game #janneGreeting button{padding:4px;font-size:12px}
  #game:has(#janneGreeting:not(.hidden)) #natureCue{visibility:hidden}
 }
+
+#openBackup{position:absolute;z-index:2;bottom:10px;left:10px;padding:8px 13px;border-radius:20px;min-height:40px;background:var(--glass);color:#fff3d4;border:1px solid #fff3d455;font-size:13px;font-weight:600}
+#backupPanel{background:linear-gradient(145deg,#244837,#102b25);padding:22px;width:min(410px,94vw);max-height:92dvh;border:1px solid #fff3d455;border-radius:20px;color:#f8edd9;overscroll-behavior:contain}
+#backupPanel::backdrop{background:#071d19ce}
+#backupPanel h2{font:italic 600 30px Georgia,serif;margin:0}
+#backupPanel p{line-height:1.45;font-size:15px;margin:12px 0;white-space:pre-line}
+#backupPanel button{display:block;width:100%;margin-top:8px;min-height:46px;padding:10px 12px;border:1px solid #fff3d444;border-radius:12px;font-size:16px;text-align:center}
+#backupPanel button:not(.primary){background:#ffffff0b;color:#fff4d7}
+#backupPanel button:disabled{opacity:.55}
+#backupPanel #backupCurrent,#backupPanel #backupStatus{color:var(--honey)}
+#backupPanel .backup-note{font-size:13px;color:#d0dfd1}
+#backupPanel [hidden]{display:none}
