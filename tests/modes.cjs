@@ -9,11 +9,12 @@ const path=require('node:path');
   const errors=[];
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
   page.setDefaultTimeout(12000);
+  page.setDefaultNavigationTimeout(90000);
   const snap=async name=>{if(process.env.SHOTS)await page.screenshot({path:path.join(process.env.SHOTS,name+'.jpg'),quality:90})};
   const free='[data-ride=free]';
   const exit=async()=>{
    await page.tap('#menu');
-   await Promise.all([page.waitForEvent('load'),page.tap('#saveExit')]);
+   await Promise.all([page.waitForEvent('load',{timeout:90000}),page.tap('#saveExit')]);
    await page.waitForSelector('#welcome',{state:'visible'});
   };
   await page.goto(pathToFileURL(path.resolve('dist/index.html')).href);

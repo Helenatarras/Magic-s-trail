@@ -297,4 +297,8 @@ summary{cursor:pointer}
 #shutter,#photoSave{background:var(--honey);color:#102d27}
 #photoPreview{background:#071814;display:grid;place-items:center;padding:12px 12px calc(78px + env(safe-area-inset-bottom))}
 #photoImage{max-width:100%;max-height:calc(100dvh - 94px - env(safe-area-inset-bottom));object-fit:contain;touch-action:auto;user-select:auto;-webkit-touch-callout:default}
-#paused .pausecard #openPhoto{width:auto;margin:0 0 12px;padding:8px 14px;min-height:42px}
+.pause-quick{display:grid;grid-template-columns:1.35fr 1fr;gap:8px}
+#paused .pause-quick :is(#resume,#openPhoto){display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;width:100%;margin:0;min-height:48px;padding:8px 4px;font-size:15px}
+#paused .pausecard #saveExit{margin:8px 0 16px}
+#paused #pauseActionStatus:empty{display:none}
+@media(max-width:360px){#paused .pause-quick :is(#resume,#openPhoto){font-size:13px}#paused #resume span{display:none}}

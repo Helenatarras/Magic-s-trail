@@ -2423,7 +2423,7 @@ $('#mapToggle').onclick=e=>{
    }
  }
  let big=$('.map').classList.toggle('expanded');mapOpen=big;held={};resetJoystick();drawMap();$('#mapToggle').setAttribute('aria-expanded',String(big));$('#mapToggle').setAttribute('aria-label',big?(freeRide?'Tryck på en plats för vägvisning eller stäng kartan':'Förminska kartan'):'Förstora kartan')};
-function pause(){orbitDrag=null;if(mapOpen)$('#mapToggle').click();if(!state.started||state.dismounted||!$('#finished').classList.contains('hidden'))return;state.paused=!state.paused;if(!state.paused){stopJanneRecording();stopSoundPreview();}$('#pauseActionStatus').textContent='';held={};resetJoystick();updateStats();saveRide();$('#paused').classList.toggle('hidden',!state.paused)}
+function pause(){orbitDrag=null;if(mapOpen)$('#mapToggle').click();if(!state.started||state.dismounted||!$('#finished').classList.contains('hidden'))return;state.paused=!state.paused;if(!state.paused){stopJanneRecording();stopSoundPreview();}$('#pauseActionStatus').textContent='';held={};resetJoystick();updateStats();saveRide();$('#paused').classList.toggle('hidden',!state.paused);if(state.paused){$('#paused .pausecard').scrollTop=0;$('#resume').focus?.({preventScroll:true})}}
 let hudAt=0,elapsed=0,accurate=0,chain=0,bonus=0,timingId=null,recorded=false;
 const ridePrefs={visited:[],auto:false,steady:matchMedia('(prefers-reduced-motion: reduce)').matches,mute:false,best:0,rounds:0};
 try{Object.assign(ridePrefs,JSON.parse(localStorage.getItem('mt-prefs-v1')))}catch{}
