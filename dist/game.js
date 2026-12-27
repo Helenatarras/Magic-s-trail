@@ -17,14 +17,70 @@ let seed=5721;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/429
 const rgba=(r,g,b)=>[r/255,g/255,b/255],col=(c,f)=>c.map(x=>Math.min(1,x*f));
 const sub=(a,b)=>a.map((v,i)=>v-b[i]),add=(a,b)=>a.map((v,i)=>v+b[i]),mul=(a,v)=>a.map(x=>x*v),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],length=a=>Math.hypot(...a),norm=a=>mul(a,1/(length(a)||1));
 let data=[],transform=null;
+// Reuse the dynamic WebGL upload between frames. Canvas and map signs keep
+// their separate arrays, so building signs cannot overwrite the rider.
+const movingMesh={length:0,values:new Float32Array(0)};
+function appendMoving(p,c){
+ const i=movingMesh.length;
+ let v=movingMesh.values;
+ if(i+6>v.length){
+   const next=new Float32Array(Math.max(131072,v.length*2));
+   next.set(v);movingMesh.values=v=next;
+ }
+ v[i]=p[0];v[i+1]=p[1];v[i+2]=p[2];
+ v[i+3]=c[0];v[i+4]=c[1];v[i+5]=c[2];
+ movingMesh.length=i+6;
+}
 // Stream static vertices to compact typed chunks instead of retaining millions of boxed numbers.
 let staticBuild=!software,staticChunks=[],staticChunk=new Float32Array(262140),staticUsed=0,chunkUsed=0;
 function meshCount(){return staticBuild?staticUsed/6:data.length/6}
-function vertex(p,c){if(software&&!transform)return;if(transform)p=transform(p);if(!staticBuild){data.push(...p,...c);return}if(chunkUsed===staticChunk.length){staticChunks.push(staticChunk);staticChunk=new Float32Array(262140);chunkUsed=0}staticChunk[chunkUsed++]=p[0];staticChunk[chunkUsed++]=p[1];staticChunk[chunkUsed++]=p[2];staticChunk[chunkUsed++]=c[0];staticChunk[chunkUsed++]=c[1];staticChunk[chunkUsed++]=c[2];staticUsed+=6}
-function tri(a,b,c,base,light=true){if(software&&!transform)return;if(!light){vertex(a,base);vertex(b,base);vertex(c,base);return}let n=norm(cross(sub(b,a),sub(c,a)));if(n[1]<-.1)n=mul(n,-1);const shade=.73+.24*Math.abs(dot(n,[.42,.84,.34]));let color=col(base,shade);vertex(a,color);vertex(b,color);vertex(c,color)}
+function vertex(p,c){if(software&&!transform)return;if(transform)p=transform(p);if(!staticBuild){if(data===movingMesh)appendMoving(p,c);else data.push(p[0],p[1],p[2],c[0],c[1],c[2]);return}if(chunkUsed===staticChunk.length){staticChunks.push(staticChunk);staticChunk=new Float32Array(262140);chunkUsed=0}staticChunk[chunkUsed++]=p[0];staticChunk[chunkUsed++]=p[1];staticChunk[chunkUsed++]=p[2];staticChunk[chunkUsed++]=c[0];staticChunk[chunkUsed++]=c[1];staticChunk[chunkUsed++]=c[2];staticUsed+=6}
+function tri(a,b,c,base,light=true){
+ if(software&&!transform)return;
+ if(!light){vertex(a,base);vertex(b,base);vertex(c,base);return}
+ // Same local-space face normal and two-sided lighting, without per-face array maps.
+ const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2];
+ const vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
+ const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
+ const inv=1/(Math.hypot(x,y,z)||1);
+ const shade=.73+.24*Math.abs(x*inv*.42+y*inv*.84+z*inv*.34);
+ const color=[Math.min(1,base[0]*shade),Math.min(1,base[1]*shade),Math.min(1,base[2]*shade)];
+ vertex(a,color);vertex(b,color);vertex(c,color)
+}
 function quad(a,b,c,d,base,light=true){tri(a,b,c,base,light);tri(a,c,d,base,light)}
-function ell(x,y,z,rx,ry,rz,c,tilt=0,steps=12,rows=7){if((software||mobile)&&transform){steps=Math.min(steps,10);rows=Math.min(rows,6)}let P=(i,j)=>{let a=i*TAU/steps,b=j*PI/rows-PI/2;let yy=ry*sin(b),zz=rz*cos(b)*sin(a);return [x+rx*cos(b)*cos(a),y+yy*cos(tilt)-zz*sin(tilt),z+yy*sin(tilt)+zz*cos(tilt)]};for(let j=0;j<rows;j++)for(let i=0;i<steps;i++)quad(P(i,j),P(i+1,j),P(i+1,j+1),P(i,j+1),col(c,.94+.15*(j/rows)))}
-function tube(a,b,r1,r2,c,n=8){if(mobile)n=Math.min(n,6);const v=norm(sub(b,a)),u=norm(cross(v,Math.abs(v[1])>.86?[1,0,0]:[0,1,0])),w=cross(v,u);let P=(p,r,i)=>add(p,mul(add(mul(u,cos(i*TAU/n)),mul(w,sin(i*TAU/n))),r));for(let i=0;i<n;i++){quad(P(a,r1,i),P(a,r1,i+1),P(b,r2,i+1),P(b,r2,i),c);if(r2>0)tri(b,P(b,r2,i),P(b,r2,i+1),c);tri(a,P(a,r1,i+1),P(a,r1,i),c)}}
+function ell(x,y,z,rx,ry,rz,c,tilt=0,steps=12,rows=7){
+ if((software||mobile)&&transform){steps=Math.min(steps,10);rows=Math.min(rows,6)}
+ const ct=cos(tilt),st=sin(tilt);
+ let prev;
+ for(let j=0;j<=rows;j++){
+   const b=j*PI/rows-PI/2,yy=ry*sin(b),cb=cos(b),ring=[];
+   for(let i=0;i<=steps;i++){
+     const a=i*TAU/steps,zz=rz*cb*sin(a);
+     ring.push([x+rx*cb*cos(a),y+yy*ct-zz*st,z+yy*st+zz*ct]);
+   }
+   if(prev){
+     const shade=col(c,.94+.15*((j-1)/rows));
+     for(let i=0;i<steps;i++)quad(prev[i],prev[i+1],ring[i+1],ring[i],shade);
+   }
+   prev=ring;
+ }
+}
+function tube(a,b,r1,r2,c,n=8){
+ if(mobile)n=Math.min(n,6);
+ const v=norm(sub(b,a)),u=norm(cross(v,Math.abs(v[1])>.86?[1,0,0]:[0,1,0])),w=cross(v,u);
+ let prevA,prevB;
+ for(let i=0;i<=n;i++){
+   const ca=cos(i*TAU/n),sa=sin(i*TAU/n);
+   const x=u[0]*ca+w[0]*sa,y=u[1]*ca+w[1]*sa,z=u[2]*ca+w[2]*sa;
+   const pa=[a[0]+x*r1,a[1]+y*r1,a[2]+z*r1],pb=[b[0]+x*r2,b[1]+y*r2,b[2]+z*r2];
+   if(i){
+     quad(prevA,pa,pb,prevB,c);
+     if(r2>0)tri(b,prevB,pb,c);
+     tri(a,pa,prevA,c);
+   }
+   prevA=pa;prevB=pb;
+ }
+}
 function box(x,y,z,w,h,d,c){let X=w/2,Z=d/2,a=[x-X,y,z-Z],b=[x+X,y,z-Z],cc=[x+X,y,z+Z],dd=[x-X,y,z+Z],e=add(a,[0,h,0]),f=add(b,[0,h,0]),g=add(cc,[0,h,0]),i=add(dd,[0,h,0]);quad(a,b,f,e,c);quad(b,cc,g,f,col(c,.9));quad(cc,dd,i,g,col(c,.95));quad(dd,a,e,i,col(c,.91));quad(e,f,g,i,col(c,1.09))}
 // Landscape interpreted from the visible aerial map, not a survey or navigation aid.
 // Local coordinates: positive X is west (the renderer faces north along +Z).
@@ -1007,7 +1063,7 @@ const liftUniform=gl.getUniformLocation(prog,'liftOff');
 const hoofNames=['foreLHoof','foreRHoof','hindLHoof','hindRHoof'];
 const hoofCenters=new Float32Array(12);
 function prepareHorse(){
- data=[];
+ movingMesh.length=0;data=movingMesh;
  if(!janneFocus){
    horse();
    for(let i=0;i<4;i++)hoofCenters.set(equine.bones.get(hoofNames[i]).position,i*3);
@@ -1801,7 +1857,7 @@ if(!janneFocus)drawWaymarks();
  wildlifeMesh(state.profile&&!state.first?cameraYaw+PI/2:cameraYaw);
  if(Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<65)janneMesh();
  gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);
- gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);
+ gl.bufferData(gl.ARRAY_BUFFER,movingMesh.values.subarray(0,movingMesh.length),gl.DYNAMIC_DRAW);
  draw(dynamicBuffer,data.length/6)
  }
  paintRain(natureClock*1000);
