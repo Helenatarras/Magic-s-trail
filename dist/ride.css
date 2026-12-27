@@ -217,7 +217,9 @@ summary{cursor:pointer}
 
 #wonBadges,#nextGoal{color:#f3d498;font-weight:600;line-height:1.55}
 
-.free-ride .map.expanded:before{content:'Välj ett mål på kartan eller tryck för att stänga';font-size:12px}
+.free-ride .map.expanded:before{content:'Välj en blå diamant eller stallet';font-size:12px}
+#game .map.expanded .map-expand{display:grid;place-items:center;min-height:44px;padding:0 12px;font-size:0;background:#102d27f5;border:1px solid #fff4d760;border-radius:12px;pointer-events:auto}
+#game .map.expanded .map-expand:after{content:'Stäng ×';font:600 14px system-ui}
 .free-ride .map.expanded{width:min(520px,94vw,calc(94dvh - 90px))}
 @media(max-width:600px) and (orientation:portrait){
  .free-ride .course-hud #trailToggle{display:inline-flex;align-items:center}

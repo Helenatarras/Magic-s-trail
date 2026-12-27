@@ -129,6 +129,8 @@ function nearbyPlace(x,z){
 function excursionLabel(){
  const target=excursionPoint(excursionGoal);
  if(!target)return nearbyPlace(state.x,state.z)||horseName()+' · Fri ridning';
+ const remaining=outingRoute.distance();
+ if(remaining!==null)return target[2]+' · '+remaining+' m längs vägen';
  const dx=target[0]-state.x,dz=target[1]-state.z;
  const turn=headingDiff(Math.atan2(dx,dz),state.heading);
  const arrow=Math.abs(turn)>2.6?'↓':turn>1.1?'←':turn< -1.1?'→':turn>.24?'↖':turn<-.24?'↗':'↑';
@@ -168,8 +170,13 @@ function discover(){
  if(freeRide&&excursionGoal){
    const p=excursionPoint(excursionGoal);
    if(p&&Math.hypot(state.x-p[0],state.z-p[1])<(excursionGoal==='Stallet'?3:12)){
-     if(ridePrefs.visited.includes(excursionGoal))notice('Framme vid '+excursionGoal);
+     if(guideOn){
+       state.speed=0;selectGait(0);guideOn=false;trailChoice=null;refreshTrailUI();
+     }
+     if(ridePrefs.visited.includes(excursionGoal)||excursionGoal==='Stallet')notice('Framme vid '+excursionGoal);
+     outingRoute.reset();
      excursionGoal='';
+     saveRide();
    }
  }
  if(guideOn&&!freeRide)return;
