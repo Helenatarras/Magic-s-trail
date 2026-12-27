@@ -145,13 +145,13 @@ const yardGravel=rgba(158,149,143),trailFaces=[];
 for(const path of paths){
  let q=path.pts,width=path.w*.5,rows=[];
  for(let i=0;i<q.length;i++){let before=q[Math.max(0,i-1)],after=q[Math.min(q.length-1,i+1)],v=norm([after[0]-before[0],0,after[1]-before[1]]),n=[v[2],-v[0]],p=q[i];rows.push({p,n})}
- const pos=(row,t)=>{let x=row.p[0]+row.n[0]*t,z=row.p[1]+row.n[1]*t;return [x,height(x,z)+.16,z]};
+ const pos=(row,t)=>{let x=row.p[0]+row.n[0]*t,z=row.p[1]+row.n[1]*t;return [x,height(x,z)+.16-(path.yard?0:.15*smoothUnit((Math.abs(t/width)-.64)/.36)),z]};
  for(let i=0;i<rows.length-1;i++){let a=rows[i],b=rows[i+1],base=path.road?rgba(151,149,137):path.yard?yardGravel:rgba(153,115,75),c=col(base,.96+.045*sin(i*.27));let full=[pos(a,-width),pos(b,-width),pos(b,width),pos(a,width)];trailFaces.push({points:full,c,centre:[(a.p[0]+b.p[0])/2,(a.p[1]+b.p[1])/2]});
   // Subdividing across the width prevents the road from being buried under hills.
   for(let j=0;j<5;j++){let lo=mix(-width,width,j/5),hi=mix(-width,width,(j+1)/5);
-   if(path.road||path.yard){quad(pos(a,lo),pos(b,lo),pos(b,hi),pos(a,hi),c,false);continue}
+   if(path.yard){quad(pos(a,lo),pos(b,lo),pos(b,hi),pos(a,hi),c,false);continue}
    // Trail material uses negative red and carries the lateral coordinate in green.
-   const point=(row,v)=>vertex(pos(row,v),[-1,v/width,c[0]]);
+   const point=(row,v)=>vertex(pos(row,v),[path.road?-2:-1,v/width,c[0]]);
    point(a,lo);point(b,lo);point(b,hi);point(a,lo);point(b,hi);point(a,hi);
   }
  }
@@ -1379,7 +1379,22 @@ function beginTargetJump(o){
   pendingJump=null;state.speed=0;selectGait(0);showHint('Staket i vägen — rid till en öppning',3200);return;
  }
  const distance=Math.hypot(end[0]-start[0],end[1]-start[1]);
- if(encounterCache.some(b=>{let dx=end[0]-start[0],dz=end[1]-start[1],t=clamp(((b.x-start[0])*dx+(b.z-start[1])*dz)/(dx*dx+dz*dz||1),0,1);return Math.hypot(b.x-start[0]-t*dx,b.z-start[1]-t*dz)<b.r+1.35})){pendingJump=null;state.speed=0;selectGait(0);showHint('Vänta tills vägen är fri innan ni hoppar',3200);return}
+ if(encounterCache.some(b=>{let dx=end[0]-start[0],dz=end[1]-start[1],t=clamp(((b.x-start[0])*dx+(b.z-start[1])*dz)/(dx*dx+dz*dz||1),0,1);return Math.hypot(b.x-start[0]-t*dx,b.z-start[1]-t*dz)<b.r+1.35 })){
+  // Wildlife can enter the landing zone between approach and takeoff.
+  // Hold a guided automatic jump at the line until the capsule is clear.
+  // Halt still cancels the queued jump, and manual riders stay stopped.
+  state.speed=0;
+  if(guideOn&&ridePrefs.auto&&state.gait>0){
+   pendingJump=o;
+   if(natureClock-lastEncounterHint>2.8){
+    lastEncounterHint=natureClock;
+    showHint(horseName()+' väntar tills hoppvägen är fri',3000);
+   }
+  }else{
+   pendingJump=null;selectGait(0);showHint('Vänta tills vägen är fri innan ni hoppar',3200);
+  }
+  return;
+ }
  const alignDistance=Math.hypot(start[0]-state.x,start[1]-state.z);
  const speed=clamp(gaitSpeed[oldGait],4.6,6.6);
  saveRide(); // Last safe ground position before takeoff.
