@@ -22,6 +22,10 @@ void main(){
     q.y-=blade*(.16*bend+.36*smoothstep(18.,26.,distance(eye,p)));
   }
   col=c;
+  if(c.g>1.5&&c.r>=0.&&c.r<=1.&&c.b<=1.){
+    col.g-=2.;
+    q.xz+=vec2(.065,.027)*sin(dot(p.xz,vec2(.45,.24))-wind*1.6)*windPower;
+  }
   if(c.r>1.5&&c.r<3.5){
     col.r-=2.;
     leaf=floor(c.b)+1.;
@@ -60,7 +64,16 @@ vec3 meadowPaint(vec2 p,float field,float patchTone,float damp,float time){
  float wave=sin(dot(p,vec2(.45,.24))+patchTone*3.-time*1.6);
  float glow=smoothstep(.23,.76,.47*field+.53*patchTone-.15*damp+.038*wave);
  glow=floor(glow*4.+.5)/4.;
- return mix(vec3(.206,.405,.222),vec3(.655,.748,.305),glow);
+ vec3 meadow=mix(vec3(.206,.405,.222),vec3(.655,.748,.305),glow);
+ vec2 moor=p-vec2(-307.,-243.);
+ if(dot(moor,moor)<900.){
+   float band=sin(p.x*.52)+cos(p.y*.63+sin(p.x*.42));
+   float patch=smoothstep(-1.25,1.22,band+.6*(patchTone-.5));
+   float mask=1.-smoothstep(13.,29.,length(moor)+2.*band);
+   vec3 peat=mix(vec3(.27,.34,.15),vec3(.63,.36,.53),patch);
+   meadow=mix(meadow,peat*(.69+.55*glow),mask*(.58+.39*patch));
+ }
+ return meadow;
 }
 uniform bool lettering;
 float hash(vec2 p){
@@ -74,6 +87,25 @@ float noise(vec2 p){
   return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),mix(hash(i+vec2(0,1)),hash(i+1.),u.x),u.y);
 }
 void main(){
+  // Depth-tested translucent light in front of opaque landscape.
+  if(col.r>8.5){
+    vec2 uv=col.gb;
+    if(col.r<10.5){
+      float split=.36+.64*smoothstep(.15,.24,abs(uv.x-.37));
+      float side=smoothstep(0.,.39,uv.x)*(1.-smoothstep(.61,1.,uv.x));
+      float fade=smoothstep(0.,.27,uv.y)*(1.-smoothstep(.55,1.,uv.y));
+      float a=.16*(col.r-9.)*side*fade*split;
+      gl_FragColor=vec4(vec3(1.,.884,.57)*a,a);
+    }else{
+      vec2 p=uv*2.-1.;
+      float wing=1.-smoothstep(.13,.41,length((abs(p)-vec2(.4,.22))*vec2(.85,1.35)));
+      float body=1.-smoothstep(.1,.34,length(p*vec2(1.6,.72)));
+      float halo=pow(max(0.,1.-dot(p,p)),2.);
+      float a=(col.r-11.)*min(1.,.52*halo+.7*wing+.58*body);
+      gl_FragColor=vec4(mix(vec3(1.,.94,.69),vec3(.39,.24,.084),body)*a,a);
+    }
+    return;
+  }
   vec3 src=col;
   if(col.g<0.&&col.r>=0.&&col.b<=1.){
     src.g=-src.g;
@@ -479,4 +511,60 @@ function bindTreeReflections(){
  gl.uniform1i(gl.getUniformLocation(prog,'treeReflection'),3);
  gl.uniform1f(gl.getUniformLocation(prog,'poolCount'),ponds.length);
  gl.activeTexture(gl.TEXTURE0);
+}
+
+// Adapted from Medvind apps/web/canopy-life.ts. Build only nearby
+// shafts and airborne insects, sharing the opaque pass's depth buffer.
+let forestGlints=null;
+function drawForestLight(eye,target){
+ const [sx,sy,sz]=atmosphere.sun;
+ const daylight=smoothUnit((sy-.005)/.13)*(1-atmosphere.night)*(1-rainAmount)*(1-.72*atmosphere.cover);
+ if(daylight<.01)return 0;
+ if(!forestGlints){
+   const glades=[];
+   for(const tree of forests){
+     const [x,z,h,kind]=tree,seed=skyHash(x+z*13.7);
+     if(seed>(kind?.82:.31))continue;
+     const a=seed*142,r=Math.min(4,h*.23)*.81,u=x+r*cos(a),v=z+r*sin(a);
+     if(!farmyard(u,v)&&!nearWater(u,v,.6))glades.push({tree,x:u,z:v,y:height(u,v),h:Math.min(9,h*.78),seed});
+   }
+   forestGlints={glades,buffer:gl.createBuffer(),vertices:new Float32Array(32*8*36)};
+ }
+ const {glades,buffer,vertices}=forestGlints;
+ const forward=norm(sub(target,eye)),right=norm(cross(forward,[0,1,0])),up=cross(right,forward);
+ const axis=[sx*1.52,1,sz*1.52],across=norm(cross(forward,axis));
+ let n=0,count=0;
+ function veil(x,y,z,dx,dy,dz,w,side,tag){
+   for(const corner of [0,1,2,2,1,3]){
+     const v=corner>>1,u=corner&1,r=(u-.5)*w;
+     vertices[n++]=x+dx*v+side[0]*r;
+     vertices[n++]=y+dy*v+side[1]*r;
+     vertices[n++]=z+dz*v+side[2]*r;
+     vertices[n++]=tag;vertices[n++]=u;vertices[n++]=v;
+   }
+ }
+ for(const {tree,x,z,y,h,seed} of glades){
+   const dx=x-eye[0],dz=z-eye[2],d2=dx*dx+dz*dz;
+   if(d2>=34*34||dx*forward[0]+dz*forward[2]<-5)continue;
+   const d=Math.sqrt(d2);
+   if(treeVisibility(tree,eye)<2)continue;
+   const strength=daylight*smoothUnit((d-4)/4)*(1-smoothUnit((d-18)/16));
+   if(strength<.01)continue;
+   veil(x,y+.04,z,axis[0]*h,h,axis[2]*h,1.65+seed*1.52,across,9+strength*(.8+.2*sin(natureClock*1.7+seed*89)));
+   for(let j=0;j<(mobile?4:7);j++){
+     const s=(seed*97+j*.618)%1,t=natureClock*(1.1+s)+s*67;
+     const k=.78+s*1.72+.17*sin(t*1.76)+.09*sin(3.2*t);
+     const w=clamp(d*.007,.037,.106);
+     const u=x+axis[0]*k+.58*cos(t)+.15*sin(3.7*t)+.035*atmosphere.windPower*sin(.73*t),v=z+axis[2]*k+.42*sin(t*1.24);
+     veil(u-up[0]*w*.5,y+k-up[1]*w*.5,v-up[2]*w*.5,up[0]*w,up[1]*w,up[2]*w,w,right,11+strength*(.64+.36*sin(t*9)));
+   }
+   if(++count>=(mobile?14:32))break;
+ }
+ if(n){
+   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+   gl.bufferData(gl.ARRAY_BUFFER,vertices.subarray(0,n),gl.DYNAMIC_DRAW);
+   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+   gl.depthMask(false);draw(buffer,n/6);gl.depthMask(true);gl.disable(gl.BLEND);
+ }
+ return count;
 }

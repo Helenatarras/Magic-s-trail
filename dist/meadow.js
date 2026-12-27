@@ -5,6 +5,107 @@ const places=[
   [-340,239,'Björkbacken'],[12,-348,'Väderkvarnen'],[-307,-243,'Ljungheden'],
   [332,-120,'Tallhöjden'],[62,351,'Utsikten']
 ];
+// Medvind club-nature.ts: crooked trunks, branch collars, horizontal
+// pine shelves and draping birch sprays. Independent seeds keep all the
+// existing riding positions and fence clearances intact.
+function landmarkTree(x,z,h,pine){
+ if(pine)for(let k=0;k<46;k++)rand(); // same stream as the previous fir
+ const tree=[x,z,h,pine?0:1,pine?'pine':'birch'];
+ forests.push(tree);obstacles.push({x,z,r:pine?.55:.38});
+ if(software)return;
+ const seed=x*17+z*31,roll=k=>skyHash(seed+k),y=height(x,z),angle=roll(2)*TAU;
+ const trunk=f=>{
+  const lean=(pine?1.32:.78)*f*f;
+  return [x+cos(angle)*lean+.12*sin(7*f),y+h*f,z+sin(angle)*lean+.17*sin(5*f)];
+ };
+ const base=pine?rgba(91,58,43):rgba(198,191,169);
+ const tip=pine?rgba(172,100,62):rgba(241,234,208);
+ const width=f=>(pine?.34:.24)*(1-.9*f);
+ flareRoots(x,z,h);
+ const start=meshCount();
+ for(let i=0;i<7;i++){
+  const f=i/7,b=blend3(base,tip,smoothUnit((f-.13)/.52));
+  tube(trunk(f),trunk(f+1/7),width(f),width(f+1/7),[b[0],-b[1],b[2]],8);
+ }
+ // Short, broken patches of dark outer bark follow the taper.
+ for(let i=0;i<42;i++){
+  const f=.01+roll(10+i)*.44,a=i*2.4,r=width(f)+.006;
+  const [u,b,v]=trunk(f),L=pine?.15+roll(i)*.56:.025+roll(i)*.08;
+  const mark=(d,j)=>[u+r*cos(a+d),b+L*j,v+r*sin(a+d)];
+  quad(mark(-.37,.32),mark(.18,0),mark(.5,.75),mark(-.21,1),pine?rgba(63,41,33):rgba(63,58,52),false);
+ }
+ const trunkEnd=meshCount();
+ const low=pine?rgba(39,84,66):rgba(77,119,52),high=pine?rgba(101,149,72):rgba(167,186,66);
+ for(let i=0;i<12;i++){
+  const f=i/11,a=i*2.4+angle+roll(81+i)*.46,dx=cos(a),dz=sin(a);
+  const mid=(pine?.47:.36)+f*(pine?.47:.59)+roll(27+i)*.035;
+  const r=(1-.81*f)*(pine?2.45:1.75)*(.94+roll(i)*.32);
+  const [cx,cy,cz]=trunk(mid),start=trunk(mid-(pine?.075:.16));
+  const joint=[cx+dx*r*.57,cy-.84,cz+dz*r*.57],end=[cx+dx*r,cy,cz+dz*r];
+  tube(start,joint,.092-.04*f,.056,base,5);tube(joint,end,.058,.021,tip,4);
+  for(let j=0;j<(mobile?2:3);j++){
+   const k=i*7+j,t=a+j*2.4,d=j===0?0:.96;
+   const u=end[0]+d*cos(t),v=end[2]+d*sin(t),b=cy+.46*(roll(50+k)-.5);
+   const w=(j===0?1.69:1.14)*(1-.29*f),rise=w*(pine?.52:1.03);
+   const tone=blend3(low,high,.16+.52*f+.26*roll(135+k));
+   leafCrown(u,b,v,w,rise,tone,seed+k);
+   for(let q=0;q<5;q++){
+    const yaw=t+q*2.4,xx=cos(yaw),zz=sin(yaw),len=w*(1.04+roll(q+k)*.42);
+    const fall=pine?.08+roll(q+k+2)*.3:.55+roll(q+k+2)*1.12;
+    const P=(d,s,h)=>[u+xx*d-zz*s,b+h,v+zz*d+xx*s];
+    const root=P(w*.4,0,.13),tip=P(len,0,-fall),fold=P(len*.89,.015,.04-fall*.23);
+    quad(root,P(w*.86,-.24,-fall*.37),tip,fold,crownTone(tone,.92),false);
+    quad(root,fold,tip,P(w*.82,.24,-fall*.4),crownTone(tone,1.14),false);
+   }
+  }
+ }
+ treeRanges.push({tree,start,trunkEnd,end:meshCount()});
+}
+// Meadow tufts from Medvind club-nature.ts. Nearby blossoms share
+// wind with the grass. Keep flowers off the rideable trail surface.
+const meadowBlooms=[];
+function bloomPatch(x,z,seed,heath=false,shade=false){
+ const roll=k=>skyHash(seed+k);
+ const N=heath?9:3;
+ for(let j=0;j<N;j++){
+  const a=j*2.4+seed,d=roll(j+25)*(heath?.88:.51);
+  const u=x+d*cos(a),v=z+d*sin(a);
+  if(nearWater(u,v,.26)||nearPath(u,v,.03)||paved(u,v)||farmyard(u,v))continue;
+  const b=height(u,v),h=heath?.32+.36*roll(j):.42+.32*roll(j);
+  const lean=.08+.12*roll(j+7),X=u+lean*cos(a),Z=v+lean*sin(a);
+  const P=(r,t,y)=>[X+r*cos(t),b+y,Z+r*sin(t)];
+  const green=heath?rgba(71,86,42):rgba(94,121,56);
+  const petal=heath?blend3(rgba(132,66,119),rgba(240,160,197),roll(j+11)):
+    shade?blend3(rgba(127,121,204),rgba(237,229,255),roll(95)):
+    [rgba(255,239,210),rgba(255,194,44),rgba(247,237,192),rgba(231,126,112)][Math.floor(roll(2)*4)];
+  if(software){meadowBlooms.push([X,b,Z,h,petal,heath]);continue}
+  const move=c=>[c[0],2+c[1],c[2]],base=(w)=>[u-w*sin(a),b-.04,v+w*cos(a)];
+  const head=(w)=>[X-w*sin(a),b+h,Z+w*cos(a)];
+  for(const w of [-1,1]){
+    vertex(base(-w*.023),green);vertex(base(w*.023),green);vertex(head(w*.014),move(green));
+    vertex(base(-w*.023),green);vertex(head(w*.014),move(green));vertex(head(-w*.014),move(green));
+    if(!heath)break;
+    tri(base(0),P(.18,a+w,.26),P(.05,a+w,h*.7),col(green,1.29),false);
+  }
+  if(heath){
+    for(let i=0;i<3;i++){
+     const y=h-.16+i*.081,r=.076-i*.012;
+     const c=move(col(petal,.76+.14*i));
+     const t=a+2.4*i;
+     tri(P(r,t,y),P(r,t+Math.PI,y+.024),P(.01,t,y+.14),c,false);
+     tri(P(r,t+1.57,y+.018),P(r,t-1.57,y+.02),P(.01,t,y+.14),c,false);
+    }
+  }else{
+    const r=.075+.036*roll(j+30);
+    for(let i=0;i<5;i++){
+     const t=i*TAU/5+a;
+     quad(P(0,0,h),P(r*.72,t-.62,h+.014),P(r,t,h+.044+.021*sin(t)),P(r*.72,t+.62,h+.018),move(col(petal,1-.08*cos(t))),false);
+    }
+    const gold=move(rgba(255,175,38));
+    tri(P(.039,0,h+.016),P(.039,2.1,h+.016),P(.039,4.2,h+.016),gold,false);
+  }
+ }
+}
 function outerForest(){
  let n=128;
  const roll=()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296);
@@ -50,21 +151,20 @@ function outerForest(){
    }else if(name==='Björkbacken'||name==='Tallhöjden'){
      for(let i=0;i<12;i++){
        const u=x+sin(i*2.39)*(7+i),v=z+cos(i*2.39)*(7+i),b=height(u,v);
-       if(name==='Tallhöjden'){fir(u,v,17+roll()*7);continue}
-       tube([u,b-.35,v],[u+.3,b+9,v],.24,.15,rgba(229,219,192),7);
-       for(let j=0;j<7;j++)box(u+.035*j,b+j*.85,v,.41,.13,.43,rgba(76,75,64));
-       ell(u,b+9,v,3,4,3,rgba(173,184,58),0,8,5);
-       obstacles.push({x:u,z:v,r:.38});
+       const pine=name==='Tallhöjden';
+       landmarkTree(u,v,pine?17+roll()*7:11+skyHash(u+v)*3,pine);
      }
    }
-   if(software){softLandmarks.push({x,z,mesh:data});data=[];transform=null;continue}
-   for(let j=0;j<200;j++){
-     let u=x+roll()*25-12,v=z+roll()*25-12,b=height(u,v);
-     if(nearWater(u,v))continue;
-     const c=name==='Ljungheden'?rgba(185,102,187):j%2?rgba(255,207,69):rgba(255,242,183);
-     tri([u-.035,b,v],[u+.035,b,v],[u,b+.5,v],greens[3]);
-     ell(u,b+.5,v,.11,.085,.11,c,0,4,2);
+   if(software){softLandmarks.push({x,z,mesh:data});data=[];transform=null}
+   const heath=name==='Ljungheden',shade=name==='Tallhöjden'||name==='Björkbacken';
+   // Use a dedicated stream so flower quality cannot shift trees or wildlife.
+   for(let j=0;j<(heath?275:72);j++){
+     const k=x*31+z*13+j*111,angle=skyHash(k)*TAU,r=Math.sqrt(skyHash(k+1))*(heath?19:13);
+     const u=x+cos(angle)*r,v=z+sin(angle)*r;
+     if(heath&&sin(u*.52)+cos(v*.63+sin(u*.42))<-.72)continue;
+     bloomPatch(u,v,k,heath,shade);
    }
+   if(!software)for(let j=0;j<400;j++)roll();
  }
 }
 function drawMill(){
@@ -348,6 +448,17 @@ function meadow(eye,target,view,project){
      ctx.fill();
    }
    paintWoodland(t.plants,view,project);
+ }
+ if(software)for(const [x,y,z,h,c,heath] of meadowBlooms){
+  if(Math.abs(x-eye[0])>24||Math.abs(z-eye[2])>24)continue;
+  const top=view([x+.065*sin(natureClock*1.6+x+z),y+h,z]);
+  if(top[2]<.7||top[2]>24)continue;
+  const [u,v]=project(top),[a,b]=project(view([x,y,z]));
+  const radius=Math.min(11,Math.max(.7,(b-v)*.14));
+  ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(u,v);
+  ctx.strokeStyle=skyRgb(atmosphere.light.map((v,i)=>[.29,.35,.15][i]*v));ctx.lineWidth=1;ctx.stroke();
+  ctx.beginPath();ctx.ellipse(u,v,radius,radius*(heath?2:.52),0,0,TAU);
+  ctx.fillStyle=skyRgb(c.map((v,i)=>v*atmosphere.light[i]));ctx.fill();
  }
 }
 
