@@ -1,0 +1,60 @@
+const {chromium}=require('playwright');
+const path=require('node:path');
+const {pathToFileURL}=require('node:url');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({channel:process.env.CHANNEL||undefined,args:['--enable-unsafe-swiftshader','--mute-audio']});
+ try{
+  const phone=!!process.env.TOUCH;
+  const page=await browser.newPage({viewport:phone?{width:390,height:844}:{width:1024,height:620},hasTouch:phone});
+  page.setDefaultTimeout(45000);
+  const errors=[];
+  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
+  if(process.env.SOFT)await page.addInitScript(()=>{
+   const orig=HTMLCanvasElement.prototype.getContext;
+   HTMLCanvasElement.prototype.getContext=function(mode,...args){return mode==='webgl'?null:orig.call(this,mode,...args)};
+  });
+  const tap=s=>phone?page.tap(s):page.click(s);
+  const shot=async n=>{if(process.env.SHOTS)await page.screenshot({path:path.join(process.env.SHOTS,n+'.jpg'),quality:92})};
+  await page.context().setOffline(true);
+  await page.goto(pathToFileURL(path.resolve(process.env.GAME||'dist/index.html')).href);
+  await tap('#start');
+  await tap('#camera');
+  await tap('#menu');
+  const read=()=>page.evaluate(()=>[state.first,state.profile,state.x,state.z,state.gait,score,elapsed,natureClock,horseKey,state.paused]);
+  const before=await read();
+  await shot('menu');
+  await tap('#openPhoto');
+  await shot('compose');
+  const yaw=await page.evaluate(()=>photoMode.heading);
+  await page.mouse.move(90,240);await page.mouse.down();await page.mouse.move(200,265,{steps:4});await page.mouse.up();
+  assert.notEqual(await page.evaluate(()=>photoMode.heading),yaw);
+  await tap('#photoNear');
+  await tap('#shutter');
+  await page.waitForFunction(()=>!document.querySelector('#photoPreview').hidden&&document.querySelector('#photoImage').naturalWidth>0);
+  await shot('preview');
+  const result=await page.evaluate(async()=>{
+   const img=$('#photoImage'),c=document.createElement('canvas');
+   c.width=c.height=64;const ctx=c.getContext('2d');ctx.drawImage(img,0,0,64,64);
+   const colors=new Set(new Uint32Array(ctx.getImageData(0,0,64,64).data.buffer));
+   const blob=await (await fetch($('#photoSave').href)).blob();
+   return {type:blob.type,size:blob.size,colors:colors.size,width:img.naturalWidth,expected:canvas.width};
+  });
+  console.log(result);
+  assert.equal(result.width,result.expected);
+  assert.equal(result.type,'image/jpeg');
+  assert(result.size>5000&&result.colors>100);
+  const download=page.waitForEvent('download');
+  await tap('#photoSave');
+  const file=await download;
+  assert(file.suggestedFilename().endsWith('.jpg'));
+  if(process.env.SHOTS)await file.saveAs(path.join(process.env.SHOTS,'Toarp.jpg'));
+  await tap('#photoAgain');
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await read(),before);
+  assert.equal(await page.evaluate(()=>photoMode===null&&!$('#photoImage')&&!$('#photoSave').hasAttribute('href')),true);
+  await tap('#resume');
+  await page.waitForFunction(()=>!state.paused);
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close()}
+})().catch(err=>{console.error(err);process.exitCode=1});

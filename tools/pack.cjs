@@ -3,11 +3,18 @@ const fs=require('node:fs');
 const path=require('node:path');
 const root=path.resolve(__dirname,'../dist');
 const read=file=>fs.readFileSync(path.join(root,file),'utf8');
-const data=file=>fs.readFileSync(path.join(root,file)).toString('base64');
+// Git may check out text files with CRLF. Normalize only text, leaving
+// recordings and portraits byte-for-byte unchanged on every platform.
+const lf=text=>text.replace(/\r\n?/g,'\n');
+const data=file=>(file.endsWith('.txt')?Buffer.from(lf(read(file))):fs.readFileSync(path.join(root,file))).toString('base64');
 const tracks={};
-for(const name of fs.readdirSync(path.join(root,'audio'),{recursive:true})){
-  const key='audio/'+name.replaceAll('\\','/');
-  if(/\.(mp3|wav|txt)$/.test(key))tracks[key]=data(key);
+// Only include files referenced by this edition. The sound archive also holds
+// alternate takes, source files and older mixes that are not used in the game.
+const trackPattern=/(['"])(audio\/[a-zA-Z0-9._/-]+\.(?:mp3|wav|txt))\1/g;
+for(const name of ['index.html','game.js']){
+  for(const [, ,file] of read(name).matchAll(trackPattern)){
+    if(!Object.hasOwn(tracks,file))tracks[file]=data(file);
+  }
 }
 let html=read('index.html').replace(/<link rel="?stylesheet"? href="?(\w+.css)\?v=\d+"?>/g,(_,name)=>'<style>'+read(name)+'</style>')
  .replace(/src="([\w-]+\.webp)"/g,(_,name)=>'src="data:image/webp;base64,'+data(name)+'"')
@@ -17,12 +24,27 @@ const assets=`
 const offlineFiles={};
 for(const [file,b64] of Object.entries(${JSON.stringify(tracks)})){
  const type=file.endsWith('.txt')?'text/plain;charset=utf-8':file.endsWith('.mp3')?'audio/mpeg':'audio/wav';
- const bytes=Uint8Array.from(atob(b64),ch=>ch.charCodeAt(0));
+ let bytes;
+ if(typeof Uint8Array.fromBase64==='function')bytes=Uint8Array.fromBase64(b64);
+ else{
+  const raw=atob(b64);
+  bytes=new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+ }
  offlineFiles[file]=URL.createObjectURL(new Blob([bytes],{type}));
 }
 for(const el of document.querySelectorAll('[data-asset]'))el[el.tagName==='A'?'href':'src']=offlineFiles[el.dataset.asset];
 `;
-const game=read('game.js').replace("nativePlayer.src='audio/mixed/'+key+'.mp3'","nativePlayer.src=offlineFiles['audio/mixed/'+key+'.mp3']").replace('fetch(url)','fetch(offlineFiles[url])');
-html=html.replace(/<script src="meadow.js.*?<\/script><script src="game.js.*?<\/script>/,()=>'<script>'+assets+'</script><script>'+read('meadow.js')+'\n'+read('terrain.js')+'\n'+read('rig.js')+'\n'+read('forest.js')+'</script><script>'+game+'</script>');
+// Keep script order identical to the web edition, including the sky modules.
+let injected=false;
+html=html.replace(/<script src="([\w-]+\.js)(?:\?[^"]*)?"><\/script>/g,(_,name)=>{
+ const prelude=injected?'':'<script>'+assets+'</script>';
+ injected=true;
+ const code=read(name).replace(trackPattern,(_,quote,file)=>{
+  if(!Object.hasOwn(tracks,file))throw Error('Missing audio '+file);
+  return 'offlineFiles['+JSON.stringify(file)+']';
+ });
+ return prelude+'<script>'+code+'</script>';
+});
 if(!html.includes('function render(now)')||/<link rel="?stylesheet|<script src=/.test(html))throw Error('Missing embedded game resources');
-fs.writeFileSync(process.argv[2]||'Magics-Trail.html',html);
+fs.writeFileSync(process.argv[2]||'Magics-Trail.html',lf(html));

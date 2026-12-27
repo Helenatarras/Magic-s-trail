@@ -195,3 +195,197 @@ summary{cursor:pointer}
 @media(max-width:600px) and (orientation:portrait){.course-hud{max-width:calc(100% - 112px)}.view-controls{padding:2px;gap:2px;margin:0 0 2px}.view-controls button{min-width:42px;padding:5px 7px;font-size:12px}.course-next{padding-block:3px}}
 @media(max-width:340px) and (orientation:portrait){.view-controls button{font-size:11px;padding-inline:5px;min-width:38px}}
 @media(max-height:500px) and (orientation:landscape){.view-controls button{min-height:36px;font-size:12px;padding:4px 7px}}
+
+.ride-modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.ride-modes button{padding:10px 4px;line-height:1.15;font-size:15px;font-weight:700;color:inherit;border:1px solid currentColor;border-radius:12px;background:transparent;height:auto}
+.ride-modes small{display:block;font-size:11px;font-weight:500;margin-top:5px}
+.ride-modes button[aria-pressed=true]{color:#fff8df;background:#305542;border-color:#deb866;box-shadow:inset 0 0 0 1px #deb866}
+.free-ride :is(.course-score,#stats,#badges,#restartCourse,.race-help,.options label:has(#auto)){display:none!important}
+
+.outing{display:none}
+.free-ride .outing{display:block;text-align:left;padding:.6rem 0}
+.outing label{display:block;font-weight:700;margin-bottom:6px}
+.outing select{width:100%;padding:10px 12px;font:inherit;color:#153529;background:#fff2cf;border-radius:10px;border:none}
+.outing p{font-size:13px;margin:6px 0}
+.pausecard .outing #excursionNote{font-size:13px;margin:8px 0 0}
+#journal{margin:12px 0 2px;background:#102e2770}
+#journalEntries{list-style:none;padding:0;margin:6px 0 0}
+#journalEntries li{border-top:1px solid var(--edge);margin-top:8px}
+#journalEntries button{display:block;width:100%;text-align:left;background:transparent;border:none;color:#ffdc94;min-height:44px;font-weight:650;padding:0;margin:0}
+#journalEntries p{font-size:13px;margin:0 0 10px;line-height:1.45}
+.free-ride .course-next{font-weight:600;line-height:1.25}
+
+#wonBadges,#nextGoal{color:#f3d498;font-weight:600;line-height:1.55}
+
+.free-ride .map.expanded:before{content:'Välj en blå diamant eller stallet';font-size:12px}
+#game .map.expanded .map-expand{display:grid;place-items:center;min-height:44px;padding:0 12px;font-size:0;background:#102d27f5;border:1px solid #fff4d760;border-radius:12px;pointer-events:auto}
+#game .map.expanded .map-expand:after{content:'Stäng ×';font:600 14px system-ui}
+.free-ride .map.expanded{width:min(520px,94vw,calc(94dvh - 90px))}
+@media(max-width:600px) and (orientation:portrait){
+ .free-ride .course-hud #trailToggle{display:inline-flex;align-items:center}
+ .free-ride .trail-actions{display:flex;flex-wrap:wrap;gap:3px}
+ .free-ride .trail-actions button{font-size:11px;padding-inline:7px}
+}
+
+#jump{touch-action:none}
+.intro{overflow:auto;overscroll-behavior:contain}
+@media (max-width:600px) and (orientation:portrait) and (max-height:730px){
+ .intro-content{padding:12px 15px}
+ .intro .photo{height:clamp(110px,calc(100dvh - 405px),205px)}
+ .intro:has(#startHome:not(.hidden)) .photo{height:clamp(88px,calc(100dvh - 450px),170px)}
+ .intro .photo img{object-position:center 13%}
+ .intro h2{margin-bottom:5px}
+ .intro .eyebrow{margin-bottom:6px}
+ .ride-modes{margin:8px 0}
+ .horse-choices label{padding:6px 5px}
+ .intro .small{margin:7px 0 0;font-size:12px}
+ .intro .primary{min-height:45px}
+}
+@media(max-height:380px) and (orientation:landscape){
+ .intro{grid-template-columns:37% 63%}
+ .intro-content{padding:7px 12px}
+ .intro h2{font-size:27px;margin-bottom:2px}
+ .ride-modes{margin:4px 0}
+ .ride-modes button{padding:6px 3px}
+ .horse-choices label{padding:5px;gap:2px}
+ .horse-swatch{height:18px;width:18px}
+ .intro .small{display:none}
+ .intro .primary{min-height:42px}
+ .intro .horse-picker{margin-bottom:6px}
+}
+
+.horse-choices img.horse-swatch{width:58px;height:58px;border:1px solid #fff3d071;box-shadow:0 2px 6px #04150d42}
+.horse-choices label:has(input:checked) img{border-color:var(--honey)}
+.horse-choices label:has(:checked):after{display:grid;place-items:center;width:18px;height:18px;background:var(--honey);color:#163529;border-radius:100%;font-size:12px;right:5px;top:5px}
+@media(max-width:600px){
+ .horse-choices img.horse-swatch{width:48px;height:48px}
+}
+@media(max-width:600px) and (orientation:portrait) and (max-height:730px){
+ .horse-choices img.horse-swatch{width:39px;height:39px}
+ .intro .photo{height:clamp(94px,calc(100dvh - 425px),195px)}
+ .intro:has(#startHome:not(.hidden)) .photo{height:clamp(70px,calc(100dvh - 468px),160px)}
+}
+@media(orientation:landscape) and (max-height:520px){
+ .horse-choices img.horse-swatch{width:35px;height:35px}
+}
+@media(orientation:landscape) and (max-height:355px){
+ .horse-choices img.horse-swatch{width:28px;height:28px}
+ .horse-choices label{padding-block:3px}
+}
+/* Keep the joystick clear when the next obstacle wraps on a short screen. */
+@media(orientation:landscape) and (max-height:520px){
+ #game header{justify-content:flex-end}
+ #game header .brand{display:none}
+ #game .course-hud .trail-actions{position:absolute;top:-52px;left:-1px;flex-wrap:nowrap;width:max-content}
+ #game .trail-actions button{background:var(--glass);white-space:nowrap;min-height:44px}
+ #game .trail-actions #findTrail{background:#e5cc98}
+ #game .course-hud .view-controls{margin-bottom:0}
+ #game .course-hud .nature-cue{position:absolute;left:200px;top:-51px;width:max-content;max-width:calc(100vw - 395px);padding:5px 8px;background:var(--glass);border-radius:10px}
+ #game #hint{left:calc(50% + 40px);max-width:calc(100vw - 345px);top:57px;bottom:auto;padding:6px 10px}
+ #game .course-notice.visible{left:204px;top:66px;width:max-content;max-width:calc(100vw - 345px)}
+}
+
+#game.photographing>:not(canvas):not(#photoTools){visibility:hidden!important;pointer-events:none}
+#photoTools[hidden],#photoPreview[hidden]{display:none}
+#photoTools,#photoDrag,#photoPreview{position:absolute;inset:0;touch-action:none}
+#photoTools{z-index:30}
+#photoDrag{cursor:grab}
+#photoDrag:active{cursor:grabbing}
+#photoHelp,.photo-bar{position:absolute;left:50%;transform:translateX(-50%);width:max-content;max-width:96%;display:flex;align-items:center;gap:6px;border-radius:20px;background:var(--glass);box-shadow:0 3px 16px #0003}
+#photoHelp{top:max(10px,env(safe-area-inset-top));pointer-events:none;margin:0;padding:8px 14px;font-size:13px;color:#f7ecd5}
+.photo-bar{bottom:max(12px,env(safe-area-inset-bottom));padding:6px}
+.photo-bar :is(button,a){display:grid;place-items:center;min-height:44px;min-width:44px;border:1px solid var(--edge);background:#ffffff09;color:#fff4d7;font:600 14px system-ui;padding:6px 10px;border-radius:14px;text-decoration:none}
+#photoNear,#photoFar{font-size:21px}
+#shutter,#photoSave{background:var(--honey);color:#102d27}
+#photoPreview{background:#071814;display:grid;place-items:center;padding:12px 12px calc(78px + env(safe-area-inset-bottom))}
+#photoImage{max-width:100%;max-height:calc(100dvh - 94px - env(safe-area-inset-bottom));object-fit:contain;touch-action:auto;user-select:auto;-webkit-touch-callout:default}
+.pause-quick{display:grid;grid-template-columns:1.35fr 1fr;gap:8px}
+#paused .pause-quick :is(#resume,#openPhoto){display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;width:100%;margin:0;min-height:48px;padding:8px 4px;font-size:15px}
+#paused .pausecard #saveExit{margin:8px 0 16px}
+#paused #pauseActionStatus:empty{display:none}
+@media(max-width:360px){#paused .pause-quick :is(#resume,#openPhoto){font-size:13px}#paused #resume span{display:none}}
+/* Keep Janne visible between the top instruments and the rider's thumbs. */
+#game:has(#janneGreeting:not(.hidden)) :is(#hint,#courseNotice){visibility:hidden}
+#game:has(.expanded) :is(#janneGreeting,#janneTag){visibility:hidden}
+@media(orientation:portrait){
+ #game #janneGreeting{top:auto;bottom:calc(194px + max(12px,env(safe-area-inset-bottom)))}
+}
+@media(orientation:portrait) and (max-height:700px){
+ #game #janneGreeting{bottom:calc(173px + max(10px,env(safe-area-inset-bottom)));padding:7px 10px}
+ #game #janneGreeting p{font-size:13px}
+}
+@media(orientation:landscape) and (min-height:521px){
+ #game #janneGreeting{top:max(14px,env(safe-area-inset-top));width:min(310px,calc(100vw - 460px))}
+}
+@media(orientation:landscape) and (max-height:520px){
+ #game #janneGreeting{top:max(8px,env(safe-area-inset-top));left:50%;right:auto;transform:translateX(-50%);width:min(285px,calc(100vw - 360px));padding:6px 8px}
+ #game #janneGreeting p{font-size:12px}
+ #game #janneGreeting button{padding:4px;font-size:12px}
+ #game:has(#janneGreeting:not(.hidden)) #natureCue{visibility:hidden}
+}
+
+#openBackup{position:absolute;z-index:2;bottom:10px;left:10px;padding:8px 13px;border-radius:20px;min-height:40px;background:var(--glass);color:#fff3d4;border:1px solid #fff3d455;font-size:13px;font-weight:600}
+#backupPanel{background:linear-gradient(145deg,#244837,#102b25);padding:22px;width:min(410px,94vw);max-height:92dvh;border:1px solid #fff3d455;border-radius:20px;color:#f8edd9;overscroll-behavior:contain}
+#backupPanel::backdrop{background:#071d19ce}
+#backupPanel h2{font:italic 600 30px Georgia,serif;margin:0}
+#backupPanel p{line-height:1.45;font-size:15px;margin:12px 0;white-space:pre-line}
+#backupPanel button{display:block;width:100%;margin-top:8px;min-height:46px;padding:10px 12px;border:1px solid #fff3d444;border-radius:12px;font-size:16px;text-align:center}
+#backupPanel button:not(.primary){background:#ffffff0b;color:#fff4d7}
+#backupPanel button:disabled{opacity:.55}
+#backupPanel #backupCurrent,#backupPanel #backupStatus{color:var(--honey)}
+#backupPanel .backup-note{font-size:13px;color:#d0dfd1}
+#backupPanel [hidden]{display:none}
+
+/* A close view while dismounted. Leave errors and weather visible. */
+#game.caring > :not(canvas):not(#carePanel):not(#error){visibility:hidden!important}
+#carePanel:not([hidden]){position:absolute;inset:0;z-index:42;display:grid;place-items:center;pointer-events:none}
+#carePanel button{pointer-events:auto}
+#careStroke,#careStroke:active,#careStroke:hover{position:absolute;inset:0;width:100%;height:100%;background:transparent;box-shadow:none;border:0;border-radius:0;touch-action:none;transform:none;cursor:grab}
+#careStroke:active{cursor:grabbing}
+#careStroke:focus-visible{outline:2px solid #ffdc96;outline-offset:-4px}
+#careMessage,#careClose{position:relative;text-align:center;max-width:90%;padding:12px 20px;line-height:1.35;border-radius:20px;box-shadow:0 4px 16px #13221824}
+#careMessage{align-self:start;margin:max(16px,env(safe-area-inset-top)) 0 0;background:#112c24dd;color:#fff4d8}
+#careClose{align-self:end;margin-bottom:max(16px,env(safe-area-inset-bottom));background:#f8d08e;color:#132b24;min-height:44px;font-weight:700}
+#dismountedPanel{max-height:calc(100dvh - 24px - env(safe-area-inset-bottom));overflow-y:auto}
+@media(max-height:430px){#careMessage{margin-top:7px;padding:7px 12px;font-size:13px}#careClose{margin-bottom:7px;padding:7px 18px}}
+
+/* Consistent focus across the riding controls and open panels. */
+#game :is(button,summary,select,a,input):focus-visible,#backupPanel button:focus-visible{outline:3px solid #fff4bd;outline-offset:2px}
+#game .horse-choices label:has(input:focus-visible){outline:3px solid #fff4bd;outline-offset:2px}
+#game #joystick:focus-visible{outline:2px solid #fff4bd;outline-offset:2px}
+#game #careStroke:focus-visible{outline-offset:-4px}
+body:not(.free-ride) #badges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;padding-block:10px;white-space:normal}
+#badges span{color:#d7e3d8;line-height:1.55}
+#badges .earned{color:#ffdc8b}
+@media(max-width:345px){#badges span{font-size:12px}}
+
+/* Keep the result and all six ways to leave it visible after rotation. */
+#finished .finishcard{width:min(456px,100%);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#finished .finishcard>:not(button),#finishDismount,#finishSaveExit{grid-column:1/-1}
+#finished .finishcard>button{margin:0;min-height:44px;padding:10px 8px;line-height:1.24}
+#finished .finishcard p,#finished .finishcard h2{margin:0}
+#finished .finishcard .finish-total{padding:0 0 5px}
+#finished .finishcard #result{margin:4px 0}
+#finished .finishcard #wonBadges{font-size:14px}
+#finished #finishNew,#finished #finishFree{color:var(--honey);border-color:#e4c78c66}
+#finished #finishActionStatus:not(:empty){display:flex;flex-direction:column}
+@media(max-width:360px){
+ #finished .finishcard{padding:15px;gap:6px}
+ #finished .finishcard p,#finished .finishcard #wonBadges{font-size:13px;line-height:1.4}
+ #finished .finishcard h2{font-size:27px}
+ #finished .finishcard>button:not(.primary){font-size:13px;padding:8px 4px}
+}
+@media(min-width:520px) and (max-height:520px){
+ #finished{padding:6px max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left))}
+ #finished .finishcard{width:min(750px,100%);max-height:calc(100dvh - 12px);padding:12px;gap:6px 16px;grid-template-columns:1.12fr 1fr;grid-template-rows:repeat(6,auto)}
+ #finished .finishcard>:not(button){grid-column:1}
+ #finished .finishcard #finishTitle{grid-row:1;align-self:center;font-size:clamp(23px,4vw,31px)}
+ #finished .finishcard #finishText{grid-row:2/4;align-self:center}
+ #finished .finishcard #result{grid-row:4;align-self:center}
+ #finished .finishcard #wonBadges{grid-row:5;align-self:center}
+ #finished .finishcard .finish-total{grid-row:6;align-self:center;padding:0}
+ #finished .finishcard .finish-total strong{font-size:30px}
+ #finished .finishcard>button{grid-column:2;padding:7px 10px;min-height:40px;font-size:14px}
+ #finished .finishcard p,#finished .finishcard #wonBadges{font-size:13px;line-height:1.35}
+ #finished .finishcard #finishActionStatus{grid-column:1/-1}
+}

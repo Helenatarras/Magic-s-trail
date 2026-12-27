@@ -38,10 +38,10 @@ function ramp(a,b,t){
  const u=Math.max(0,Math.min(1,(t-a)/(b-a)));
  return u*u*(3-2*u);
 }
+function cubic(a,b,c,d,k){return b+.5*k*(c-a+k*(2*a-5*b+4*c-d+k*(3*(b-c)+d-a)))}
 function topo(x,z){
  const u=Math.max(0,Math.min(23.999,(480-x)/40)),v=Math.max(0,Math.min(23.999,(480-z)/40));
  const i=Math.floor(u),j=Math.floor(v),t=u-i,s=v-j;
- function cubic(a,b,c,d,k){return b+.5*k*(c-a+k*(2*a-5*b+4*c-d+k*(3*(b-c)+d-a)))}
  function row(y){
    const r=toarpDEM[Math.max(0,Math.min(24,y))];
    return cubic(r[Math.max(0,i-1)],r[i],r[i+1],r[Math.min(24,i+2)],t);
@@ -53,10 +53,30 @@ function hashGround(i,j){
  n=Math.imul(n^(n>>>13),1274126177);
  return ((n^(n>>>16))>>>0)/2147483648-1;
 }
-function rough(x,z,size){
- const a=x/size,b=z/size,i=Math.floor(a),j=Math.floor(b);
- const u=ramp(0,1,a-i),v=ramp(0,1,b-j);
- return mix(mix(hashGround(i,j),hashGround(i+1,j),u),mix(hashGround(i,j+1),hashGround(i+1,j+1),u),v);
+// A 961 m row samples the same noise lattice repeatedly. Only generate
+// hashes for a new cell row. Keep double precision until final storage.
+function roughBand(size,dx=0,dz=0){
+ const columns=new Uint16Array(terrainSize),fractions=new Float64Array(terrainSize);
+ const first=Math.floor((-480+dx)/size);
+ for(let k=0;k<terrainSize;k++){
+   const x=(k-480+dx)/size,i=Math.floor(x);
+   columns[k]=i-first;fractions[k]=ramp(0,1,x-i);
+ }
+ let a=new Float64Array(columns[960]+2),b=new Float64Array(a.length),last=-Infinity,v=0;
+ function row(z){
+  const u=(z+dz)/size,j=Math.floor(u);
+  v=ramp(0,1,u-j);
+  if(last===j)return;
+  if(last+1===j){const t=a;a=b;b=t}
+  else for(let i=0;i<a.length;i++)a[i]=hashGround(i+first,j);
+  for(let i=0;i<b.length;i++)b[i]=hashGround(i+first,j+1);
+  last=j;
+ }
+ function value(k){
+  const i=columns[k],u=fractions[k];
+  return mix(mix(a[i],a[i+1],u),mix(b[i],b[i+1],u),v);
+ }
+ return {row,value};
 }
 function terrainIndexAt(x,z){return (z+480)*961+x+480}
 function buildRelief(){
@@ -74,22 +94,35 @@ function buildRelief(){
  for(const w of waterways)for(let k=1;k<w.pts.length;k++){
    const a=w.pts[k-1],b=w.pts[k];mark(stream,a.x,a.z,b.x-a.x,b.z-a.z,a.w);
  }
- for(let z=-480;z<=480;z++)for(let x=-480;x<=480;x++){
+ // Interpolate each DEM row horizontally once, then blend down the columns.
+ const rows=toarpDEM.map(r=>Float64Array.from({length:961},(_,k)=>{
+  const u=Math.min(23.999,(960-k)/40),i=Math.floor(u);
+  return cubic(r[Math.max(0,i-1)],r[i],r[i+1],r[Math.min(24,i+2)],u-i);
+ }));
+ const bands=[roughBand(36,39,-71),roughBand(16,-5),roughBand(7),roughBand(3.2,3,-21),roughBand(1.56),roughBand(19,-83,17),roughBand(8)];
+ const [moorA,moorB,rippleA,rippleB,rippleC,moisture,lip]=bands;
+ for(let z=-480;z<=480;z++){
+  for(const band of bands)band.row(z);
+  const v=Math.min(23.999,(480-z)/40),j=Math.floor(v);
+  const a=rows[Math.max(0,j-1)],b=rows[j],c=rows[j+1],e=rows[Math.min(24,j+2)];
+  for(let x=-480;x<=480;x++){
+   const k=x+480;
    const i=terrainIndexAt(x,z),d=verge[i],bank=stream[i];
    const farm=ramp(0,32,Math.max(Math.abs(x-5)-42,Math.abs(z-1)-27));
-   const hill=(topo(x,z)-centre)*relief;
-   const moor=rough(x+39,z-71,36)*2.12+rough(x-5,z,16)*.76;
+   const hill=(.1*cubic(a[k],b[k],c[k],e[k],v-j)-centre)*relief;
+   const moor=moorA.value(k)*2.12+moorB.value(k)*.76;
    const off=ramp(.1,2.9,d),dry=ramp(.3,4,bank);
-   const ripples=rough(x,z,7)*.36+rough(x+3,z-21,3.2)*.154+rough(x,z,1.56)*.068;
+   const ripples=rippleA.value(k)*.36+rippleB.value(k)*.154+rippleC.value(k)*.068;
    // Discontinuous drainage cuts with a raised outer lip. Leave gaps at junctions.
-   const wet=ramp(-.4,.28,rough(x-83,z+17,19));
-   const cut=d-2.45-.33*rough(x,z,8);
+   const wet=ramp(-.4,.28,moisture.value(k));
+   const cut=d-2.45-.33*lip.value(k);
    const ditch=wet*(-.53*(1-ramp(0,1.69,Math.abs(cut)))+.134*(1-ramp(0,1.15,Math.abs(cut-1.91))));
    const gully=Math.abs(x-182-17*sin(z*.042)-5*sin(z*.097));
    const hollow=-.87*(1-ramp(0,3.9,gully))*ramp(57,100,z)*(1-ramp(196,247,z));
    const channel=-.43*(1-ramp(-.12,3,bank));
    const details= ripples*(.16+.84*off)+ditch+hollow*off;
    elevations[i]=farm*(hill+moor*(.58+.42*dry)+dry*details+channel);
+ }
  }
  // Calm, level pools with a gently sloping rim and a bed below the water plane.
  for(const p of ponds){
