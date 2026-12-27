@@ -61,6 +61,51 @@ function landmarkTree(x,z,h,pine){
  }
  treeRanges.push({tree,start,trunkEnd,end:meshCount()});
 }
+// Meadow tufts from Medvind club-nature.ts. Nearby blossoms share
+// wind with the grass. Keep flowers off the rideable trail surface.
+const meadowBlooms=[];
+function bloomPatch(x,z,seed,heath=false,shade=false){
+ const roll=k=>skyHash(seed+k);
+ const N=heath?9:3;
+ for(let j=0;j<N;j++){
+  const a=j*2.4+seed,d=roll(j+25)*(heath?.88:.51);
+  const u=x+d*cos(a),v=z+d*sin(a);
+  if(nearWater(u,v,.26)||nearPath(u,v,.03)||paved(u,v)||farmyard(u,v))continue;
+  const b=height(u,v),h=heath?.32+.36*roll(j):.42+.32*roll(j);
+  const lean=.08+.12*roll(j+7),X=u+lean*cos(a),Z=v+lean*sin(a);
+  const P=(r,t,y)=>[X+r*cos(t),b+y,Z+r*sin(t)];
+  const green=heath?rgba(71,86,42):rgba(94,121,56);
+  const petal=heath?blend3(rgba(132,66,119),rgba(240,160,197),roll(j+11)):
+    shade?blend3(rgba(127,121,204),rgba(237,229,255),roll(95)):
+    [rgba(255,239,210),rgba(255,194,44),rgba(247,237,192),rgba(231,126,112)][Math.floor(roll(2)*4)];
+  if(software){meadowBlooms.push([X,b,Z,h,petal,heath]);continue}
+  const move=c=>[c[0],2+c[1],c[2]],base=(w)=>[u-w*sin(a),b-.04,v+w*cos(a)];
+  const head=(w)=>[X-w*sin(a),b+h,Z+w*cos(a)];
+  for(const w of [-1,1]){
+    vertex(base(-w*.023),green);vertex(base(w*.023),green);vertex(head(w*.014),move(green));
+    vertex(base(-w*.023),green);vertex(head(w*.014),move(green));vertex(head(-w*.014),move(green));
+    if(!heath)break;
+    tri(base(0),P(.18,a+w,.26),P(.05,a+w,h*.7),col(green,1.29),false);
+  }
+  if(heath){
+    for(let i=0;i<3;i++){
+     const y=h-.16+i*.081,r=.076-i*.012;
+     const c=move(col(petal,.76+.14*i));
+     const t=a+2.4*i;
+     tri(P(r,t,y),P(r,t+Math.PI,y+.024),P(.01,t,y+.14),c,false);
+     tri(P(r,t+1.57,y+.018),P(r,t-1.57,y+.02),P(.01,t,y+.14),c,false);
+    }
+  }else{
+    const r=.075+.036*roll(j+30);
+    for(let i=0;i<5;i++){
+     const t=i*TAU/5+a;
+     quad(P(0,0,h),P(r*.72,t-.62,h+.014),P(r,t,h+.044+.021*sin(t)),P(r*.72,t+.62,h+.018),move(col(petal,1-.08*cos(t))),false);
+    }
+    const gold=move(rgba(255,175,38));
+    tri(P(.039,0,h+.016),P(.039,2.1,h+.016),P(.039,4.2,h+.016),gold,false);
+  }
+ }
+}
 function outerForest(){
  let n=128;
  const roll=()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296);
@@ -110,14 +155,16 @@ function outerForest(){
        landmarkTree(u,v,pine?17+roll()*7:11+skyHash(u+v)*3,pine);
      }
    }
-   if(software){softLandmarks.push({x,z,mesh:data});data=[];transform=null;continue}
-   for(let j=0;j<200;j++){
-     let u=x+roll()*25-12,v=z+roll()*25-12,b=height(u,v);
-     if(nearWater(u,v))continue;
-     const c=name==='Ljungheden'?rgba(185,102,187):j%2?rgba(255,207,69):rgba(255,242,183);
-     tri([u-.035,b,v],[u+.035,b,v],[u,b+.5,v],greens[3]);
-     ell(u,b+.5,v,.11,.085,.11,c,0,4,2);
+   if(software){softLandmarks.push({x,z,mesh:data});data=[];transform=null}
+   const heath=name==='Ljungheden',shade=name==='Tallhöjden'||name==='Björkbacken';
+   // Use a dedicated stream so flower quality cannot shift trees or wildlife.
+   for(let j=0;j<(heath?275:72);j++){
+     const k=x*31+z*13+j*111,angle=skyHash(k)*TAU,r=Math.sqrt(skyHash(k+1))*(heath?19:13);
+     const u=x+cos(angle)*r,v=z+sin(angle)*r;
+     if(heath&&sin(u*.52)+cos(v*.63+sin(u*.42))<-.72)continue;
+     bloomPatch(u,v,k,heath,shade);
    }
+   if(!software)for(let j=0;j<400;j++)roll();
  }
 }
 function drawMill(){
@@ -292,6 +339,17 @@ function meadow(eye,target,view,project){
      ctx.fill();
    }
    paintWoodland(t.plants,view,project);
+ }
+ if(software)for(const [x,y,z,h,c,heath] of meadowBlooms){
+  if(Math.abs(x-eye[0])>24||Math.abs(z-eye[2])>24)continue;
+  const top=view([x+.065*sin(natureClock*1.6+x+z),y+h,z]);
+  if(top[2]<.7||top[2]>24)continue;
+  const [u,v]=project(top),[a,b]=project(view([x,y,z]));
+  const radius=Math.min(11,Math.max(.7,(b-v)*.14));
+  ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(u,v);
+  ctx.strokeStyle=skyRgb(atmosphere.light.map((v,i)=>[.29,.35,.15][i]*v));ctx.lineWidth=1;ctx.stroke();
+  ctx.beginPath();ctx.ellipse(u,v,radius,radius*(heath?2:.52),0,0,TAU);
+  ctx.fillStyle=skyRgb(c.map((v,i)=>v*atmosphere.light[i]));ctx.fill();
  }
 }
 
