@@ -1143,8 +1143,9 @@ function draw(buffer,n,first=0){
 function treeVisibility(tree,eye){
  let [x,z,h]=tree,dx=x-eye[0],dz=z-eye[2],d=Math.hypot(dx,dz),riderDistance=Math.hypot(x-state.x,z-state.z);
  let vx=state.x-eye[0],vz=state.z-eye[2],l2=vx*vx+vz*vz,t=clamp((dx*vx+dz*vz)/Math.max(.001,l2),0,1),lineDist=Math.hypot(dx-t*vx,dz-t*vz);
- if(!state.first&&(d<2.7||(t<.98&&lineDist<1.6)))return 0;
- if(d<Math.max(4.0,h*.23+1.4)||riderDistance<5.0||(!state.first&&lineDist<h*.23+1.6&&t<.98))return 1;
+ const outside=!state.first||photoMode;
+ if(outside&&(d<2.7||(t<.98&&lineDist<1.6)))return 0;
+ if(d<Math.max(4.0,h*.23+1.4)||riderDistance<5.0||(outside&&lineDist<h*.23+1.6&&t<.98))return 1;
  return 2;
 }
 function drawLandscape(eye,target){
@@ -1828,7 +1829,7 @@ function softRender(eye,target){
 
  // Nearby tufts and leaf litter mark the motion under the hooves.
  for(let gx=Math.floor((state.x-32)/3)*3;gx<state.x+32;gx+=3)for(let gz=Math.floor((state.z-32)/3)*3;gz<state.z+32;gz+=3){let x=gx+.8*sin(gx*12+gz*19),z=gz+.9*cos(gx*7+gz*17),v=view([x,height(x,z),z]);if(v[2]<1.4||v[2]>35||Math.abs(v[0])>v[2]*W/F*.7||nearPath(x,z,-.75)||inArena(x,z)||farmyard(x,z)||nearWater(x,z))continue;let p=project(v),hh=F/v[2]*.15,ww=hh*.4;ctx.fillStyle='rgba(56,83,36,.48)';ctx.beginPath();ctx.moveTo(p[0]-ww,p[1]);ctx.lineTo(p[0]-ww*.8,p[1]-hh);ctx.lineTo(p[0],p[1]-hh*.40);ctx.lineTo(p[0]+ww*.8,p[1]-hh*.88);ctx.lineTo(p[0]+ww,p[1]);ctx.fill()}
- if(!state.first&&!janneFocus){
+ if((!state.first||photoMode)&&!janneFocus){
   // The shadow lies on the actual trail surface and follows the length of the horse.
   const sh=[],l=1.48*currentHorse().scale,w=.53*currentHorse().scale;
   for(let i=0;i<24;i++){let t=i*TAU/24,xx=state.x+sin(state.heading)*l*cos(t)+cos(state.heading)*w*sin(t),zz=state.z+cos(state.heading)*l*cos(t)-sin(state.heading)*w*sin(t);sh.push([xx,ridingSurface(xx,zz)+.013,zz])}
@@ -1879,7 +1880,7 @@ function clearCameraArm(x,z,dx,dz,houses=buildings){
  }
  return stop;
 }
-let cameraArm=1;
+let cameraArm=1,photoMode=null;
 function render(now){
  if(!state.started||document.hidden){last=now;nextMobileFrame=0;requestAnimationFrame(render);return}
  // Pace against the original deadline. A late refresh should not lose another whole frame.
@@ -1910,7 +1911,15 @@ function render(now){
  }
  if(camX===null){[camX,camY,camZ]=eye}else{let a=1-Math.exp(-dt*(state.first?28:guideOn?12:19));camX=mix(camX,eye[0],a);camY=mix(camY,eye[1],1-Math.exp(-dt*(state.air>.04?14:state.first?18:9)));camZ=mix(camZ,eye[2],a)}
  eye=[camX,camY,camZ];
- if(!state.first&&!state.dismounted){
+ if(photoMode){
+   const {heading,tilt,zoom}=photoMode;
+   const distance=(portrait?Math.max(6,2.7*canvas.clientHeight/canvas.clientWidth):5.3)*zoom;
+   const reach=distance*cos(tilt),dx=-reach*sin(heading),dz=-reach*cos(heading);
+   const arm=Math.max(.001,clearCameraArm(state.x,state.z,dx,dz));
+   const lift=distance*Math.sqrt(Math.max(0,1-(cos(tilt)*arm)**2));
+   target=[state.x,y+1.42,state.z];
+   eye=[state.x+dx*arm,target[1]+lift,state.z+dz*arm];
+ }else if(!state.first&&!state.dismounted){
    const dx=camX-state.x,dz=camZ-state.z;
    const limit=clearCameraArm(state.x,state.z,dx,dz);
    // Pull in immediately, ease back out. Clamp after smoothing to keep a
@@ -1932,7 +1941,7 @@ function render(now){
    }
  }else cameraArm=1;
  eye[1]=Math.max(eye[1],height(eye[0],eye[2])+1.5);
- janneFocus=state.started&&now<janneLookUntil&&(state.speed<.45||state.dismounted||state.paused)&&Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<18;
+ janneFocus=!photoMode&&state.started&&now<janneLookUntil&&(state.speed<.45||state.dismounted||state.paused)&&Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<18;
  if(janneFocus){
    // Cut to a clear ground-level view of the greeter, not through the horse's ears.
    let cx=JANNE.x-4.1,cz=JANNE.z+.25;
@@ -1962,13 +1971,14 @@ if(!janneFocus)drawWaymarks();
  data=riderMesh;
  drawMill();
  drawOutings();
- wildlifeMesh(state.profile&&!state.first?cameraYaw+PI/2:cameraYaw);
+ wildlifeMesh(photoMode?photoMode.heading:state.profile&&!state.first?cameraYaw+PI/2:cameraYaw);
  if(Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<65)janneMesh();
  gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);
  gl.bufferData(gl.ARRAY_BUFFER,movingMesh.values.subarray(0,movingMesh.length),gl.DYNAMIC_DRAW);
  draw(dynamicBuffer,data.length/6)
  }
  paintRain(natureClock*1000);
+ if(photoMode?.capture)photoMode.capture();
  renderJanneUI(eye,target);
  if(frames++%(mobile?9:5)===0)drawMap();
  requestAnimationFrame(render)

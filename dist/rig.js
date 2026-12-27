@@ -262,7 +262,7 @@ function sportHorse(visitor=null){
    const up=(293-v)*riderScale,dx=(u-387)*riderScale;
    return [seat[0]+dx*cos(angle)+up*sin(angle),seat[1]+dx*sin(angle)-up*cos(angle),w*riderScale];
  };
- const firstPerson=!npc&&state.first;
+ const firstPerson=!npc&&state.first&&!photoMode;
  const jacket=npc?visitor.a.coat:navy;
  if(!firstPerson){
    const torso=[[385,304,30,32],[384,294,39,43],[388,272,34,41],[389,245,24,32],[391,229,24,32],

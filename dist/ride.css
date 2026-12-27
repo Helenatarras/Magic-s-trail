@@ -282,3 +282,19 @@ summary{cursor:pointer}
  #game #hint{left:calc(50% + 40px);max-width:calc(100vw - 345px);top:57px;bottom:auto;padding:6px 10px}
  #game .course-notice.visible{left:204px;top:66px;width:max-content;max-width:calc(100vw - 345px)}
 }
+
+#game.photographing>:not(canvas):not(#photoTools){visibility:hidden!important;pointer-events:none}
+#photoTools[hidden],#photoPreview[hidden]{display:none}
+#photoTools,#photoDrag,#photoPreview{position:absolute;inset:0;touch-action:none}
+#photoTools{z-index:30}
+#photoDrag{cursor:grab}
+#photoDrag:active{cursor:grabbing}
+#photoHelp,.photo-bar{position:absolute;left:50%;transform:translateX(-50%);width:max-content;max-width:96%;display:flex;align-items:center;gap:6px;border-radius:20px;background:var(--glass);box-shadow:0 3px 16px #0003}
+#photoHelp{top:max(10px,env(safe-area-inset-top));pointer-events:none;margin:0;padding:8px 14px;font-size:13px;color:#f7ecd5}
+.photo-bar{bottom:max(12px,env(safe-area-inset-bottom));padding:6px}
+.photo-bar :is(button,a){display:grid;place-items:center;min-height:44px;min-width:44px;border:1px solid var(--edge);background:#ffffff09;color:#fff4d7;font:600 14px system-ui;padding:6px 10px;border-radius:14px;text-decoration:none}
+#photoNear,#photoFar{font-size:21px}
+#shutter,#photoSave{background:var(--honey);color:#102d27}
+#photoPreview{background:#071814;display:grid;place-items:center;padding:12px 12px calc(78px + env(safe-area-inset-bottom))}
+#photoImage{max-width:100%;max-height:calc(100dvh - 94px - env(safe-area-inset-bottom));object-fit:contain;touch-action:auto;user-select:auto;-webkit-touch-callout:default}
+#paused .pausecard #openPhoto{width:auto;margin:0 0 12px;padding:8px 14px;min-height:42px}

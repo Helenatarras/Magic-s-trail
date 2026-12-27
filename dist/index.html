@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"><meta name="theme-color" content="#172d24"><title>Magic’s Trail</title><link rel="stylesheet" href="style.css?v=35"><link rel="stylesheet" href="ride.css?v=35"></head><body>
+<html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"><meta name="theme-color" content="#172d24"><title>Magic’s Trail</title><link rel="stylesheet" href="style.css?v=36"><link rel="stylesheet" href="ride.css?v=36"></head><body>
 <main id="game"><audio id="rideAudio" playsinline preload="auto" loop src="audio/tyst.wav"></audio><audio id="soundPreview" playsinline preload="none"></audio><audio id="ownVoiceAudio" preload="auto" playsinline></audio><audio id="janneAudio" playsinline preload="auto" src="audio/tyst.wav"></audio>
 <canvas id="world" aria-label="Din häst och skogen i tredimensionell spelvärld"></canvas>
 <canvas id="sky" aria-hidden="true"></canvas><canvas id="rainEffect" aria-hidden="true"></canvas><div id="janneTag" class="hidden" aria-hidden="true">Janne</div><section id="janneGreeting" class="janne-greeting hidden" aria-label="Jannes hälsning"><p><strong>Janne:</strong> Välkomna hem!</p><div><button id="janneReplay" type="button">Lyssna igen</button><button id="janneLook" type="button">Titta på Janne</button></div><p id="janneAudioStatus" class="janne-status" role="status" aria-live="polite"></p></section><div class="vignette"></div>
@@ -19,7 +19,7 @@
 </div><fieldset class="horse-picker"><legend>Välj häst</legend><div class="horse-choices"><label><input type="radio" name="horse-start" value="maggie" checked><img class="horse-swatch" src="portrait-maggie.webp" alt="" width="58" height="58"><strong>Maggie</strong><small>170 cm · SWB</small></label><label><input type="radio" name="horse-start" value="mirre"><img class="horse-swatch" src="portrait-mirre.webp" alt="" width="58" height="58"><strong>Mirre</strong><small>150 cm · Arabiskt fullblod</small></label><label><input type="radio" name="horse-start" value="qimra"><img class="horse-swatch" src="portrait-qimra.webp" alt="" width="58" height="58"><strong>Qimra</strong><small>150 cm · New Forest</small></label></div></fieldset><button id="start" class="primary">Rid ut <span>→</span></button><button id="startHome" class="hidden">Ny tur från gården</button><p class="small"><span id="record"></span></p></div></div>
 </section>
 <section id="paused" class="overlay hidden"><div class="pausecard"><h2>En stunds vila</h2>
-<p id="stats"></p>
+<button type="button" id="openPhoto">Fotografera</button><p id="stats"></p>
 <div class="outing">
  <label for="excursion">Vägvisare</label>
  <select id="excursion"></select>
@@ -36,4 +36,18 @@
 <section id="finished" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="finishTitle"><div class="pausecard finishcard"><h2 id="finishTitle">I mål vid stallet!</h2><p id="finishText">Du och Maggie har klarat alla tolv hinder och ridit hem tillsammans. Janne väntar vid stallet.</p><p id="result"></p><p id="wonBadges" aria-label="Dina märken"></p><div class="finish-total"><strong id="finishedScore">0</strong><span>poäng · 12/12 hinder</span></div><button id="finishDismount" class="primary">Hoppa av <span>↓</span></button><button id="finishContinue">Rid vidare</button><button id="finishJanne" type="button">Hälsa på Janne</button><button id="finishNew">Ny hinderrunda</button><button id="finishFree">Välj fri ridning</button><button id="finishSaveExit" type="button">Spara och avsluta</button><p id="finishActionStatus" class="action-status" role="status" aria-live="polite"></p></div></section>
 <section id="dismountedPanel" class="dismount-panel hidden" aria-label="Avsutten vid stallet"><div><strong>Hemma vid stallet</strong><p id="dismountText">En stund tillsammans med Maggie.</p></div><label class="stable-horse-label" for="stableHorse">Byt häst vid stallet</label><select id="stableHorse"><option value="maggie">Maggie – 170 cm</option><option value="mirre">Mirre – 150 cm, arabiskt fullblod</option><option value="qimra">Qimra – 150 cm, New Forest</option></select><button id="mountAgain" class="primary">Sitt upp igen <span>↑</span></button><button id="dismountNew">Ny hinderrunda</button><button id="stableJanne" type="button">Lyssna på Janne</button><button id="stableSaveExit" type="button">Spara och avsluta</button><p id="stableActionStatus" class="action-status" role="status" aria-live="polite"></p></section>
 <div id="error" class="overlay hidden"><div class="pausecard"><h2>Spelet kunde inte starta</h2><p>Prova att öppna sidan i Safari eller Chrome och ladda om den.</p><button id="reload" class="primary">Ladda om spelet</button></div></div>
-</main><script src="meadow.js?v=35"></script><script src="terrain.js?v=35"></script><script src="rig.js?v=35"></script><script src="forest.js?v=35"></script><script src="night.js?v=35"></script><script src="sky.js?v=35"></script><script src="game.js?v=35"></script></body></html>
+<section id="photoTools" role="dialog" aria-modal="true" aria-label="Fotografera i Toarp" hidden>
+  <div id="photoDrag"></div>
+  <p id="photoHelp" role="status"></p>
+  <div class="photo-bar">
+    <button id="photoBack">Tillbaka</button>
+    <button id="photoFar" aria-label="Zooma ut">−</button>
+    <button id="photoNear" aria-label="Zooma in">+</button>
+    <button id="shutter">Ta bild</button>
+  </div>
+  <div id="photoPreview" hidden>
+    <img id="photoImage" alt="">
+    <div class="photo-bar"><button id="photoAgain">Ny bild</button><a id="photoSave" download>Spara bild</a></div>
+  </div>
+</section>
+</main><script src="meadow.js?v=36"></script><script src="terrain.js?v=36"></script><script src="rig.js?v=36"></script><script src="forest.js?v=36"></script><script src="night.js?v=36"></script><script src="sky.js?v=36"></script><script src="game.js?v=36"></script><script src="photo.js?v=36"></script></body></html>
