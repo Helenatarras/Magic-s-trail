@@ -127,6 +127,12 @@ for(let i=0;i<192*192;i++)rand();
 const groundStart=meshCount();
 // Like Medvind's lund, vary crown width and habit independently of height.
 // Retain the old layout RNG sequence (1+5*9 fir, 1+4*3 broadleaf).
+// Interpolate tip exposure on the existing branch triangles. The integer
+// part of blue distinguishes a conifer tip (2) from the interior (1).
+function firFace(a,b,c,base,k){
+ const [r,g,blue]=col(base,k);
+ vertex(a,[2+r,g,1+blue]);vertex(b,[2+r,g,2+blue]);vertex(c,[2+r,g,1+blue]);
+}
 function crownTone(c,k){const [r,g,b]=col(c,k);return [2+r,g,b]}
 function fir(x,z,h){
  if(software){for(let i=0;i<46;i++)rand();forests.push([x,z,h,0]);obstacles.push({x,z,r:0.55});return}
@@ -143,9 +149,9 @@ function fir(x,z,h){
    const v=(angle,f,dy)=>[x+length*f*cos(angle),yy+dy*h,z+length*f*sin(angle)];
    const left=v(a-span,.68,.019),right=v(a+span,.67,.011),tip=v(a,1,-.036-.034*sin(j*3.1+z));
    const tone=.70+.29*k+.13*cos(a-.8);
-   tri(left,tip,top,crownTone(c,tone),false);
-   tri(tip,right,top,crownTone(c,tone*1.14),false);
-   tri(left,right,tip,crownTone(c,.59),false);
+   firFace(left,tip,top,c,tone);
+   firFace(top,tip,right,c,tone*1.14);
+   firFace(right,tip,left,c,.59);
   }
  }
  const tree=[x,z,h,0];forests.push(tree);treeRanges.push({tree,start,trunkEnd,end:meshCount()});obstacles.push({x,z,r:.55})

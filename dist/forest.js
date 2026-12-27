@@ -6,13 +6,13 @@ uniform mat4 vp;
 uniform mediump vec3 eye;
 uniform float wind,windPower;
 uniform vec2 riderXZ;
-varying float blade;
+varying float blade,leaf;
 varying vec3 col, pos;
 varying float fog;
 void main(){
 
   vec3 q=p;
-  blade=-1.;
+  blade=-1.;leaf=-1.;
   if(c.b<-.5){
     blade=-1.-c.b;
     vec2 delta=p.xz-riderXZ;
@@ -24,6 +24,8 @@ void main(){
   col=c;
   if(c.r>1.5&&c.r<3.5){
     col.r-=2.;
+    leaf=floor(c.b)+1.;
+    col.b=fract(c.b);
     float pulse=sin(dot(p.xz,vec2(.16,.075))-wind*1.6)+.33*sin(wind*2.7+p.y*.41);
     q.xz+=windPower*vec2(.055,.026)*pulse;
   }
@@ -50,7 +52,7 @@ uniform float poolCount,lampPower;
 uniform vec3 yardLamp[5];
 uniform vec3 lakeColor;
 uniform float overcast,dawnMist,rainFront,lunarPower;
-varying float blade;
+varying float blade,leaf;
 // Keep meadow paint continuous between the blades and the grass below.
 vec3 meadowPaint(vec2 p,float field,float patchTone,float damp,float time){
  float wave=sin(dot(p,vec2(.45,.24))+patchTone*3.-time*1.6);
@@ -91,7 +93,31 @@ void main(){
   vec3 mist=fogColor;
   if(col.r<-.5&&col.b<=1.)src=vec3(1.,.785,.55)*col.b;
   if(terrain>1.5)src=vec3(.40,.54,.24)*col.r;
-  if(col.r>5.5){
+  if(leaf>.5){
+    // Coarse painted clusters and sunlit flecks are anchored to the
+    // branch, not the camera. Reduce perforation at distance.
+    float pine=step(1.5,leaf);
+    float edge=max(0.,leaf-2.);
+    float detail=1.-smoothstep(.15,.43,fog);
+    vec2 uv=pos.xy+pos.z*vec2(.54,-.27);
+    float group=noise(uv*vec2(1.32,1.77));
+    float speck=noise(pos.yz*vec2(5.4,6.1)+pos.x*vec2(1.6,2.));
+    float tuft=mix(group,speck,.45);
+    if(detail>.01){
+      float cuts=noise(pos.xz*vec2(11.,10.)+pos.y*vec2(3.,-6.));
+      tuft=mix(tuft,cuts,.33*detail);
+      if(tuft<(mix(.28,.225,pine)+edge*.37)*detail)discard;
+    }
+    float exposed=smoothstep(.19,.62,src.g);
+    float lightPatch=smoothstep(.42,.64,tuft)*(.42+.52*exposed);
+    float sun=(1.-nightAmount)*(1.-wet*.85)*smoothstep(-.05,.35,sunDir.y);
+    float warmth=mix(.47,.22,pine)*sun*exposed;
+    vec3 deep=src*vec3(.66,.79,.85);
+    vec3 gold=src*vec3(1.18,1.13,.97)+vec3(.19,.13,.025)*warmth;
+    src=mix(deep,gold,lightPatch);
+    src+=vec3(.16,.135,.04)*exposed*sun*detail*smoothstep(.64,.74,tuft);
+    src*=.89+.19*group;
+  }else if(col.r>5.5){
     src.r-=6.;
     src*=.95+.075*noise(pos.xz*1.6+pos.y*vec2(.55,1.3));
   }else if(terrain>.5 && fog<.48&&col.r<3.5){
