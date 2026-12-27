@@ -2524,7 +2524,10 @@ function startLayer(name){
    filter.connect(gain);layers[name]={filter,gain,index:0};
    return;
  }
- const src=audio.createBufferSource(),gain=soundGain(0);src.buffer=seamlessLoop(soundBuffers[name],Math.min(3,soundBuffers[name].duration*.2));src.loop=true;src.connect(gain);src.start();layers[name]={src,gain};
+ const src=audio.createBufferSource(),gain=soundGain(0);src.buffer=seamlessLoop(soundBuffers[name],Math.min(3,soundBuffers[name].duration*.2));
+ // Keep only the crossfaded loop. The horse samples above remain intact.
+ soundBuffers[name]=src.buffer;
+ src.loop=true;src.connect(gain);src.start();layers[name]={src,gain};
 }
 // A changing forecast independent of the day/night cycle. Each situation
 // lasts several minutes and blends continuously into the next one.
@@ -2969,4 +2972,6 @@ updateCourseHUD();refreshTrailUI();requestAnimationFrame(render);
 if(typeof requestIdleCallback==='function'){
  requestIdleCallback(()=>{if(!state.started&&!mapCache&&!document.hidden)drawMap()});
 }
+if($('#start').textContent==='Förbereder ridturen…')$('#start').textContent='Rid ut med '+horseName();
+$('#start').disabled=false;
 
