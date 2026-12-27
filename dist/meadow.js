@@ -106,6 +106,58 @@ function bloomPatch(x,z,seed,heath=false,shade=false){
   }
  }
 }
+// Continue the Toarp heightfield beyond the rideable map. The inner
+// square follows the last DEM row, the four outer corners meet exactly.
+// The compressing scale lets the entire valley fit within the far clip.
+function beyondFarm(x,z){
+ const span=Math.max(Math.abs(x),Math.abs(z));
+ if(span<=480)return height(x,z);
+ const k=span-480,edge=height(x*480/span,z*480/span);
+ const roll=5*sin(.038*x+.025*z)+3*cos(.059*z-.022*x)+4*sin(.017*z-.021*x);
+ return edge+(roll+15*smoothUnit((k-24)/86)+6*sin(.071*k))*smoothUnit(k/41);
+}
+function countryside(){
+ const meadow=rgba(119,148,71),oats=rgba(205,167,84),beech=rgba(54,99,68);
+ const distances=[0,5,14,24,37,54,75,97,126,164,218,285];
+ for(let side=0;side<4;side++){
+  function point(u,r){
+   const X=u*(480+r)/480,Z=(side%2?1:-1)*(480+r);
+   const x=side<2?X:Z,z=side<2?Z:X;
+   return [x,beyondFarm(x,z),z];
+  }
+  for(let u=-480;u<480;u+=6){
+   let a=point(u,0),b=point(u+6,0);
+   // Seal the sub-metre differences between the two grid resolutions.
+   quad(a,b,[b[0],b[1]-3,b[2]],[a[0],a[1]-3,a[2]],meadow,false);
+   for(let j=1;j<distances.length;j++){
+    const r=distances[j],c=point(u+6,r),d=point(u,r),seed=u+side*811+113*j;
+    const field=skyHash(side*13+Math.floor((u+34)/66)*5+Math.floor(j/3));
+    const base=field>.56&&j>2?oats:meadow;
+    const shade=.96+.14*sin(.041*u+.73*j)+.12*field;
+    quad(a,b,c,d,col(base,shade),false);
+    if((j===3||j===6||j===8||j===10)&&sin(u*.064+j+side)+cos(u*.029+side)>(j===10?-3:-.46)){
+     const leafy=skyHash(seed+4)>.18,steps=leafy?6:3;
+     const h=(j===3?4.7:8.4)*(1+.37*sin(u*.18)+.21*skyHash(seed));
+     const tone=col(beech,.65+.34*skyHash(seed+8));
+     let last;
+     for(let q=0;q<=steps;q++){
+      const t=q/steps,low=point(u-1+8*t,r),n=skyHash(seed+q);
+      const form=leafy?.36+.57*Math.sin(t*PI)+.17*n:.26+.8*(1-Math.abs(t*2-1));
+      const top=[low[0],low[1]+h*form,low[2]];
+      low[1]-=1.5;
+      if(last){
+       const color=col(tone,.92+.16*n);
+       vertex(last[0],tone);vertex(low,tone);vertex(top,color);
+       vertex(last[0],tone);vertex(top,color);vertex(last[1],last[2]);
+      }
+      last=[low,top,col(tone,.92+.16*n)];
+     }
+    }
+    a=d;b=c;
+   }
+  }
+ }
+}
 function outerForest(){
  let n=128;
  const roll=()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296);
@@ -115,19 +167,8 @@ function outerForest(){
    if(sin(x*.07)+cos(z*.066)<-.75)continue;
    if(i%6===0)leafTree(x,z,9+roll()*7);else fir(x,z,10+roll()*13);
  }
- // Ridge silhouettes form a continuous rim outside the riding area.
- for(let i=0;i<4;i++)for(let j=-480;j<480;j+=21){
-   const x=i<2?j:(i===2?455:-455),z=i>=2?j:(i?455:-455);
-   // Rolling wooded ridges, softened by distance haze.
-   const ridge=u=>{
-     const X=i<2?u:x,Z=i>=2?u:z;
-     const Y=height(X,Z)+15+8*sin(u*.024+i)+4*sin(u*.056)+2*sin(u*.14);
-     return [[X,Y,Z],[X,Y-90,Z]];
-   };
-   const [a,b]=ridge(j),[c,d]=ridge(j+21);
-   quad(a,b,d,c,rgba(49,93,97),false);
-   roll();roll(); // keep subsequent landmark seeds unchanged
- }
+ if(!software)countryside();
+ for(let i=0;i<4*46*2;i++)roll(); // keep subsequent landmark seeds unchanged
  for(let [x,z,name] of places){
    const y=height(x,z);
    if(software){data=[];transform=p=>p}
