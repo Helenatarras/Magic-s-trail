@@ -21,8 +21,13 @@ const assets=`
 const offlineFiles={};
 for(const [file,b64] of Object.entries(${JSON.stringify(tracks)})){
  const type=file.endsWith('.txt')?'text/plain;charset=utf-8':file.endsWith('.mp3')?'audio/mpeg':'audio/wav';
- const raw=atob(b64),bytes=new Uint8Array(raw.length);
- for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+ let bytes;
+ if(typeof Uint8Array.fromBase64==='function')bytes=Uint8Array.fromBase64(b64);
+ else{
+  const raw=atob(b64);
+  bytes=new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+ }
  offlineFiles[file]=URL.createObjectURL(new Blob([bytes],{type}));
 }
 for(const el of document.querySelectorAll('[data-asset]'))el[el.tagName==='A'?'href':'src']=offlineFiles[el.dataset.asset];

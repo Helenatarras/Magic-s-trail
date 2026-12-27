@@ -127,11 +127,42 @@ function sportHorse(visitor=null){
  const neck=[[426,555,383,44],[439,559,335,62],[459,565,301,59],[490,573,276,51],
  [519,589,255,44],[548,607,238,37],[573,626,228,27],[597,627,224,17],[610,617,223,3]];
  skinMesh(neck.map(([l,r,v,d])=>[...neckPoint((l+r)/2,v),(r-l)/2,d]),coat,'up');
- for(let i=2;i<neck.length-1;i++){
-   const [u,,v]=neck[i],[u2,,v2]=neck[i+1];
-   for(let j=0;j<2;j++){
-     let a=neckPoint(mix(u,u2,j*.5),mix(v,v2,j*.5));
-     ell(a[0],a[1]-1,0,8,6,8,mane,0,7,4);
+ // Follow the crest even as the poll stretches for a jump or drops for a pat.
+ const crest=(t,lift=0,w=0)=>{
+   const i=Math.min(7,Math.floor(t)),[u,,v]=neck[i],[u2,,v2]=neck[i+1];
+   return neckPoint(mix(u,u2,t-i)-lift*(.72-.072*t),mix(v,v2,t-i)-lift,w);
+ };
+ const hair=grey?rgba(158,152,144):small?rgba(35,28,30):rgba(32,26,28);
+ const detail=!near&&(state.first||photoMode||careView);
+ skinMesh(Array.from({length:15},(_,j)=>[...crest(1.7+.445*j,1),j===0||j===14?2:5,6]),hair,'bone',6);
+ if(!grey&&!small){
+   // Button braids sit above a continuous plait. Vary their spacing by arc length.
+   for(let i=0;i<10;i++){
+     const t=1.98+.59*i;
+     const a=crest(t,5);
+     ell(...a,7.4,6.8,8.2,col(hair,i%2?1.14:1.04),-.36,detail?10:7,detail?6:4);
+     if(detail){
+       const shine=rgba(66,51,46);
+       cord([crest(t-.16,6,-6),crest(t-.09,10,-4),crest(t+.02,11,0),crest(t+.12,9,5),crest(t+.16,6,7)],.82,shine,4);
+       cord([crest(t+.02,5,-8),crest(t+.14,8,-4),crest(t+.21,9,0)],.74,rgba(49,39,39),4);
+     }
+   }
+ }else{
+   // Mirre wears a short pale mane. Qimra's longer locks fall to one side.
+   const locks=detail?32:17;
+   for(let i=0;i<locks;i++){
+     const t=1.98+5.88*i/locks,q=sin(i*4.78),k=cos(i*3.13);
+     const wave=travel*sin(phase-t*.9)*3+sin(clock*1.6+t)*1.3;
+     const len=(grey?8:19)*(1+.22*q)*Math.min(1,(8.5-t)*.64);
+     const w=grey?3+k*4:6+k*2,side=grey?1:-1;
+     const strand=col(hair,1.08+.22*q+.11*k);
+     skinMesh([
+       [...crest(t,-1,0),5,7],
+       [...crest(t-.06,7,side*w*.5),5,6],
+       [...crest(t-.25,9+q*2,side*(w+4)),4,4],
+       [...crest(t-.34-.06*q,6-len*.21+wave,side*(w+len*.75+wave)),3,3],
+       [...crest(t-.52-.12*k,2-len*.7+wave,side*(w+len+wave)),.3,.3]
+     ],strand,'bone',5);
    }
  }
  const poll=record('poll','neck',neckPoint(620,242));
@@ -141,6 +172,7 @@ function sportHorse(visitor=null){
    return [poll[0]+dx*cos(headAngle)-dy*sin(headAngle),poll[1]+dx*sin(headAngle)+dy*cos(headAngle),w];
  }
  record('nose','poll',head(654,377));
+ cord([head(606,246,-23),head(604,229,-16),head(608,219,0),head(604,229,16),head(606,246,23)],3.3,leather);
  const skull=[[617,226,4,5],[618,231,20,20],[623,242,31,27],[626,260,38,31],[628,279,40,33],
  [630,296,39,33],[633,311,36,31],[638,325,31,27],[644,339,26,23],[649,357,24,22],
  [652,369,24,23],[653,382,22,22],[653,391,16,16],[653,394,5,6]];
@@ -155,7 +187,10 @@ function sportHorse(visitor=null){
    const flick=quiet*Math.pow(.5+.5*cos(clock*1.15+side*1.8),32);
    const ear=side*10+2*sin(clock*2+side)-flick*20+listen*7-relax*(small?23:12);
    skinMesh([[620,248,17,11,8],[622,232,20,10,7],[625+ear,218,23,7,5],[629+ear,205,27,1,1]]
-     .map(([u,v,w,r,d])=>[...H(u,v,w),r,d]),ink,'bone',8);
+     .map(([u,v,w,r,d])=>[...H(u,v,w),r,d]),grey?dark:ink,'bone',8);
+   if(detail){
+     tri(H(612,232,20),H(620+ear,212,26),H(614,229,24),grey?coat:dark,false);
+   }
    tri(H(623,231,26),H(627+ear,211,28),H(630,232,25),rgba(83,58,51),false);
    const blink=Math.max(relax*(grey?.98:.81),Math.pow(.5+.5*cos(clock*1.37),360));
    ell(...H(635,291,32),8,5.1-4.45*blink,3.8,ink,0,12,6);

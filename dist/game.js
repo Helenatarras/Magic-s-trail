@@ -607,14 +607,14 @@ for(let [x,z] of [[-2.25,10],[-.65,7]]){let y=height(x,z);sceneryBox(x,y,z,.095,
 for(let [x,z] of [[69,48],[117,89],[145,-67],[-94,48],[-174,-110],[202,163]]){let y=height(x,z),wood=rgba(103,86,59);scenicCentres.push({x,z});for(let a of [-1,1])for(let b of [-1,1])sceneryBox(x+a*.8,y,z+b*.8,.16,3.8,.16,wood);sceneryBox(x,y+3.6,z,2.1,.17,2.1,wood);for(let a of [-1,1]){sceneryBox(x+a*.99,y+3.78,z,.12,.87,2.1,wood);sceneryBox(x+a*.99,y+4.4,z,.12,1.1,.12,wood)}sceneryBox(x,y+3.78,z+.99,2.1,.87,.12,wood);sceneryBox(x,y+5.45,z,2.45,.14,2.40,rgba(74,76,61));for(let a of [-1,1])sceneryBox(x+a*.31,y,z-1.10,.11,3.65,.11,wood);for(let h=.32;h<3.6;h+=.38)sceneryBox(x,y+h,z-1.10,.72,.10,.10,wood)}
 house(-90,64,5,4,2.4,rgba(142,70,53),rgba(70,80,74),0);house(108,96,6,5,2.8,rgba(142,70,53),rgba(80,82,72),0);house(-160,-102,6,5,2.8,rgba(155,122,78),rgba(78,75,60),0);
 const obstacleKinds={
- log:{name:'Fallen trädstam',points:100,depth:.43,clear:.77},
- double:{name:'Stockhög',points:150,depth:.76,clear:1.01},
- stream:{name:'Bäck',points:150,depth:1.19,clear:.32},
- stone:{name:'Stengärde',points:125,depth:.49,clear:.78},
- brush:{name:'Rishinder',points:120,depth:.57,clear:.96},
- coop:{name:'Fasanhus',points:125,depth:.73,clear:.93},
- table:{name:'Timrat bord',points:150,depth:.91,clear:.99},
- ditch:{name:'Torrgrav',points:100,depth:1.04,clear:.33}
+ log:{name:'Fallen trädstam',definite:'trädstammen',points:100,depth:.43,clear:.77},
+ double:{name:'Stockhög',definite:'stockhögen',points:150,depth:.76,clear:1.01},
+ stream:{name:'Bäck',definite:'bäcken',points:150,depth:1.19,clear:.32},
+ stone:{name:'Stengärde',definite:'stengärdet',points:125,depth:.49,clear:.78},
+ brush:{name:'Rishinder',definite:'rishindret',points:120,depth:.57,clear:.96},
+ coop:{name:'Fasanhus',definite:'fasanhuset',points:125,depth:.73,clear:.93},
+ table:{name:'Timrat bord',definite:'det timrade bordet',points:150,depth:.91,clear:.99},
+ ditch:{name:'Torrgrav',definite:'torrgraven',points:100,depth:1.04,clear:.33}
 };
 function makeCourseObstacle(pathId,target,kind){
  const g=crossing(pathId,target),{x,z}=g;
@@ -1376,7 +1376,7 @@ function beginTargetJump(o){
    Math.abs(lateral(o,state.x,state.z)-offset)<.08;
  const start=rolling?[state.x,state.z]:point(sign*extent),end=point(-sign*extent);
  if(fenceCrossing(state.x,state.z,...start)||fenceCrossing(...start,...end)){
-  pendingJump=null;state.speed=0;selectGait(0);showHint('Staket i vägen — rid till en öppning',3200);return;
+  pendingJump=null;state.speed=0;selectGait(0);showHint('Staket i vägen. Rid till en öppning.',3200);return;
  }
  const distance=Math.hypot(end[0]-start[0],end[1]-start[1]);
  if(encounterCache.some(b=>{let dx=end[0]-start[0],dz=end[1]-start[1],t=clamp(((b.x-start[0])*dx+(b.z-start[1])*dz)/(dx*dx+dz*dz||1),0,1);return Math.hypot(b.x-start[0]-t*dx,b.z-start[1]-t*dz)<b.r+1.35 })){
@@ -1384,11 +1384,11 @@ function beginTargetJump(o){
   // Hold a guided automatic jump at the line until the capsule is clear.
   // Halt still cancels the queued jump, and manual riders stay stopped.
   state.speed=0;
-  if(guideOn&&ridePrefs.auto&&state.gait>0){
+  if(!freeRide&&guideOn&&ridePrefs.auto&&state.gait>0){
    pendingJump=o;
    if(natureClock-lastEncounterHint>2.8){
     lastEncounterHint=natureClock;
-    showHint(horseName()+' väntar tills hoppvägen är fri',3000);
+    showHint(horseName()+' väntar tills vägen är fri',3000);
    }
   }else{
    pendingJump=null;selectGait(0);showHint('Vänta tills vägen är fri innan ni hoppar',3200);
@@ -1403,7 +1403,7 @@ function beginTargetJump(o){
  // Starting at a halt still works, then she resumes a comfortable trot.
  if(state.gait===0)selectGait(2);
  state.heading=jumpPlan.heading;
- showHint(alignDistance>.45?horseName()+' tar sats':'Hoppar över '+o.name.toLowerCase(),1400);
+ showHint(alignDistance>.45?horseName()+' tar sats':'Över '+o.definite+'!',1400);
  updateCourseHUD();
 }
 function jump(automatic=false){
@@ -1454,7 +1454,7 @@ function stepTargetJump(dt){
   }
   // Award only at the landing, beyond the full obstacle and the horse's hindquarters.
   if(p.crossed&&longitudinal(p.o,state.x,state.z)*p.sign<=-(p.o.depth+HORSE_CLEARANCE-.02)){
-    if(freeRide){praiseJump();showHint("Fint hopp, "+horseName()+"!",1500);saveRide()}else if(!p.o.done)award(p.o);else{praiseJump();notice('Hela hindret klarat igen!');showHint('Bra landning!',1200)}
+    if(freeRide){praiseJump();showHint("Fint hopp, "+horseName()+"!",1500);saveRide()}else if(!p.o.done)award(p.o);else{praiseJump();showHint('Fint hopp! Hindret är redan räknat.',2200)}
   }
   updateCourseHUD();
  }
@@ -1471,9 +1471,9 @@ function updateCourseHUD(){
  }
   $('#rideTime').textContent=rideTime(elapsed);
   $('#points').textContent=score;$('#courseCount').textContent=course.filter(o=>o.done).length+'/'+course.length+' hinder';
- if(jumpPlan){el.textContent=(jumpPlan.phase==='setup'?'Tar sats · ':'Hoppar hela hindret · ')+jumpPlan.o.name;el.classList.add('ready');button.classList.remove('ready');button.disabled=true;return}
+ if(jumpPlan){el.textContent=(jumpPlan.phase==='setup'?'Tar sats · ':'I språnget · ')+jumpPlan.o.name;el.classList.add('ready');button.classList.remove('ready');button.disabled=true;return}
  button.disabled=false;
- if(pendingJump){el.textContent=pendingJump.name+' · hopp förbereds';el.classList.add('ready');button.classList.add('ready');return}
+ if(pendingJump){el.textContent=pendingJump.name+(state.speed<.05?' · väntar':' · tar sats');el.classList.add('ready');button.classList.add('ready');return}
  if(course.every(o=>o.done)&&!close){el.textContent=state.finished?(Math.hypot(state.x-FINISH.x,state.z-FINISH.z)<5?'I mål vid stallet!':'Hinderrundan klar · fri ridning'):'Mål: stallet · '+Math.round(Math.hypot(state.x-FINISH.x,state.z-FINISH.z))+' m fågelvägen';el.classList.remove('ready');button.classList.remove('ready');return}
  if(!guideOn&&!next){
    const goal=course.find(o=>!o.done);
@@ -1485,7 +1485,7 @@ function updateCourseHUD(){
  if(next){let ready=next.distance<=18;
   if(next.distance>=6&&next.distance<=11&&state.speed>1&&!ridePrefs.auto&&!next.o.done){
     el.textContent='Hoppa nu! · '+next.o.name;button.classList.add('ready','perfect');el.classList.add('ready');return
-  }el.textContent=next.o.name+' · '+Math.round(next.distance)+' m · '+(next.o.done?'klarad':next.o.points+' p')+(ready?' · tryck Hoppa':'');el.classList.toggle('ready',ready);button.classList.toggle('ready',ready)}
+  }el.textContent=next.o.name+' · '+Math.round(next.distance)+' m · '+(next.o.done?'redan klart':next.o.points+' p')+(ready?(ridePrefs.auto&&state.gait?' · hopphjälp':' · tryck Hoppa'):'');el.classList.toggle('ready',ready);button.classList.toggle('ready',ready)}
  else{let closest=null;for(let o of course){if(o.done)continue;let d=Math.hypot(o.x-state.x,o.z-state.z);if(!closest||d<closest.d)closest={o,d}}if(guideOn&&nextRouteTarget){el.textContent=nextRouteTarget.name+' · '+Math.round(routeMeters)+' m längs leden'}else if(closest&&closest.d<100){let a=Math.atan2(closest.o.x-state.x,closest.o.z-state.z)-state.heading,delta=Math.atan2(sin(a),cos(a));let direction=Math.abs(delta)>2.35?'bakom dig':delta>.17?'åt vänster':delta<-.17?'åt höger':'rakt fram';el.textContent=closest.o.name+' · '+Math.round(closest.d)+' m · '+direction}else el.textContent=!guideOn||state.finished?'Fri ridning':nextRouteTarget?'Följ skyltarna mot hinder '+nextRouteTarget.id+' · '+nextRouteTarget.name:'Följ den gula banan och skyltarna';el.classList.remove('ready');button.classList.remove('ready')}
 }
 function notice(msg){let el=$('#courseNotice');el.textContent=msg;el.classList.add('visible');clearTimeout(courseMessageTimer);courseMessageTimer=setTimeout(()=>el.classList.remove('visible'),3300)}
@@ -1772,7 +1772,7 @@ function update(dt){
      beginTargetJump(next.o);
      if(jumpPlan)stepTargetJump(dt);
    }
-   else if(state.gait>0&&state.speed>.15){state.speed=0;selectGait(0);showHint(freeRide?'Styr runt eller välj Hoppa':horseName()+' väntar framför '+next.o.name.toLowerCase()+' — tryck Hoppa',4000);updateCourseHUD()}
+   else if(state.gait>0&&state.speed>.15){state.speed=0;selectGait(0);showHint(freeRide?'Styr runt eller välj Hoppa':horseName()+' väntar vid '+next.o.definite+'. Tryck på Hoppa.',4000);updateCourseHUD()}
  }
  if(!jumpPlan&&state.speed>.035){
    let nx=plan?plan.x:state.x+sin(state.heading)*state.speed*dt,nz=plan?plan.z:state.z+cos(state.heading)*state.speed*dt;
@@ -2539,9 +2539,11 @@ function startLayer(name){
    filter.connect(gain);layers[name]={filter,gain,index:0};
    return;
  }
- const src=audio.createBufferSource(),gain=soundGain(0);src.buffer=seamlessLoop(soundBuffers[name],Math.min(3,soundBuffers[name].duration*.2));
- // Keep only the crossfaded loop. The horse samples above remain intact.
- soundBuffers[name]=src.buffer;
+ const src=audio.createBufferSource(),gain=soundGain(0),clip=soundBuffers[name];
+ // Fade before the first start, while the decoded channels are still writable.
+ // loopEnd skips the original tail. No second full-size stereo buffer is needed.
+ src.loopEnd=seamlessLoop(clip,Math.min(3,clip.duration*.2));
+ src.buffer=clip;
  src.loop=true;src.connect(gain);src.start();layers[name]={src,gain};
 }
 // A changing forecast independent of the day/night cycle. Each situation
@@ -2573,14 +2575,13 @@ function weather(dt=0){
 // Crossfade the end into the beginning once, without playback timers.
 function seamlessLoop(input,seconds){
  const overlap=Math.min(Math.floor(seconds*input.sampleRate),Math.floor(input.length/3));
- if(overlap<2)return input;
- const length=input.length-overlap,output=audio.createBuffer(input.numberOfChannels,length,input.sampleRate);
+ if(overlap<2)return input.duration;
+ const length=input.length-overlap;
  for(let c=0;c<input.numberOfChannels;c++){
-  const from=input.getChannelData(c),to=output.getChannelData(c);
-  for(let i=0;i<overlap;i++){const t=i/(overlap-1);to[i]=from[length+i]*(1-t)+from[i]*t}
-  to.set(from.subarray(overlap,length),overlap);
+  const data=input.getChannelData(c);
+  for(let i=0;i<overlap;i++){const t=i/(overlap-1);data[i]=data[length+i]*(1-t)+data[i]*t}
  }
- return output;
+ return length/input.sampleRate;
 }
 const rainCanvas=$('#rainEffect'),rainCtx=rainCanvas.getContext('2d');
 const drops=Array.from({length:390},(_,i)=>({
@@ -2910,7 +2911,7 @@ function beginRide(newRide){
    if(!ridePrefs.ridingTip)showHint(mobile?'Tryck Skritt för att börja rida':'Välj Skritt eller tryck 1 för att rida',4700);
    else if(freeRide&&excursionGoal)showHint('Mot '+excursionGoal+(guideOn?' · välj gångart':''),2300);
    else if(freeRide&&!ridePrefs.mapTip)showHint('Öppna kartan och välj en blå diamant',3500);
-   else if(!freeRide&&!ridePrefs.first)showHint(ridePrefs.auto?'Hästen hoppar automatiskt':'Tryck Hoppa när knappen blir grön',3500);
+   else if(!freeRide&&!ridePrefs.first)showHint(ridePrefs.auto?'Hästen hoppar automatiskt':'Tryck på Hoppa när knappen blir grön',3500);
    else showHint('Välkommen tillbaka till Toarp, Helena',2000);
  }updateStableButton()};
 $('#trailToggle').onclick=()=>{
@@ -2922,7 +2923,7 @@ $('#finishContinue').onclick=leaveFinish;
 $('#finishDismount').onclick=()=>setDismounted(true);
 $('#finishNew').onclick=()=>resetCourse();
 $('#stableDismount').onclick=()=>{if(state.speed<.42&&!jumpPlan&&Math.hypot(state.x-FINISH.x,state.z-FINISH.z)<3.2)setDismounted(true)};
-$('#mountAgain').onclick=()=>{janneLookUntil=0;$('#stableActionStatus').textContent='';setDismounted(false);$('#place').textContent=horseName()+' · Vid stallet';showHint('Sitt upp och välj gångart')};
+$('#mountAgain').onclick=()=>{janneLookUntil=0;$('#stableActionStatus').textContent='';setDismounted(false);$('#place').textContent=horseName()+' · Vid stallet';showHint('Välj en gångart för att rida vidare')};
 $('#dismountNew').onclick=()=>{
  if(!state.finished&&score&&!confirm('Börja om och nollställa dina '+score+' poäng?'))return;
  resetCourse();
