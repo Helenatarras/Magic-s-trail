@@ -1595,7 +1595,7 @@ function softRender(eye,target){
   continue;
  }
  if(item.tree){let [x,z,h,type]=item.tree,b=item.b,base=project(b),top=project(view([x,height(x,z)+h,z])),px=base[0],py=base[1],t=top[1],hh=py-t;if(hh<2||hh>H*15)continue;let w=h*(type?.19+.08*skyHash(x-z):.14+.115*skyHash(x+4*z))*F/b[2],tr=Math.max(1,.38*F/b[2]),variation=(sin(x*14+z*2)+1)*.5;
- const birch=type&&skyHash(x+z*13)<.33;
+ const pine=item.tree[4]==='pine',birch=item.tree[4]==='birch'||type&&skyHash(x+z*13)<.33;
  const wood=birch?[.78,.74,.62]:[.30+variation*.08,.21+variation*.07,.15+variation*.05];
  ellipse(px,py,w*.62,Math.max(1,w*.15),'rgba(26,41,20,.24)');
  ctx.fillStyle=css(fog(wood,b[2]));
@@ -1610,7 +1610,14 @@ function softRender(eye,target){
   }
  }
  if(item.visibility===1)continue;
- if(type===0){for(let j=0;j<6;j++){let q=j/6,yy=t+hh*(.22+(.36+.24*skyHash(x-z))*q),peak=t+hh*q*.49,r=w*(.28+q*.9);ctx.beginPath();ctx.moveTo(px,peak);ctx.lineTo(px-r,yy);ctx.lineTo(px-r*.45,yy-hh*.025);ctx.lineTo(px-r*.65,yy+hh*.03);ctx.lineTo(px,yy+hh*.018);ctx.lineTo(px+r*.79,yy+hh*.04);ctx.lineTo(px+r*.46,yy-hh*.025);ctx.lineTo(px+r,yy);ctx.closePath();ctx.fillStyle=css(fog([.14+variation*.09+j*.009,.28+variation*.12+j*.009,.17+variation*.07],b[2]));ctx.fill();ctx.beginPath();ctx.moveTo(px,peak);ctx.lineTo(px+r,yy);ctx.lineTo(px,yy+hh*.018);ctx.closePath();ctx.fillStyle=css(fog([.12+variation*.06,.24+variation*.07,.14+variation*.05],b[2]));ctx.fill()}}
+ if(pine){
+  for(let i=0;i<11;i++){
+   const f=i/11,u=px+w*cos(i*2.4+x)*(.8-f*.5),v=t+hh*(.46-.4*f);
+   ctx.strokeStyle=css(fog(wood,b[2]));ctx.lineWidth=tr*.24;
+   ctx.beginPath();ctx.moveTo(px,v+.055*hh);ctx.lineTo(u,v);ctx.stroke();
+   ellipse(u,v,w*(.65-.22*f),hh*.051,css(fog([.17+.11*f,.32+.14*f,.24],b[2])));
+  }
+ }else if(type===0){for(let j=0;j<6;j++){let q=j/6,yy=t+hh*(.22+(.36+.24*skyHash(x-z))*q),peak=t+hh*q*.49,r=w*(.28+q*.9);ctx.beginPath();ctx.moveTo(px,peak);ctx.lineTo(px-r,yy);ctx.lineTo(px-r*.45,yy-hh*.025);ctx.lineTo(px-r*.65,yy+hh*.03);ctx.lineTo(px,yy+hh*.018);ctx.lineTo(px+r*.79,yy+hh*.04);ctx.lineTo(px+r*.46,yy-hh*.025);ctx.lineTo(px+r,yy);ctx.closePath();ctx.fillStyle=css(fog([.14+variation*.09+j*.009,.28+variation*.12+j*.009,.17+variation*.07],b[2]));ctx.fill();ctx.beginPath();ctx.moveTo(px,peak);ctx.lineTo(px+r,yy);ctx.lineTo(px,yy+hh*.018);ctx.closePath();ctx.fillStyle=css(fog([.12+variation*.06,.24+variation*.07,.14+variation*.05],b[2]));ctx.fill()}}
  else{
   for(let j=0;j<9;j++){
    const angle=j*2.39+x,dx=cos(angle)*w*.79,dy=sin(angle)*hh*.16;
