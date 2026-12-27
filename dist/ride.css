@@ -335,3 +335,16 @@ summary{cursor:pointer}
 #backupPanel #backupCurrent,#backupPanel #backupStatus{color:var(--honey)}
 #backupPanel .backup-note{font-size:13px;color:#d0dfd1}
 #backupPanel [hidden]{display:none}
+
+/* A close view while dismounted. Leave errors and weather visible. */
+#game.caring > :not(canvas):not(#carePanel):not(#error){visibility:hidden!important}
+#carePanel:not([hidden]){position:absolute;inset:0;z-index:42;display:grid;place-items:center;pointer-events:none}
+#carePanel button{pointer-events:auto}
+#careStroke,#careStroke:active,#careStroke:hover{position:absolute;inset:0;width:100%;height:100%;background:transparent;box-shadow:none;border:0;border-radius:0;touch-action:none;transform:none;cursor:grab}
+#careStroke:active{cursor:grabbing}
+#careStroke:focus-visible{outline:2px solid #ffdc96;outline-offset:-4px}
+#careMessage,#careClose{position:relative;text-align:center;max-width:90%;padding:12px 20px;line-height:1.35;border-radius:20px;box-shadow:0 4px 16px #13221824}
+#careMessage{align-self:start;margin:max(16px,env(safe-area-inset-top)) 0 0;background:#112c24dd;color:#fff4d8}
+#careClose{align-self:end;margin-bottom:max(16px,env(safe-area-inset-bottom));background:#f8d08e;color:#132b24;min-height:44px;font-weight:700}
+#dismountedPanel{max-height:calc(100dvh - 24px - env(safe-area-inset-bottom));overflow-y:auto}
+@media(max-height:430px){#careMessage{margin-top:7px;padding:7px 12px;font-size:13px}#careClose{margin-bottom:7px;padding:7px 18px}}

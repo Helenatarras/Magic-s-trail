@@ -793,6 +793,7 @@ function setHorse(key){
  $('#stableHorse').value=key;
  $('#finishText').textContent='Du och '+horseName()+' har klarat alla tolv hinder och ridit hem tillsammans. Janne väntar vid stallet.';
  $('#finishDismount').firstChild.textContent='Hoppa av '+horseName()+' ';
+ $('#careOpen').textContent='Klappa '+horseName();
  $('#dismountText').textContent='En stund tillsammans med '+horseName()+'.';
 }
 // Wildlife encounter groups are spaced across the whole trail network.
@@ -2016,7 +2017,7 @@ function clearCameraArm(x,z,dx,dz,houses=buildings){
  }
  return stop;
 }
-let cameraArm=1,photoMode=null,nextRestFrame=0;
+let cameraArm=1,photoMode=null,careView=null,nextRestFrame=0;
 function render(now){
  if(!state.started||document.hidden){last=now;nextMobileFrame=0;requestAnimationFrame(render);return}
  // Keep audio fades alive while the world is frozen under an opaque panel.
@@ -2054,7 +2055,9 @@ function render(now){
  }
  if(camX===null){[camX,camY,camZ]=eye}else{let a=1-Math.exp(-dt*(state.first?28:guideOn?12:19));camX=mix(camX,eye[0],a);camY=mix(camY,eye[1],1-Math.exp(-dt*(state.air>.04?14:state.first?18:9)));camZ=mix(camZ,eye[2],a)}
  eye=[camX,camY,camZ];
- if(photoMode){
+ if(careView){
+   ({eye,target}=careView.camera(now,dt));
+ }else if(photoMode){
    const {heading,tilt,zoom}=photoMode;
    const distance=(portrait?Math.max(6,2.7*canvas.clientHeight/canvas.clientWidth):5.3)*zoom;
    const reach=distance*cos(tilt),dx=-reach*sin(heading),dz=-reach*cos(heading);
@@ -2085,7 +2088,7 @@ function render(now){
      target[0]-=dx*(.03-cameraArm);target[2]-=dz*(.03-cameraArm);
    }
  }else cameraArm=1;
- eye[1]=Math.max(eye[1],height(eye[0],eye[2])+1.5);
+ if(!careView)eye[1]=Math.max(eye[1],height(eye[0],eye[2])+1.5);
  janneFocus=!photoMode&&state.started&&now<janneLookUntil&&(state.speed<.45||state.dismounted||state.paused)&&Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<18;
  if(janneFocus){
    // Cut to a clear ground-level view of the greeter, not through the horse's ears.
@@ -2113,7 +2116,7 @@ const riderMesh=prepareHorse();
 drawLandscape(eye,target);
 meadow(eye,target);
 gl.uniform1f(loc.terrain,0);
-if(!janneFocus)drawWaymarks();
+if(!janneFocus&&!careView)drawWaymarks();
  data=riderMesh;
  drawMill();
  drawOutings();

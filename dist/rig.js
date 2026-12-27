@@ -37,7 +37,8 @@ function sportHorse(visitor=null){
  const stride=g===3?sin(phase):sin(phase*2);
  const grade=clamp(incline(x,z,h,1.45),-.31,.31);
  const pitch=grade*(1-fold)*.88+(g===3?.038*sin(phase-.5):.009*sin(2*phase))*travel+.177*sin(flight*TAU);
- const quiet=(1-moving)*(1-fold),clock=natureClock+(grey?3.7:small?1.9:0);
+ const relax=npc?0:careView?.relax||0;
+ const quiet=(1-moving)*(1-fold),clock=(npc||!careView?natureClock:performance.now()/1000)+(grey?3.7:small?1.9:0);
  const breath=sin(clock*(small?1.84:grey?1.68:1.55));
  const bounce=([0,2.4,6,9][g]*stride*travel)+1.4*breath*quiet;
  const lean=npc?0:state.roll*.74,curve=npc?0:state.bend*.65;
@@ -48,7 +49,7 @@ function sportHorse(visitor=null){
  const mane=grey?rgba(134,127,116):rgba(26,23,27);
  const ink=rgba(26,24,29),leather=rgba(48,36,32),steel=rgba(188,187,172),ivory=rgba(240,237,226);
  const navy=rgba(34,43,64),skin=rgba(224,167,128),gold=rgba(202,167,100);
- const near=npc||software,segments=npc?8:software?14:mobile?18:22;
+ const near=npc||software,segments=npc?8:software?14:careView?32:mobile?18:22;
  const blend=(a,b,t)=>[mix(a[0],b[0],t),mix(a[1],b[1],t),mix(a[2],b[2],t)];
  const pt=(u,v,w=0)=>[u,v,w];
  const segment=(a,b,t,r,d=r)=>[...blend(a,b,t),r,d];
@@ -85,7 +86,10 @@ function sportHorse(visitor=null){
        const top=-dv*s,side=Math.abs(c);
        const light=.59+.32*side+.33*top+.12*du*s+.18*Math.pow(Math.max(0,side*.77+top*.64),16);
        const pigment=typeof color==='function'?color(i,s,c,p):color;
-       row.push([p,col(pigment,Math.max(.4,light)*shade)]);
+       // As the chest and croup close, their normals point fore and aft.
+       // Fade the radial highlights to avoid a star-shaped pinch at either end.
+       const value=axis==='long'?mix(.875,light,smoothUnit(d/56)):light;
+       row.push([p,col(pigment,Math.max(.4,value)*shade)]);
      }
      if(prev)for(let j=0;j<count;j++){
        const k=(j+1)%count;
@@ -109,15 +113,15 @@ function sportHorse(visitor=null){
  const barrel=[[180,390,392,4],[186,366,423,26],[198,348,446,45],[216,333,458,61],
  [242,324,465,72],[268,319,463,76],[290,317,459,74],[322,321,469,74],[360,323,480,79],
  [400,316,484,81],[437,302,482,78],[468,295,478,76],[500,303,475,73],[530,322,467,64],
- [550,343,456,53],[568,363,444,40],[577,388,426,22],[579,406,410,3]];
+ [550,343,456,53],[568,363,444,40],[577,388,426,22],[579,408,408,0]];
  skinMesh(barrel.map(([u,top,bot,r])=>{
    const y=bot+belly*clamp(1-Math.abs(397-u)/166,0,1);
-   return [u,(top+y)/2,0,(y-top)/2,r+sin(natureClock*2.4)*1.3];
+   return [u,(top+y)/2,0,(y-top)/2,r+sin(clock*2.4)*1.3*clamp(r/40,0,1)];
  }),coat,'long');
  // The neck arches from the withers and extends independently as the horse jumps.
  const neckPoint=(u,v,w=0)=>{
    const weight=clamp((338-v)/99,0,1);
-   return [u+weight*fold*32,v+weight*(nod+fold*9),w];
+   return [u+weight*fold*32,v+weight*(nod+fold*9+relax*(small?17:grey?13:24)),w];
  };
  record('neck','withers',neckPoint(553,266));
  const neck=[[426,555,383,44],[439,559,335,62],[459,565,301,59],[490,573,276,51],
@@ -131,7 +135,7 @@ function sportHorse(visitor=null){
    }
  }
  const poll=record('poll','neck',neckPoint(620,242));
- const headAngle=-.27*fold-.025*travel*sin(phase)+(grey?-.06:0);
+ const headAngle=.092*relax-.27*fold-.025*travel*sin(phase)+(grey?-.06:0);
  function head(u,v,w=0){
    const dx=u-620,dy=v-242;
    return [poll[0]+dx*cos(headAngle)-dy*sin(headAngle),poll[1]+dx*sin(headAngle)+dy*cos(headAngle),w];
@@ -149,18 +153,33 @@ function sportHorse(visitor=null){
  for(const side of [-1,1]){
    const H=(u,v,d)=>head(u,v,side*d);
    const flick=quiet*Math.pow(.5+.5*cos(clock*1.15+side*1.8),32);
-   const ear=side*10+2*sin(clock*2+side)-flick*20+listen*7;
+   const ear=side*10+2*sin(clock*2+side)-flick*20+listen*7-relax*(small?23:12);
    skinMesh([[620,248,17,11,8],[622,232,20,10,7],[625+ear,218,23,7,5],[629+ear,205,27,1,1]]
      .map(([u,v,w,r,d])=>[...H(u,v,w),r,d]),ink,'bone',8);
    tri(H(623,231,26),H(627+ear,211,28),H(630,232,25),rgba(83,58,51),false);
-   const blink=Math.pow(.5+.5*cos(clock*1.37),360);
-   ell(...H(635,291,32),8,5.1-4.45*blink,3.8,ink,0,9,5);
-   if(blink<.4)bead(H(638,289,35),1.6,1.5,ivory);
+   const blink=Math.max(relax*(grey?.98:.81),Math.pow(.5+.5*cos(clock*1.37),360));
+   ell(...H(635,291,32),8,5.1-4.45*blink,3.8,ink,0,12,6);
+   if(blink<.4){
+     if(careView&&!npc){
+       ell(...H(635,291,35),5.6,4.1,1.7,rgba(102,61,31),0,11,6);
+       ell(...H(635,291,36),4.6,2.4,1.4,ink,0,11,5);
+       bead(H(632,293,37),.58,.48,ivory);
+     }
+     bead(H(638,289,careView&&!npc?37:35),1.4,1.28,ivory);
+   }
    ell(...H(664,369,21),6.4,8.1,3.4,ink,0,8,4);
    cord([H(640,379,19),H(652,382,22),H(670,381,12)],1.35,ink);
    cord([H(608,237,20),H(604,266,28),H(614,311,31),H(625,337,23),H(630,355,20)],3.3,ink);
-   cord([H(606,265,30),H(637,264,31),H(663,265,7),H(665,265,0)],3.6,navy);
-   cord([H(606,266,32),H(638,267,32),H(665,267,0)],.97,gold);
+   // Follow the radius of the forehead all the way across the blaze.
+   const brow=Array.from({length:8},(_,i)=>{
+     const a=-.54+(PI/2+.54)*i/7;
+     return H(626+41*sin(a),265+2*sin(a),34*cos(a));
+   });
+   cord(brow,3.55,navy);
+   cord(brow.map(([u,v,w])=>[u+(u-626)*.053,v+2.6,w*1.07]),.92,gold);
+   if(careView&&!npc){
+     for(const p of brow.slice(1,-1))bead([p[0]+(p[0]-626)*.09,p[1],p[2]*1.106],1.22,1.25,gold);
+   }
    cord([H(620,343,15),H(639,346,25),H(660,346,22),H(673,346,0)],3.8,ink);
    const ring=Array.from({length:11},(_,i)=>H(627+8*cos(i*TAU/10),352+8*sin(i*TAU/10),24));
    cord(ring,1.55,steel);
