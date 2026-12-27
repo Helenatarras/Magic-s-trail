@@ -1,7 +1,9 @@
 'use strict';
 const $=s=>document.querySelector(s), canvas=$('#world');
 const mobile=matchMedia('(pointer:coarse)').matches||window.innerWidth<700||/iPhone|iPad|Android/i.test(navigator.userAgent);
-const originalGL=canvas.getContext('webgl',{alpha:true,antialias:!mobile,premultipliedAlpha:false,powerPreference:mobile?'low-power':'default'});
+// MSAA resolves opaque edges against transparent black. The resolved
+// colour already contains the fractional coverage of the foliage.
+const originalGL=canvas.getContext('webgl',{alpha:true,antialias:!mobile,premultipliedAlpha:true,powerPreference:mobile?'low-power':'default'});
 const software=!originalGL, ctx=software?canvas.getContext('2d',{alpha:false}):null;
 const gl=originalGL||new Proxy({}, {get:(_,key)=>key==='getShaderParameter'||key==='getProgramParameter'?()=>true:()=>0});
 if(software&&!ctx){$('#welcome').classList.add('hidden');$('#error').classList.remove('hidden');throw Error('Grafik saknas')}
