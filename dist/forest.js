@@ -22,7 +22,7 @@ void main(){
     q.y-=blade*(.16*bend+.36*smoothstep(18.,26.,distance(eye,p)));
   }
   col=c;
-  if(c.r>1.5){
+  if(c.r>1.5&&c.r<3.5){
     col.r-=2.;
     float pulse=sin(dot(p.xz,vec2(.16,.075))-wind*1.6)+.33*sin(wind*2.7+p.y*.41);
     q.xz+=windPower*vec2(.055,.026)*pulse;
@@ -46,7 +46,8 @@ uniform float waterMode,waterTime,nightAmount,rainStrength,groundWet;
 uniform vec2 mount, direction;
 uniform sampler2D paint,turf,canopy;
 uniform sampler2D treeReflection;
-uniform float poolCount;
+uniform float poolCount,lampPower;
+uniform vec3 yardLamp[5];
 uniform vec3 lakeColor;
 uniform float overcast,dawnMist,rainFront,lunarPower;
 uniform vec3 hoofCenters[4];
@@ -92,7 +93,10 @@ void main(){
   vec3 mist=fogColor;
   if(col.r<-.5&&col.b<=1.)src=vec3(1.,.785,.55)*col.b;
   if(terrain>1.5)src=vec3(.40,.54,.24)*col.r;
-  if(terrain>.5 && fog<.48){
+  if(col.r>5.5){
+    src.r-=6.;
+    src*=.95+.075*noise(pos.xz*1.6+pos.y*vec2(.55,1.3));
+  }else if(terrain>.5 && fog<.48&&col.r<3.5){
     vec2 p=pos.xz+pos.y*vec2(.46,.29);
     float broad=noise(p*.24);
     float patches=noise(p*1.52+clockTime*.035);
@@ -245,7 +249,25 @@ void main(){
     mistAmount=mix(mistAmount,1.,thick);
     mist=mix(mist,skyHorizon,.5*dawnMist);
   }
-  vec3 result=mix(src*light,mist,min(.98,mistAmount));
+  vec3 lit=src*light;
+  if(col.r>3.5&&col.r<5.5){
+    float lamp=step(4.5,col.r);
+    float sheen=smoothstep(-.16,.17,ray.y+.026*sin(pos.x*3.+pos.z*2.));
+    vec3 pane=vec3(.11,.14,.14)*light+mix(skyHorizon,skyTop,sheen)*(.09+.19*sheen);
+    vec3 warm=mix(vec3(1.,.61,.23),vec3(1.,.84,.49),1.-sheen);
+    lit=mix(mix(pane,vec3(.85,.76,.53)*light,lamp),mix(warm,vec3(1.,.95,.62),lamp),col.g*lampPower);
+  }else if(lampPower>.001&&abs(pos.x+14.)<30.&&abs(pos.z)<30.){
+    vec3 delta=(pos-yardLamp[0])*vec3(1.,.61,1.);
+    float d2=dot(delta,delta);
+    float pool=.76*exp(-d2*.125)+.51*exp(-d2*1.85);
+    for(int i=1;i<5;i++){
+      delta=pos-yardLamp[i];
+      pool+=.31*exp(-dot(delta,delta)*.32);
+    }
+    float gain=pool*lampPower;
+    lit=mix(lit,src*vec3(.96,.50,.16),min(1.,gain)) + gain*vec3(.38,.19,.05);
+  }
+  vec3 result=mix(lit,mist,min(.98,mistAmount));
   result+=vec3(1.,.59,.23)*veil*lowSun*smoothstep(.01,.39,fog)*.26;
   if(nightAmount>.001){
     float moonHaze=pow(max(0.,dot(ray,moonDir)),9.)*lunarPower;

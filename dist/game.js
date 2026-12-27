@@ -11,7 +11,7 @@ gl.attachShader(prog,shader(gl.VERTEX_SHADER,forestVertex));
 gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,forestFragment));
 gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));gl.useProgram(prog);
 const loc={p:gl.getAttribLocation(prog,'p'),c:gl.getAttribLocation(prog,'c'),vp:gl.getUniformLocation(prog,'vp'),eye:gl.getUniformLocation(prog,'eye')};gl.enableVertexAttribArray(loc.p);gl.enableVertexAttribArray(loc.c);gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);
-for(const key of ['wind','riderXZ','terrain','wet','clockTime','mount','direction','lettering','fogColor','lightColor','waterMode','waterTime','skyTop','skyHorizon','sunDir','moonDir','nightAmount','rainStrength','groundWet','lakeColor','overcast','windPower','dawnMist','rainFront','lunarPower'])loc[key]=gl.getUniformLocation(prog,key);
+for(const key of ['wind','riderXZ','terrain','wet','clockTime','mount','direction','lettering','fogColor','lightColor','waterMode','waterTime','skyTop','skyHorizon','sunDir','moonDir','nightAmount','rainStrength','groundWet','lakeColor','overcast','windPower','dawnMist','rainFront','lunarPower','lampPower'])loc[key]=gl.getUniformLocation(prog,key);
 const PI=Math.PI,TAU=2*PI,sin=Math.sin,cos=Math.cos,clamp=(v,a,b)=>Math.max(a,Math.min(v,b)),mix=(a,b,t)=>a+(b-a)*t;
 let seed=5721;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
 const rgba=(r,g,b)=>[r/255,g/255,b/255],col=(c,f)=>c.map(x=>Math.min(1,x*f));
@@ -192,6 +192,15 @@ for(let i=0;i<95;i++){let p=paths[1+Math.floor(rand()*(paths.length-1))],q=p.pts
 // Preserve the procedural seed so these additions do not alter the rest of the ride.
 {let landscapeSeed=seed;for(let [x,z,h] of [[-40,1,9],[-42,-24,10],[-30,-33,9]])leafTree(x,z,h);seed=landscapeSeed}
 // Farm buildings based on the reference photographs and aerial view. Dimensions remain estimates.
+// Positive red above 4 marks architectural glass. Green stores the
+// interior brightness. Collect light positions in the same local frame
+// as each window so they follow the building's orientation.
+const yardLights=[];
+function yardPower(){
+ const y=atmosphere.sun[1],night=atmosphere.night;
+ return Math.max(smoothUnit((night+.51*(1-night)*Math.exp(-Math.abs(y)*5.5)-.04)/.60),
+   .48*(1-smoothUnit(y/.13)))+.09*rainAmount*(1-night);
+}
 function buildingFaces(b){
  let {x,z,w,d,h,wall,roof,doorX,kind,angle=0}=b,rot=d>w,L=Math.max(w,d),D=Math.min(w,d),Y=h+D*.38,base=height(x,z),P=(u,y,v)=>{let dx=rot?-v:u,dz=rot?u:v;return [x+dx*cos(angle)-dz*sin(angle),base+y,z+dx*sin(angle)+dz*cos(angle)]},X=L/2,Z=D/2;
  let a=P(-X,0,-Z),bb=P(X,0,-Z),c=P(X,0,Z),e=P(-X,0,Z),A=P(-X,h,-Z),B=P(X,h,-Z),C=P(X,h,Z),E=P(-X,h,Z),f=P(-X,Y,0),g=P(X,Y,0);
@@ -204,19 +213,39 @@ function buildingFaces(b){
   faces.push([[P(u0,h,-Z),P(u1,h,-Z),P(u1,Y,0),P(u0,Y,0)],roof]);
   faces.push([[P(u1,h,Z),P(u0,h,Z),P(u0,Y,0),P(u1,Y,0)],col(roof,.83)]);
  }
- let trim=kind==='stable'?rgba(65,67,61):rgba(230,229,211),glass=rgba(39,48,44);
+ let trim=kind==='stable'?rgba(65,67,61):rgba(230,229,211),glass=[4,0,0];
  for(let side of [-1,1])for(let u=-X+2;u<X-1;u+=kind==='stable'?5.4:kind==='red'?6.1:4.2){let v=side*(Z+.035),bottom=kind==='stable'?h*.42:h*.31,top=kind==='stable'?h*.66:h*.67,half=kind==='stable'?.55:kind==='red'?1.35:.66;
   // Leave the doorway clear rather than drawing a window behind it.
+  const firstPane=faces.length;
   let doorSide=kind==='red'?-1:1;if(side===doorSide&&Math.abs(u-clamp(doorX,-X+1,X-1))<half+.9)continue;
   faces.push([[P(u-half-.12,bottom-.12,v),P(u+half+.12,bottom-.12,v),P(u+half+.12,top+.12,v),P(u-half-.12,top+.12,v)],trim]);
-  v=side*(Z+.05);faces.push([[P(u-half,bottom,v),P(u+half,bottom,v),P(u+half,top,v),P(u-half,top,v)],glass]);
-  if(kind!=='stable')faces.push([[P(u-.035,bottom,v+side*.01),P(u+.035,bottom,v+side*.01),P(u+.035,top,v+side*.01),P(u-.035,top,v+side*.01)],trim]);
+  let glow=0;
+  if(kind==='stable'&&side===1&&u>-2&&u<0)glow=.67;
+  if(kind==='red'&&side===-1&&u>-3&&u<0)glow=.78;
+  if(kind==='home'&&rot&&u>1&&u<5)glow=.89;
+  if(glow)yardLights.push(P(u,(bottom+top)/2,side*(Z+.19)));
+  v=side*(Z+.05);faces.push([[P(u-half,bottom,v),P(u+half,bottom,v),P(u+half,top,v),P(u-half,top,v)],[4,glow,0]]);
+  const crossbar=mix(bottom,top,.64),bar=v+side*.017;
+  faces.push([[P(u-half,crossbar-.025,bar),P(u+half,crossbar-.025,bar),P(u+half,crossbar+.025,bar),P(u-half,crossbar+.025,bar)],trim]);
+  faces.push([[P(u-.035,bottom,v+side*.01),P(u+.035,bottom,v+side*.01),P(u+.035,top,v+side*.01),P(u-.035,top,v+side*.01)],trim]);
+  // Paint frame, glass and bars together in the Canvas depth queue.
+  if(software)for(let i=firstPane;i<faces.length;i++)faces[i].paneGroup=faces[firstPane][0];
  }
  let u=clamp(doorX,-X+1,X-1),doorSide=kind==='red'?-1:1,v=doorSide*(Z+.07),door=kind==='stable'?rgba(42,44,40):kind==='red'?rgba(153,187,172):rgba(71,58,47);
  if(kind==='stable'){
   // The stable entrance has a gently arched top in the reference photographs.
   const arch=(v,width,top,bottom)=>{let spring=top-width,ps=[P(u-width,bottom,v),P(u+width,bottom,v)];for(let i=0;i<=8;i++){let t=PI*i/8;ps.push(P(u+width*cos(t),spring+width*sin(t),v))}return ps};
   faces.push([arch(v,.78,h*.8,0),trim]);v=doorSide*(Z+.085);faces.push([arch(v,.70,h*.78,.02),door]);
+  // Copper hood, frosted glass and dark metal foot above the arch.
+  const ly=h*.875,lz=Z+.22;
+  yardLights.unshift(P(u,ly,lz));
+  const ring=(y,r)=>Array.from({length:6},(_,j)=>P(u+r*cos(TAU*j/6),ly+y,lz+r*sin(TAU*j/6)));
+  const bands=[ring(-.16,.09),ring(-.125,.105),ring(.095,.125),ring(.106,.165),ring(.22,.035)];
+  for(let i=0;i<4;i++)for(let j=0;j<6;j++){
+   const k=(j+1)%6,a=bands[i],b=bands[i+1];
+   faces.push([[a[j],a[k],b[k],b[j]],i===1?[5,1,0]:col(rgba(63,53,43),.84+.24*cos(j))]);
+  }
+  faces.push([bands[0],trim],[bands[4],trim]);
  }else{
   faces.push([[P(u-.78,0,v),P(u+.78,0,v),P(u+.78,h*.8,v),P(u-.78,h*.8,v)],trim]);
   v=doorSide*(Z+.085);faces.push([[P(u-.70,.02,v),P(u+.70,.02,v),P(u+.70,h*.78,v),P(u-.70,h*.78,v)],door]);
@@ -256,7 +285,19 @@ function buildingFaces(b){
  if(kind==='home'||kind==='outbuilding')for(let t of [-X,X]){let off=t<0?-.04:.04;faces.push([[P(t+off,h, -Z),P(t+off,h,Z),P(t+off,Y,0)],rgba(47,43,38)])}
  return faces;
 }
-function house(e,n,w,d,h,wall,roof,doorX=0,kind='generic',angle=0){let [x,z]=geo(e,n),b={x,z,w,d,h,wall,roof,doorX,kind,angle};b.faces=buildingFaces(b);buildings.push(b);for(let [ps,c] of b.faces)for(let i=1;i<ps.length-1;i++)tri(ps[0],ps[i],ps[i+1],c,false);obstacles.push({x,z,rx:w/2+.6,rz:d/2+.6,angle})}
+function house(e,n,w,d,h,wall,roof,doorX=0,kind='generic',angle=0){let [x,z]=geo(e,n),b={x,z,w,d,h,wall,roof,doorX,kind,angle};b.faces=buildingFaces(b);buildings.push(b);
+ // Keep the roof and plaster free of moving grass texture. Bake a
+ // soft wash of shade under the roofline and at the foundation.
+ const base=height(x,z);
+ for(let [ps,c] of b.faces){
+  const paint=ps.map(p=>{
+   if(c[0]>3.5)return c;
+   const y=p[1]-base,tint=y>h+.001?1:y<.2?.77:y>h-.05?.84:.99;
+   return [6+c[0]*tint,c[1]*tint,c[2]*tint];
+  });
+  for(let i=1;i<ps.length-1;i++)for(let j of [0,i,i+1])vertex(ps[j],paint[j]);
+ }
+ obstacles.push({x,z,rx:w/2+.6,rz:d/2+.6,angle})}
 // White stable wing, red timber wing and separate white dwelling.
 house(-7,6,9,28,3.7,rgba(226,224,208),rgba(112,117,112),3,'stable');
 house(3,15,20,8,3.7,rgba(151,57,45),rgba(112,117,112),4,'red');
@@ -264,6 +305,8 @@ house(24,-7,11,17,4.2,rgba(231,231,211),rgba(65,62,56),-3,'home',.42);
 // The aerial view and garden photographs show a lower adjoining wing on the dwelling.
 house(28,-16,10,6,2.7,rgba(231,231,211),rgba(65,62,56),0,'home',.20);
 house(3,-15,10,7,2.6,rgba(226,224,208),rgba(100,104,97),0,'outbuilding');
+// Port, stable, red wing and the two sides of the dwelling.
+gl.uniform3fv(gl.getUniformLocation(prog,'yardLamp[0]'),yardLights.flat());
 // Terrain-following yard and oval sand riding area west of the farm.
 const surfaceFaces=[];
 function surface(ps,c){let pts=ps.map(([x,z])=>[x,height(x,z)+.06,z]),centre=ps.reduce((a,p)=>[a[0]+p[0]/ps.length,a[1]+p[1]/ps.length],[0,0]);surfaceFaces.push({points:pts,c,centre});for(let i=1;i<pts.length-1;i++)tri(pts[0],pts[i],pts[i+1],c,false)}
@@ -1513,8 +1556,35 @@ function softRender(eye,target){
  ctx.drawImage(skyCanvas,0,0,W,H);
  const css=c=>'rgb('+c.map(v=>Math.round(clamp(v,0,1)*255)).join(',')+')';
  let gr=ctx.createLinearGradient(0,clamp(horizon,0,H-1),0,H);for(let [stop,c] of [[0,[.60,.65,.47]],[.4,[.45,.56,.30]],[1,[.32,.43,.22]]])gr.addColorStop(stop,css(c.map((v,i)=>v*atmosphere.light[i])));ctx.fillStyle=gr;ctx.fillRect(0,Math.max(0,horizon),W,H);
+ const lamplight=yardPower();
+ function yardTone(points,color,d){
+  if(color[0]>=4){
+   const glass=color[0]>4.5;
+   return blend3(fog(glass?[.9,.81,.56]:[.22,.29,.31],d),glass?[1,.92,.59]:[1,.68,.33],color[1]*lamplight*(1-clamp(d/175,0,1)));
+  }
+  const tone=fog(color,d);
+  if(lamplight<.01||d>75||points.length<3)return tone;
+  const [x,y,z]=mul(add(points[0],points[2]),.5);
+  let best=-1,level=0;
+  for(let i=0;i<yardLights.length;i++){
+   const [a,b,c]=yardLights[i];
+   const r=(x-a)**2+((y-b)*.62)**2+(z-c)**2;
+   const gain=i===0?.73*Math.exp(-r*.125):.28*Math.exp(-r*.38);
+   if(gain>level){level=gain;best=i}
+  }
+  if(level<.009)return tone;
+  const source=view(yardLights[best]);
+  if(source[2]<1)return tone;
+  const [u,v]=project(source);
+  const grad=ctx.createRadialGradient(u,v,0,u,v,(best===0?5.8:3.2)*F/source[2]);
+  for(let t of [0,.24,.55,1]){
+   const gain=lamplight*(best===0?.8:.32)*(1-smoothUnit(t));
+   grad.addColorStop(t,css(tone.map((ch,i)=>mix(ch,(color[i]+.37)*[1,.51,.17][i],gain))));
+  }
+  return grad;
+ }
  function fog(c,d){let t=clamp(d/365+smoothUnit((d-12)/100)*(.39*atmosphere.mist+.27*rainAmount),0,.87);return c.map((v,i)=>mix(v*atmosphere.light[i],atmosphere.fog[i],t))}
- function polygon(points,c,seal=false){let arr=points.map(view), clipped=[];for(let i=0;i<arr.length;i++){let a=arr[i],b=arr[(i+1)%arr.length];if(a[2]>.18)clipped.push(a);if((a[2]>.18)!==(b[2]>.18)){let t=(.18-a[2])/(b[2]-a[2]);clipped.push(a.map((x,j)=>mix(x,b[j],t)))}}if(clipped.length<3)return;let pp=clipped.map(project);if(pp.every(p=>p[0]<0)||pp.every(p=>p[0]>W)||pp.every(p=>p[1]<0)||pp.every(p=>p[1]>H))return;ctx.beginPath();pp.forEach((v,i)=>i?ctx.lineTo(...v):ctx.moveTo(...v));ctx.closePath();ctx.fillStyle=css(c);ctx.fill();if(seal){ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=1.25;ctx.stroke()}}
+ function polygon(points,c,seal=false){let arr=points.map(view), clipped=[];for(let i=0;i<arr.length;i++){let a=arr[i],b=arr[(i+1)%arr.length];if(a[2]>.18)clipped.push(a);if((a[2]>.18)!==(b[2]>.18)){let t=(.18-a[2])/(b[2]-a[2]);clipped.push(a.map((x,j)=>mix(x,b[j],t)))}}if(clipped.length<3)return;let pp=clipped.map(project);if(pp.every(p=>p[0]<0)||pp.every(p=>p[0]>W)||pp.every(p=>p[1]<0)||pp.every(p=>p[1]>H))return;ctx.beginPath();pp.forEach((v,i)=>i?ctx.lineTo(...v):ctx.moveTo(...v));ctx.closePath();ctx.fillStyle=Array.isArray(c)?css(c):c;ctx.fill();if(seal){ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=1.25;ctx.stroke()}}
  // Continue the sampled terrain behind the near grid. The last row
  // reaches past the tree cull distance, including uphill views.
  const span=Math.hypot(forward[0],forward[2])||1;
@@ -1547,7 +1617,7 @@ function softRender(eye,target){
    polygon([ground(a,b),ground(a,b+4),ground(a+4,b+4),ground(a+4,b)],fog(c,d),true);
  }
  // Every track is projected against the terrain rather than a flat background.
- let lines=[];for(let face of [...surfaceFaces,...trailFaces,...waterFaces]){let [x,z]=face.centre,v=view([x,height(x,z),z]);if(v[2]>-8&&v[2]<350&&Math.abs(v[0])<Math.max(10,v[2]*W/F*.67+12))lines.push({p:face.points,d:v[2],c:face.c,water:waterSet.has(face),material:face.material})}lines.sort((a,b)=>b.d-a.d);for(let l of lines)if(!l.water)polygon(l.p,fog(l.c,l.d),true);for(let l of lines)if(l.water){
+ let lines=[];for(let face of [...surfaceFaces,...trailFaces,...waterFaces]){let [x,z]=face.centre,v=view([x,height(x,z),z]);if(v[2]>-8&&v[2]<350&&Math.abs(v[0])<Math.max(10,v[2]*W/F*.67+12))lines.push({p:face.points,d:v[2],c:face.c,water:waterSet.has(face),material:face.material})}lines.sort((a,b)=>b.d-a.d);for(let l of lines)if(!l.water)polygon(l.p,yardTone(l.p,l.c,l.d),true);for(let l of lines)if(l.water){
   let tone=l.c;
   if(l.material){
    const shallow=l.material.reduce((sum,[u,v,k])=>sum+(k>1.75?Math.hypot(u,v):u),0)/4;
@@ -1613,7 +1683,10 @@ function softRender(eye,target){
   if(b[2]>2&&b[2]<125&&Math.abs(b[0])<b[2]*W/F*.6+3)scenery.push({d:b[2],b,bush});
  }
  for(let tree of forests){let [x,z,h,type]=tree,b=view([x,height(x,z),z]),visibility=treeVisibility(tree,eye);if(visibility&&b[2]>.4&&b[2]<330&&Math.abs(b[0])<b[2]*W/F*.68+h)scenery.push({d:b[2],tree,b,visibility})}
- for(let b of buildings){let d=view([b.x,height(b.x,b.z),b.z])[2];if(d>-8)for(let face of b.faces)scenery.push({d:faceDepth(face[0],view),buildingFace:face})}
+ for(let b of buildings){let d=view([b.x,height(b.x,b.z),b.z])[2];if(d>-8)for(let face of b.faces){
+   const depth=face.paneGroup?Math.min(...face.paneGroup.map(p=>view(p)[2]))-.75:faceDepth(face[0],view);
+   scenery.push({d:depth,buildingFace:face});
+  }}
  for(let o of course){let d=view([o.x,height(o.x,o.z),o.z])[2];if(d>-6&&d<220)scenery.push({d,obstacle:o})}
  for(let a of nearbyWildlife()){let d=view([a.x,a.y,a.z])[2];if(d>.3&&d<105&&Math.abs(view([a.x,a.y,a.z])[0])<d*W/F*.65+3)scenery.push({d,animal:a})}
  for(let p of visitorPoses()){let d=view([p.x,p.y,p.z])[2];if(d>.3&&d<105)scenery.push({d,visitor:p})}
@@ -1691,7 +1764,7 @@ function softRender(eye,target){
    ctx.fill();
   }
  }
- }else if(item.buildingFace){let [points,color]=item.buildingFace;polygon(points,fog(color,item.d));
+ }else if(item.buildingFace){let [points,color]=item.buildingFace;polygon(points,yardTone(points,color,item.d));
  }else if(item.scenic){polygon(item.scenic.points,fog(item.scenic.c,item.d));
  }else if(item.animal||item.bird||item.visitor||item.janne){data=[];if(item.janne){if(janneFocus)continue;janneMesh()}else if(item.animal)animalMesh(item.animal);else if(item.visitor)visitorMesh(item.visitor);else birdMesh(item.bird);paintMesh(data);
  }else if(item.obstacle){let faces=item.obstacle.faces.slice().sort((a,b)=>b[0].reduce((s,p)=>s+view(p)[2],0)/b[0].length-a[0].reduce((s,p)=>s+view(p)[2],0)/a[0].length);for(let [p,c] of faces)polygon(p,fog(c,item.d))}
@@ -1789,6 +1862,7 @@ gl.uniform1f(loc.wind,natureClock);
 gl.uniform1f(loc.windPower,atmosphere.windPower);
 gl.uniform1f(loc.dawnMist,atmosphere.mist);
 gl.uniform1f(loc.rainFront,atmosphere.front);
+gl.uniform1f(loc.lampPower,yardPower());
 gl.uniform1f(loc.lunarPower,atmosphere.moonlight);
 gl.uniform2f(loc.riderXZ,state.x,state.z);
 const riderMesh=prepareHorse();
