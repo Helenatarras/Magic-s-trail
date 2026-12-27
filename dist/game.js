@@ -1479,8 +1479,12 @@ function softRender(eye,target){
  }
  patches.sort((a,b)=>b.d-a.d);
  for(let {a,b,d} of patches){
-   const c=col([.39,.53,.26],groundLight(a+2,b+2));
-   polygon([ground(a,b),ground(a,b+4),ground(a+4,b+4),ground(a+4,b)],fog(c,d),true);
+   const step=Math.abs(a+2-places[5][0])<32&&Math.abs(b+2-places[5][1])<32&&d<26?1:4;
+   for(let x=a;x<a+4;x+=step)for(let z=b;z<b+4;z+=step){
+    const u=x+step*.5,v=z+step*.5;
+    const c=col(moorPaint(u,v,[.39,.53,.26]),groundLight(u,v));
+    polygon([ground(x,z),ground(x,z+step),ground(x+step,z+step),ground(x+step,z)],fog(c,d),true);
+   }
  }
  // Every track is projected against the terrain rather than a flat background.
  let lines=[];for(let face of [...surfaceFaces,...trailFaces,...waterFaces]){let [x,z]=face.centre,v=view([x,height(x,z),z]);if(v[2]>-8&&v[2]<350&&Math.abs(v[0])<Math.max(10,v[2]*W/F*.67+12))lines.push({p:face.points,d:v[2],c:face.c,water:waterSet.has(face),material:face.material})}lines.sort((a,b)=>b.d-a.d);for(let l of lines)if(!l.water)polygon(l.p,yardTone(l.p,l.c,l.d),true);for(let l of lines)if(l.water){

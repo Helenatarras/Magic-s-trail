@@ -64,6 +64,14 @@ function landmarkTree(x,z,h,pine){
 // Meadow tufts from Medvind club-nature.ts. Nearby blossoms share
 // wind with the grass. Keep flowers off the rideable trail surface.
 const meadowBlooms=[];
+function moorPaint(x,z,c){
+ const d=Math.hypot(x-places[5][0],z-places[5][1]);
+ if(d>33)return c;
+ const wave=sin(x*.52)+cos(z*.63+sin(x*.42));
+ const patch=smoothUnit((wave+1.25)/2.47);
+ const mask=1-smoothUnit((d+2*wave-13)/16);
+ return blend3(c,blend3([.27,.34,.15],[.48,.35,.406],patch),mask*(.58+.39*patch));
+}
 function bloomPatch(x,z,seed,heath=false,shade=false){
  const roll=k=>skyHash(seed+k);
  const N=heath?9:3;
@@ -470,7 +478,9 @@ function meadow(eye,target,view,project){
      const root=view([u,y,v]);if(root[2]<1||root[2]>radius)continue;
      const [a,b]=project(root),[l,m]=project(view([u+.09*sin(natureClock*2+u),y+h,v]));
      if(a<0||a>canvas.width)continue;
-     ctx.fillStyle=palette[c>.77?0:c>.56?1:2];
+     ctx.fillStyle=Math.abs(u-places[5][0])<35&&Math.abs(v-places[5][1])<35?
+      skyRgb(moorPaint(u,v,[.52,.62,.27]).map((v,i)=>v*atmosphere.light[i]*c*1.38)):
+      palette[c>.77?0:c>.56?1:2];
      const scale=b-m;
      ctx.beginPath();
      for(let k=-1;k<=1;k++){
@@ -491,8 +501,28 @@ function meadow(eye,target,view,project){
   const radius=Math.min(11,Math.max(.7,(b-v)*.14));
   ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(u,v);
   ctx.strokeStyle=skyRgb(atmosphere.light.map((v,i)=>[.29,.35,.15][i]*v));ctx.lineWidth=1;ctx.stroke();
-  ctx.beginPath();ctx.ellipse(u,v,radius,radius*(heath?2:.52),0,0,TAU);
-  ctx.fillStyle=skyRgb(c.map((v,i)=>v*atmosphere.light[i]));ctx.fill();
+  if(heath){
+    ctx.fillStyle=skyRgb(atmosphere.light.map((v,i)=>[.31,.38,.16][i]*v));
+    ctx.beginPath();ctx.moveTo(a-radius,b);ctx.lineTo(u-radius*1.5,v+radius);ctx.lineTo(u,v+radius*2.7);
+    ctx.lineTo(u+radius*1.6,v+radius*.67);ctx.lineTo(a+radius*.44,b);ctx.fill();
+    for(let i=0;i<3;i++){
+     const w=radius*(.75-i*.17),k=v+radius*(.83-i*.85),p=u+.22*radius*sin(x+z+i*3);
+     ctx.fillStyle=skyRgb(c.map((ch,j)=>ch*atmosphere.light[j]*(.69+.17*i)));
+     ctx.beginPath();ctx.moveTo(p-w,k);ctx.lineTo(p,k-w*2.45);ctx.lineTo(p+w,k);ctx.lineTo(p,k+w*.24);ctx.fill();
+    }
+  }else{
+    ctx.fillStyle=skyRgb(c.map((v,i)=>v*atmosphere.light[i]));
+    ctx.beginPath();
+    for(let i=0;i<10;i++){
+     const angle=i*TAU/10,r=i%2?radius:radius*.43;
+     ctx.lineTo(u+r*cos(angle),v+r*.56*sin(angle));
+    }
+    ctx.fill();
+    if(radius>1.8){
+     ctx.fillStyle=skyRgb(atmosphere.light.map((v,i)=>[1,.74,.15][i]*v));
+     ctx.beginPath();ctx.arc(u,v,radius*.23,0,TAU);ctx.fill();
+    }
+  }
  }
 }
 
