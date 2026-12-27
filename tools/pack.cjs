@@ -17,7 +17,8 @@ const assets=`
 const offlineFiles={};
 for(const [file,b64] of Object.entries(${JSON.stringify(tracks)})){
  const type=file.endsWith('.txt')?'text/plain;charset=utf-8':file.endsWith('.mp3')?'audio/mpeg':'audio/wav';
- const bytes=Uint8Array.from(atob(b64),ch=>ch.charCodeAt(0));
+ const raw=atob(b64),bytes=new Uint8Array(raw.length);
+ for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
  offlineFiles[file]=URL.createObjectURL(new Blob([bytes],{type}));
 }
 for(const el of document.querySelectorAll('[data-asset]'))el[el.tagName==='A'?'href':'src']=offlineFiles[el.dataset.asset];
