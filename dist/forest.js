@@ -460,6 +460,31 @@ function bindCanopy(){
   }
   brush.fill();
  }
+ // Bake contact under the same rails and posts used by collision checks.
+ // Gaps remain unpainted at gates. Reuse green, leaving crowns and soil alone.
+ brush.save();
+ brush.lineCap='round';
+ for(const [x,z,u,v] of fences){
+  const count=Math.ceil(Math.hypot(u-x,v-z)/4);
+  brush.strokeStyle='rgba(0,116,0,.62)';
+  brush.lineWidth=.64;
+  brush.beginPath();brush.moveTo(x,z);brush.lineTo(u,v);brush.stroke();
+  brush.fillStyle='rgba(0,210,0,.88)';
+  for(let i=0;i<=count;i++){
+   brush.beginPath();
+   brush.arc(mix(x,u,i/count),mix(z,v,i/count),.52,0,TAU);
+   brush.fill();
+  }
+ }
+ for(const b of buildings){
+  brush.save();
+  brush.translate(b.x,b.z);brush.rotate(b.angle);
+  brush.strokeStyle='rgba(0,225,0,.83)';
+  brush.lineWidth=1.28;
+  brush.strokeRect(-b.w*.5,-b.d*.5,b.w,b.d);
+  brush.restore();
+ }
+ brush.restore();
  for(const [x,z,r] of stoneFeet){
   const shade=brush.createRadialGradient(x,z,0,x,z,r);
   shade.addColorStop(0,'rgba(0,255,0,1)');shade.addColorStop(.58,'rgba(0,245,0,.92)');shade.addColorStop(1,'rgba(0,200,0,0)');
