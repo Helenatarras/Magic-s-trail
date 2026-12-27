@@ -2135,9 +2135,16 @@ const gaitTracks=['','walk','trot','canter'];
 let audio=null,soundOn=false,master=null,audioLoadStarted=false,voiceBlob=null,praiseUtterance=null,speechPrepared=false,weatherMode='auto',rainAmount=0,hoofVolume=.80,natureVolume=1;
 const soundBuffers={},layers={};
 // A normal HTML media player works in iOS/Safari even when Web Audio is
-// suspended by the operating system or an embedded browser. Each loop has a
-// complete recording mix (hoofsteps + birds + wind; rain when appropriate).
+// suspended by the operating system or an embedded browser. Probe whether
+// the device allows per-player volume instead of assuming it does.
 const nativePlayer=$('#rideAudio');
+const canMixMedia=(()=>{
+ try{
+   const probe=new Audio();
+   probe.volume=.375;
+   return probe.volume===.375;
+ }catch{return false}
+})();
 const nativeVoice=$('#ownVoiceAudio'),nativeJanne=$('#janneAudio');
 const JANNE_VOICE_KEY='magic-trail-janne-voice-v1';
 let janneVoiceData='',janneAudioUnlocked=false,janneAudioRequest=0;
@@ -2255,7 +2262,7 @@ function chooseNativeKey(){
 }
 // Independent nature recordings in both audio modes.
 const nativeNatureNames=['forest','night','leaves','rain','heavy','thunder'];
-const nativeNature=Object.fromEntries(nativeNatureNames.map(name=>{const player=new Audio(soundFiles[name]);player.loop=true;player.preload='auto';player.volume=0;return [name,player]}));
+const nativeNature=Object.fromEntries(nativeNatureNames.map(name=>{const player=new Audio(soundFiles[name]);player.loop=true;player.preload='auto';if(canMixMedia)player.volume=0;else player.muted=true;return [name,player]}));
 let nativeNatureLast=performance.now(),nativeNatureBlocked=false;
 function natureLevels(){
  const t=((natureClock%1200)+1200)%1200;
@@ -2263,9 +2270,40 @@ function natureLevels(){
  const storm=weatherMode==='storm'?rainAmount:weatherMode==='auto'&&Math.floor(natureClock/540)%4===2?clamp((rainAmount-.65)/.35,0,1):0;
  const greeting=(!nativeJanne.paused&&!nativeJanne.muted)||(performance.now()<janneLookUntil&&Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<18);
  const n=(state.paused||mapOpen) ? .15 : greeting ? .26 : 1, rain=rainAmount;
- const shore=clamp(1-Math.hypot(state.x-91,state.z-123)/42,0,1);
+ const shore=smoothUnit(1-Math.hypot(state.x-91,state.z-123)/42);
  const pines=clamp(1-Math.hypot(state.x-332,state.z+120)/48,0,1);
- return {forest:n*(1-night)*(1-.70*rain)*(.75+.19*shore),night:n*night*(1-.45*rain)*.65,leaves:n*(.24+.32*pines)*(1-.2*rain),rain:n*clamp(rain*2,0,1)*(1-storm*.6)*.35,heavy:n*clamp((rain-.35)/.65,0,1)*(1-storm*.65)*.42,thunder:n*storm*.48};
+ return {forest:n*(1-night)*(1-.70*rain)*(.75+.19*shore),night:n*night*(1-.45*rain)*.65,leaves:n*(.24+.32*pines)*(1-.2*rain),rain:n*clamp(rain*2,0,1)*(1-storm*.6)*.35,heavy:n*clamp((rain-.35)/.65,0,1)*(1-storm*.65)*.42,thunder:n*storm*.48,shore:n*shore*(1-.8*rain)};
+}
+// A quiet lap at the water's edge. Reuse short, filtered fragments of
+// the game's light rain recording. Only create a voice near the pond.
+let nextLap=0,shoreBus=null;
+function waterAtBank(level){
+ if(!shoreBus&&level<.01)return;
+ if(!shoreBus)shoreBus=soundGain(0);
+ const t=audio.currentTime;
+ shoreBus.gain.setTargetAtTime(level,t,state.paused||mapOpen?.09:.45);
+ if(level<.01||state.paused||mapOpen||t<nextLap||!soundBuffers.rain)return;
+ const src=audio.createBufferSource(),filter=audio.createBiquadFilter(),env=audio.createGain();
+ src.buffer=soundBuffers.rain;
+ src.playbackRate.value=.51+Math.random()*.23;
+ const span=.85+Math.random()*1.38;
+ filter.type='lowpass';filter.frequency.value=1650+Math.random()*630;
+ filter.frequency.exponentialRampToValueAtTime(540,t+span);
+ const amp=.72+.3*Math.random();
+ env.gain.setValueAtTime(0,t);
+ env.gain.linearRampToValueAtTime(amp,t+span*.23);
+ env.gain.exponentialRampToValueAtTime(.001,t+span);
+ src.connect(filter);filter.connect(env);
+ const pan=audio.createStereoPanner?.();
+ if(pan){
+   const angle=Math.atan2(91-state.x,123-state.z);
+   pan.pan.value=clamp(.65*sin(camHeading-angle),-.65,.65);
+   env.connect(pan);pan.connect(shoreBus);
+ }else env.connect(shoreBus);
+ src.onended=()=>{src.disconnect();filter.disconnect();env.disconnect();pan?.disconnect()};
+ src.start(t,Math.random()*Math.max(0,src.buffer.duration-span));
+ src.stop(t+span);
+ nextLap=t+span*(.77+.52*Math.random());
 }
 function syncNativeNature(gesture=false){
  const active=soundOn&&state.started&&!document.hidden&&!previewActive&&audioMode==='native';
@@ -2273,7 +2311,15 @@ function syncNativeNature(gesture=false){
  const levels=natureLevels();
  for(const name of nativeNatureNames){const player=nativeNature[name];
   if(!active){player.pause();continue}
-  const target=clamp(levels[name]*natureVolume*(name==='forest'?2.4:1),0,1);player.volume=clamp(player.volume+(target-player.volume)*step,0,1);
+  const target=clamp(levels[name]*(canMixMedia?natureVolume:1)*(name==='forest'?1.2:1),0,1);
+  if(canMixMedia){
+   player.volume=clamp(player.volume+(target-player.volume)*step,0,1);
+   player.muted=natureVolume===0;
+  }else{
+   // Devices with fixed media gain would otherwise play even a silent
+   // thunder track at full volume on a clear day.
+   player.muted=target<.065||state.paused||mapOpen;
+  }
   if(player.paused&&(gesture||!nativeBlocked&&!nativeNatureBlocked)){const attempt=player.play();if(attempt&&attempt.catch)attempt.catch(err=>{if(err.name!=='AbortError'&&soundOn&&audioMode==='native'&&!previewActive&&!document.hidden){nativeNatureBlocked=true;paintSoundState()}});}
  }
 }
@@ -2291,7 +2337,8 @@ function startNative(gesture=false){
  }else if(!nativePlayer.paused&&!nativePlayer.ended&&!nativeBlocked){return}
  else if(nativePending&&!gesture){return}
  const request=++nativeAttempt;nativeBlocked=false;nativePending=true;nativeError='';
- nativePlayer.muted=false;try{nativePlayer.volume=.70;nativePlayer.playbackRate=1}catch(_){}
+ syncNativeHorse();
+ try{nativePlayer.playbackRate=1}catch(_){}
  // play() executes within the tap handler when prompted, not from an async decode.
  try{
   const promise=nativePlayer.play();
@@ -2311,16 +2358,26 @@ function startNative(gesture=false){
 nativePlayer.addEventListener('playing',()=>{if(audioMode!=='native'||!soundOn){nativePlayer.pause();return}nativePlaying=true;nativePending=false;nativeBlocked=false;paintSoundState()});
 nativePlayer.addEventListener('error',()=>{if(soundOn&&audioMode==='native'){nativePending=false;nativePlaying=false;nativeBlocked=true;nativeError='Ljudfilen kunde inte spelas';paintSoundState()}});
 nativePlayer.addEventListener('pause',()=>{nativePlaying=false;paintSoundState()});
+function syncNativeHorse(){
+ if(!canMixMedia)return;
+ nativePlayer.volume=.875*hoofVolume;
+ nativePlayer.muted=hoofVolume===0;
+ if(nativeHorse)nativeHorse.volume=.525*hoofVolume;
+ if(nativeLanding)nativeLanding.volume=.6875*hoofVolume;
+}
 function useNativeMode(gesture=false){
  audioMode='native';$('#audioMode').value='native';
  if(master&&audio)master.gain.setTargetAtTime(0,audio.currentTime,.03);
- $('#hoofVolume').disabled=true;$('#natureVolume').disabled=true;$('#mixNote').textContent='I kompatibelt läge används enhetens volymknappar.';
+ $('#hoofVolume').disabled=$('#natureVolume').disabled=!canMixMedia;
+ $('#mixNote').textContent=canMixMedia?'Ställ in hästljud och natur var för sig.':'Använd enhetens volymknappar i kompatibelt läge.';
+ syncNativeHorse();
  if(gesture){nativeBlocked=false;nativeNatureBlocked=false;}
  startNative(gesture);
 }
 function useLayeredMode(){
+ nativeHorse?.pause();nativeLanding?.pause();
  nativePlayer.pause();nativeAttempt++;nativePending=false;nativePlaying=false;audioMode='layered';syncNativeNature();nativeBlocked=false;$('#audioMode').value='layered';
- $('#hoofVolume').disabled=false;$('#natureVolume').disabled=false;$('#mixNote').textContent='Separata volymer för hovslag och skogen.';
+ $('#hoofVolume').disabled=false;$('#natureVolume').disabled=false;$('#mixNote').textContent='Hästljud styr hovslag, landningar och hästens läten.';
  if(soundOn){if(!ensureAudio()){useNativeMode(true);return}syncHoofMedia(true)}paintSoundState();
 }
 
@@ -2461,7 +2518,10 @@ function layerGain(name,value){
 }
 function syncHoofMedia(gesture=false){
  if(soundOn&&state.started&&!document.hidden&&!state.paused&&!mapOpen&&!state.dismounted&&state.air<.06)occasionalHorseSound();
- if(audioMode==='native'){lastBeatPhase=null;startNative(gesture);return}
+ if(audioMode==='native'){
+   if(document.hidden||state.paused||mapOpen){nativeHorse?.pause();nativeLanding?.pause()}
+   lastBeatPhase=null;startNative(gesture);return
+ }
  if(!audio)return;
  const active=soundOn&&state.started&&!document.hidden&&!previewActive;
  master.gain.setTargetAtTime(active?1:0,audio.currentTime,.055);
@@ -2473,6 +2533,7 @@ function syncHoofMedia(gesture=false){
    layerGain(name,riding&&i===g?hoofVolume*(.45+.40*clamp(state.speed/(gaitSpeed[g]||1),0,1)):0)
  }
  const levels=natureLevels();
+ waterAtBank(active?levels.shore*natureVolume:0);
  for(const name of nativeNatureNames)layerGain(name,active?levels[name]*natureVolume*(name==='forest'?3.2:1):0);
 }
 let nextHorseSound=24,nativeHorse=null,nativeLanding=null;
@@ -2481,7 +2542,7 @@ function occasionalHorseSound(){
  const name=Math.random()<.12?'horse3':(Math.random()<.5?'horse1':'horse2');
  if(audioMode==='native'){
   nextHorseSound=natureClock+48+Math.random()*65;
-  nativeHorse=new Audio(soundFiles[name]);nativeHorse.volume=.42;nativeHorse.play().catch(()=>{});return;
+  nativeHorse=new Audio(soundFiles[name]);syncNativeHorse();nativeHorse.play().catch(()=>{});return;
  }
  if(!audio||audio.state!=='running'||!soundBuffers[name])return;
  nextHorseSound=natureClock+48+Math.random()*65;
@@ -2491,7 +2552,7 @@ function occasionalHorseSound(){
 function ambience(){weather()}
 function hoofSound(){} // Footfalls are triggered together in syncHoofMedia.
 function landingSound(){
- if(audioMode==='native'){if(soundOn){if(nativeLanding)nativeLanding.pause();nativeLanding=new Audio(soundFiles.land);nativeLanding.volume=.55;nativeLanding.play().catch(()=>{})}return;}
+ if(audioMode==='native'){if(soundOn){if(nativeLanding)nativeLanding.pause();nativeLanding=new Audio(soundFiles.land);syncNativeHorse();nativeLanding.play().catch(()=>{})}return;}
  if(!soundOn||!audio||audio.state!=='running'||!soundBuffers.land)return;
  const src=audio.createBufferSource(),gain=soundGain(.56*hoofVolume);src.buffer=soundBuffers.land;src.connect(gain);src.start();
  src.onended=()=>{src.disconnect();gain.disconnect()}
@@ -2538,7 +2599,7 @@ function resumeGameSound(){
 }
 $('#audioMode').onchange=e=>{ridePrefs.audioMode=e.target.value;storePrefs();stopSoundPreview();if(e.target.value==='native')useNativeMode(true);else useLayeredMode()};
 $('#weather').onchange=e=>{weatherMode=e.target.value;weather(60);syncHoofMedia(true)};
-$('#hoofVolume').oninput=e=>{ridePrefs.hoofVolume=hoofVolume=+e.target.value/100;storePrefs();syncHoofMedia()};
+$('#hoofVolume').oninput=e=>{ridePrefs.hoofVolume=hoofVolume=+e.target.value/100;storePrefs();if(audioMode==='native')syncNativeHorse();syncHoofMedia()};
 $('#natureVolume').oninput=e=>{ridePrefs.natureVolume=natureVolume=+e.target.value/100;storePrefs();syncHoofMedia()};
 $('#testAudio').onclick=()=>{if(!soundOn)setSound(true);else resumeGameSound();paintSoundState()};
 $('#voiceTest').onclick=()=>{if(!soundOn)setSound(true);else if(audioMode==='layered')ensureAudio();speakLine('Bra!')};
