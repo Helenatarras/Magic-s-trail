@@ -1,5 +1,6 @@
-# Magic-s-trail
-A game where you ride and jump different horses in a forest. 
+# Magic’s Trail
+
+Rid med Helena i Toarp utanför Ängelholm. Följ skogsstigarna, välj en utflykt på kartan eller ta dig runt hinderbanan och hem till Janne.
 
 ## Utveckla spelet lokalt
 
@@ -22,15 +23,19 @@ Den här grenen bygger vidare på version 20 från ChatGPT Sites. GitHub och Sit
 
 Välj ett sätt att rida och sedan Maggie, Mirre eller Qimra. Du kan fortsätta en sparad tur direkt från startskärmen.
 
-**Fri ridning.** Utforska Toarp i egen takt. Tryck på kartan för att förstora den och pausa ritten. Välj en blå diamant eller stallet. Pilen visar riktningen fågelvägen och du väljer själv vägen genom grindar och förbi vattnet. I pausmenyn finns samma val och Helenas utflyktsbok. Där ser du vilken häst du först red till varje plats med. Du kan hoppa utan att samla poäng.
+**Fri ridning.** Tryck på kartan för att pausa och förstora den. Välj en av åtta blå diamanter eller stallet. Pilen visar riktningen fågelvägen. Vill du att hästen ska hitta en väg runt staket och vatten, slå på Stighjälp och välj en gångart. Hästen följer den blå linjen och stannar vid målet. Styr åt sidan för att ta över. Målet ligger kvar på kartan. I pausmenyn finns samma val och Helenas utflyktsbok. Där ser du vilken häst du först red till varje plats med. Du kan hoppa utan att samla poäng.
 
 **Äventyr.** Följ den gula banan, hoppa över tolv hinder och återvänd till Janne vid stallet. Du kan rida med automatisk hopphjälp eller välja själv när hästen ska hoppa. I pausmenyn ser du dina märken och nästa delmål.
 
 **Styrning.** Välj gångart med knapparna eller 0–3. Styr med joysticken eller WASD. På pekskärm kan du styra med ena tummen och hoppa med den andra. Stighjälpen börjar på i Äventyr och av i Fri ridning. Du kan ändra den i båda lägena. Utanför leden kan hjälpen flytta hästen till närmaste stig. Om ett staket är i vägen behöver du först rida till en öppning.
 
-Tryck Hoppa eller mellanslag inom 18 meter på leden eller 12 meter vid fri ridning. Grönt betyder att ett hopp i fart ger bonus (6–11 m). Serien ger 25, 50, 75 och därefter 100 bonuspoäng per perfekt nytt hinder. Efter 12 hinder går leden hem till stallet. Hopphjälpen i pausmenyn ger grundpoäng. Tryck C för att byta kamera och dra i landskapet i vyn utifrån för att se dig omkring.
+Tryck Hoppa eller mellanslag inom 18 meter med stighjälp eller 12 meter när du styr själv. Om hästen stannar framför hindret kan du trycka Hoppa från halt. I Äventyr betyder grönt att ett hopp i fart ger bonus (6–11 m). Serien ger 25, 50, 75 och därefter 100 bonuspoäng per perfekt nytt hinder. Efter 12 hinder går leden hem till stallet. Hopphjälpen i pausmenyn ger grundpoäng. Tryck C för att byta kamera och dra i landskapet i vyn utifrån för att se dig omkring.
+
+**Fotografera.** Pausa, även mitt i ett hopp, och välj Fotografera. Dra i bilden eller använd piltangenterna för att vrida kameran. Zooma med plus och minus. Ta bilden och välj Spara bild för att hämta ett foto utan spelknappar. Tillbaka återgår till pausmenyn.
 
 **Spara och byt ridtur.** Välj Paus och sedan Spara och välj ridtur. Fri ridning och Äventyr har var sin sparplats på samma enhet i samma webbläsare. Upptäckter, ljudval, rekord och märken är gemensamma. En ritt från den äldre versionen ligger i Äventyr. Ett avbrutet hopp återupptas från senast sparade position på marken. Lokala filer och webbversioner kan ha olika sparningar. Flyttar eller döper du om en fristående fil kan webbläsaren behandla den som ett nytt spel.
+
+**Flytta till en annan enhet.** Gå till startskärmen och välj Sparade turer → Hämta en kopia. Spara filen och öppna den med Sparade turer → Välj en sparfil på den nya enheten. Granska turerna före inläsningen. En inläst tur ersätter motsvarande ridtur. Upptäckter och märken läggs ihop. Ljudinställningar och egna röstinspelningar följer inte med.
 
 ## Bygga och testa
 
@@ -39,6 +44,9 @@ Tryck Hoppa eller mellanslag inom 18 meter på leden eller 12 meter vid fri ridn
 - Med Playwright och Chromium installerade kör du `node tests/ride.cjs`. Miljövariabeln `CHANNEL=msedge` väljer Edge. Testet kombinerar webbläsarinteraktioner med accelererad simulering av hela banan.
 - `node tests/journey.cjs` rider en hel runda i normal takt med hopphjälp. Med `--benchmark` mäts tre starter på ungefär en minut vardera. Lägg till `--desktop` för datorstorlek.
 - `node tests/modes.cjs`, `node tests/recovery.cjs` och `node tests/touch.cjs` kontrollerar bland annat sparplatser, äldre ritter, avbrott och två fingrar samtidigt.
+- `node tests/outings.cjs --all` provar 72 färdvägar. `node tests/daytrip.cjs` kontrollerar en utflykt till dammen och hem i normal fart.
+- `node tests/takeoff.cjs` jämför avstamp och landningar vid tre bildfrekvenser. `node tests/contact.cjs` mäter hovkontakt i sväng och backe.
+- `node tests/photo.cjs` och `node tests/backup.cjs` kontrollerar fotografier och sparfiler. Sätt miljövariabeln `GAME` till sökvägen till en fristående HTML-fil för att prova den.
 - `node tests/motion.cjs` mäter hovarnas rörelse i markkontakt under en sekund rakt fram per häst och gångart. `node tests/visibility.cjs` jämför fem renderade vyer med och utan bortsortering av geometri utanför bilden.
 - `node tools/portraits.cjs` återskapar hästporträtten från spelets 3D-modeller. Bygg sedan om den fristående filen och kontrollera den med `node tests/offline.cjs`.
 
