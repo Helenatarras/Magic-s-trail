@@ -22,7 +22,16 @@ for(const [file,b64] of Object.entries(${JSON.stringify(tracks)})){
 }
 for(const el of document.querySelectorAll('[data-asset]'))el[el.tagName==='A'?'href':'src']=offlineFiles[el.dataset.asset];
 `;
-const game=read('game.js').replace("nativePlayer.src='audio/mixed/'+key+'.mp3'","nativePlayer.src=offlineFiles['audio/mixed/'+key+'.mp3']").replace('fetch(url)','fetch(offlineFiles[url])');
-html=html.replace(/<script src="meadow.js.*?<\/script><script src="game.js.*?<\/script>/,()=>'<script>'+assets+'</script><script>'+read('meadow.js')+'\n'+read('terrain.js')+'\n'+read('rig.js')+'\n'+read('forest.js')+'\n'+read('night.js')+'\n'+read('sky.js')+'</script><script>'+game+'</script>');
+// Keep script order identical to the web edition, including new sky modules.
+let assetsAdded=false;
+html=html.replace(/<script src="([\w-]+\.js)(?:\?v=\d+)?"><\/script>/g,(_,name)=>{
+ const code=read(name).replace(/(['"])(audio\/[^'"]+\.(?:mp3|wav))\1/g,(_,quote,file)=>{
+  if(!(file in tracks))throw Error('Missing audio '+file);
+  return 'offlineFiles['+JSON.stringify(file)+']';
+ });
+ const prefix=assetsAdded?'':assets;
+ assetsAdded=true;
+ return '<script>'+prefix+code+'</script>';
+});
 if(!html.includes('function render(now)')||/<link rel="?stylesheet|<script src=/.test(html))throw Error('Missing embedded game resources');
 fs.writeFileSync(process.argv[2]||'Magics-Trail.html',html);

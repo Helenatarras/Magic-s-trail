@@ -13,6 +13,22 @@ const {pathToFileURL}=require('node:url');
   await page.context().setOffline(true);
   await page.goto(pathToFileURL(path.resolve(process.env.GAME||'dist/index.html')).href);
   await page.click('#start');
+  if(process.env.GAME){
+   const clips=await page.evaluate(async()=>{
+    const audio=new OfflineAudioContext(1,1,44100);
+    const files=[...Object.values(soundFiles),offlineFiles['audio/tyst.wav']];
+    for(const url of files){
+     if(!url.startsWith('blob:'))throw Error('External asset '+url);
+     const data=await fetch(url);
+     if(!data.ok)throw Error('Unreadable track');
+     const clip=await audio.decodeAudioData(await data.arrayBuffer());
+     if(!clip.duration)throw Error('Empty track');
+    }
+    return files.length;
+   });
+   console.log('Offline clips decoded',clips);
+   assert(clips>=14);
+  }
   const results={};
   for(const [id,t] of [['moonrise',481],['full',640],['quarter',1200*7+770],['dark',1200*14+640],['trail',640],['hurdle',640]]){
    const report=await page.evaluate(async([id,t])=>{
