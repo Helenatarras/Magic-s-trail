@@ -1040,13 +1040,86 @@ function visitorPoses(all=false,base=false){
 
  }return out
 }
-function visitorMesh(p){let {a,x,y,z,h,moving}=p,cp=cos(h),sp=sin(h);transform=q=>[x+q[0]*cp+q[2]*sp,y+q[1],z-q[0]*sp+q[2]*cp];let trousers=rgba(66,70,64),skin=rgba(200,158,121),shoe=rgba(50,44,37);
- function human(X,Y,Z,rider){ell(X,Y+.98,Z,.22,.33,.15,a.coat,0,9,5);ell(X,Y+1.43,Z,.105,.14,.105,skin,0,8,5);ell(X,Y+1.52,Z,.12,.09,.13,rgba(60,60,52),0,8,4);for(let k of [-1,1]){let b=rider?0:.19*p.weight*sin(moving+k*1.57);tube([X+k*.11,Y+.72,Z],[X+k*(rider?.34:.12),rider?Y+.20:Y+.38,Z+b],.085,.06,trousers,6);tube([X+k*(rider?.34:.12),rider?Y+.20:Y+.38,Z+b],[X+k*(rider?.35:.12),rider?Y-.16:Y+.02,Z+b*.6],.058,.047,shoe,6);tube([X+k*.20,Y+1.17,Z],[X+k*.25,Y+.79,Z+(rider?.25:-b)],.065,.047,a.coat,6)}}
- if(a.type==='walker'){human(0,0,0,false);let xx=.79,zz=.87,fur=rgba(153,108,66);ell(xx,.39,zz,.15,.19,.33,fur,0,8,5);ell(xx,.54,zz+.31,.105,.12,.15,fur,0,8,5);ell(xx,.50,zz+.43,.075,.075,.10,shoe,0,7,4);for(let k of [-1,1])for(let f of [-1,1])pawPair(p,k,f,.11,.23,.36,.046,fur,shoe,xx,zz);tube([xx,.45,zz-.31],[xx,.70,zz-.47],.044,.015,fur,5);tube([.25,.78,.02],[xx,.53,zz+.15],.011,.011,rgba(86,69,48),4)}
- else sportHorse(p);
+// Keep the leash attached to the walking hand and fit both sets of feet
+// to the verge. The extra facial detail is needed only at close range.
+function visitorMesh(p){
+ if(p.a.type==='rider'){sportHorse(p);transform=null;return}
+ const {a,x,y,z,h,moving,weight}=p,c=cos(h),s=sin(h);
+ const nearby=(x-state.x)**2+(z-state.z)**2<18*18;
+ const ground=(u,v)=>ridingSurface(x+u*c+v*s,z-u*s+v*c)-y;
+ transform=q=>[x+q[0]*c+q[2]*s,y+q[1],z-q[0]*s+q[2]*c];
+ const pants=rgba(57,66,68),skin=rgba(211,162,122),boot=rgba(50,44,37);
+ const coat=a.coat,trim=col(coat,.6),cap=a.path===3?rgba(93,56,36):rgba(51,60,54);
+ const gold=rgba(205,165,94),cream=rgba(243,225,182);
+ const rise=.026*weight*sin(2*moving),chest=1.135+rise;
+ let hand;
+ ell(0,chest,0,.217,.34,.145,coat,0,10,7);
+ ell(0,chest+.18,.003,.231,.137,.134,coat,0,10,6);
+ ell(0,.861+rise,0,.191,.107,.127,pants,0,9,5);
+ tube([0,chest+.23,0],[0,chest+.38,0],.073,.068,skin,7);
+ tube([0,chest+.241,0],[0,chest+.314,0],.118,.096,trim,8);
+ const head=chest+.45;
+ ell(0,head,0,.117,.157,.115,skin,0,11,7);
+ ell(0,head+.091,-.019,.13,.099,.135,cap,0,11,6);
+ ell(0,head+.072,.118,.123,.014,.089,cap,0,10,4);
+ if(nearby){
+  tube([0,chest+.255,.129],[0,chest,.147],.006,.006,trim,5);
+  tube([0,chest,.147],[0,chest-.286,.091],.006,.006,trim,5);
+  ell(.005,chest+.196,.144,.009,.021,.005,gold,0,6,4);
+  ell(0,head-.016,.111,.018,.023,.024,skin,0,7,5);
+  for(const k of [-1,1]){
+   ell(k*.046,head+.013,.105,.011,.014,.008,boot,0,6,4);
+   ell(k*.113,head,-.014,.021,.039,.025,skin,0,6,4);
+   tube([0,head-.068,.108],[k*.031,head-.058,.101],.004,.003,boot,5);
+  }
+ }
+ for(const side of [-1,1]){
+  const phase=(moving/TAU+(side===1?.5:0))%1;
+  const swing=clamp((phase-.55)/.45,0,1);
+  const slide=.275*p.stride*weight*(phase<.55?1-2*phase/.55:-cos(PI*swing));
+  const ankle=[side*.108,.083+.103*sin(PI*swing)*weight+ground(side*.108,slide),slide];
+  const hip=[side*.105,.88+rise,0],knee=hinge(hip,ankle,.427,.414,1);
+  tube(hip,knee,.091,.069,pants,8);tube(knee,ankle,.072,.054,pants,7);
+  ell(ankle[0],ankle[1]-.02,slide+.048,.069,.061,.126,boot,0,8,5);
+  const shoulder=[side*.188,chest+.159,0],elbow=[side*.24,chest-.084,-.014-slide*.27];
+  const wrist=[side*.26,chest-(side===1?.239:.33),side===1?.168-slide*.36:.042-slide*.81];
+  ell(...shoulder,.08,.08,.079,coat,0,8,5);
+  tube(shoulder,elbow,.077,.061,coat,7);tube(elbow,wrist,.063,.045,coat,7);
+  ell(...wrist,.049,.063,.045,skin,0,7,5);
+  if(side===1)hand=wrist;
+ }
+ const xx=.79,zz=.87,dogY=ground(xx,zz);
+ const fur=a.path===3?rgba(69,58,51):a.path===6?rgba(199,166,108):rgba(163,107,58);
+ const ear=col(fur,.63),breathe=sin(natureClock*2.52)*.009;
+ const anchor=transform;
+ transform=q=>anchor([q[0],q[1]+dogY,q[2]]);
+ ell(xx,.39,zz,.151,.184,.333,fur,0,10,6);
+ ell(xx,.413,zz+.19,.14,.192,.16,fur,0,9,6);
+ const chin=.545+breathe-.038*weight*cos(moving*2);
+ tube([xx,.415,zz+.172],[xx,chin,zz+.318],.121,.099,fur,8);
+ tube([xx,.459,zz+.227],[xx,.497,zz+.261],.121,.111,rgba(134,49,32),8);
+ ell(xx,chin,zz+.31,.127,.137,.153,fur,0,10,6);
+ ell(xx,chin-.035,zz+.435,.081,.071,.11,cream,0,8,5);
+ ell(xx,chin-.011,zz+.527,.047,.032,.031,boot,0,8,4);
+ for(const side of [-1,1]){
+  ell(xx+side*.119,chin-.018,zz+.289,.046,.114,.068,ear,.14*side,8,5);
+  if(nearby)ell(xx+side*.071,chin+.023,zz+.429,.017,.021,.014,boot,0,7,4);
+  for(const front of [-1,1])pawPair(p,side,front,.11,.214,.367,.05,fur,boot,xx,zz);
+ }
+ const wag=sin(natureClock*6.4)*.141;
+ const joint=[xx+wag*.41,.545,zz-.477];
+ tube([xx,.437,zz-.276],joint,.057,.037,fur,7);
+ tube(joint,[xx+wag,.645+.065*sin(natureClock*3),zz-.548],.038,.016,cream,6);
+ transform=anchor;
+ const collar=[xx,.532+dogY,zz+.235];
+ let last=hand;
+ for(let i=1;i<=6;i++){
+  const t=i/6,to=hand.map((v,k)=>mix(v,collar[k],t));
+  to[1]-=.17*sin(PI*t);
+  tube(last,to,.009,.009,rgba(92,53,35),4);last=to;
+ }
  transform=null;
 }
-// The previous coordinates put Janne inside the eastern stable building.
 const JANNE={x:-1.0,z:4.4};
 let leftFarm=false,welcomed=false,janneLookUntil=0,janneFocus=false;
 function janneMesh(){
