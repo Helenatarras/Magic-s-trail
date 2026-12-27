@@ -22,11 +22,31 @@ const {pathToFileURL}=require('node:url');
      {at:420,cover:.47,rain:0},{at:680,cover:.68,rain:0},
      {at:950,cover:.88,rain:.72},{at:1180,cover:.28,rain:0});
   });
+  // A camera survey, independent of guide and jumping. Move along each
+  // spline at trotting pace, exercising streamed tiles and reflections.
+  if(process.env.TOUR)await page.evaluate(()=>{
+    const route=paths.filter(p=>p.len>50);
+    const total=route.reduce((n,p)=>n+p.len,0);
+    let last=null;
+    function trace(){
+      let s=natureClock*5.25%total;
+      for(const path of route){
+        if(s>path.len){s-=path.len;continue}
+        const q=pathPoint(path,s,1);
+        state.x=q.x;state.z=q.z;
+        camHeading=state.heading=Math.atan2(q.tx,q.tz);
+        if(last!==path){last=path;camX=null}
+        break;
+      }
+      requestAnimationFrame(trace);
+    }
+    trace();
+  });
   const start=Date.now(),samples=[];
   let previous=-1,framesAtStart=null,lastShot=-1,stalled=0;
   while(Date.now()-start<45*60*1000){
    const record=await page.evaluate(()=>({
-    sec:+natureClock.toFixed(2),frames,night:+atmosphere.night.toFixed(3),
+    x:Math.round(state.x),z:Math.round(state.z),sec:+natureClock.toFixed(2),frames,night:+atmosphere.night.toFixed(3),
     mist:+atmosphere.mist.toFixed(3),rain:+rainAmount.toFixed(3),
     wet:+atmosphere.wet.toFixed(3),tiles:meadowTiles.size,
     atlas:vapourAtlas.size,gl:software?-1:gl.getError(),paused:state.paused
