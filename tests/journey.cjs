@@ -44,7 +44,9 @@ const path=require('node:path');
      assert.equal(r.score,1540);
      await snap('homecoming');
      await press('#finishFree');
-     await page.waitForSelector('#welcome:not(.hidden)');
+     // Navigation exposes the intro markup before the game restores its
+     // mode from #utflykt. Assert the selection once the start button works.
+     await page.waitForSelector('#welcome:not(.hidden) #start:enabled');
      assert.equal(await page.getAttribute('[data-ride=free]','aria-pressed'),'true');
      await press('#start');
      assert.equal(await page.evaluate(()=>freeRide&&score===0),true);

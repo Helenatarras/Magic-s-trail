@@ -67,5 +67,37 @@ const assert=require('node:assert/strict');
    assert.deepEqual(errors,[]);
    await page.close();
   }
+  // An early tap can select media playback before the decoded buffers arrive.
+  // Hold Web Audio requests briefly while leaving media requests untouched.
+  for(const initial of ['early switch','native']){
+   const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+   const errors=[];
+   page.on('pageerror',err=>errors.push(err.message));
+   page.setDefaultTimeout(90000);
+   if(initial==='early switch')await page.route('**/*.mp3',async route=>{
+     if(route.request().resourceType()==='fetch')await new Promise(r=>setTimeout(r,3000));
+     await route.continue();
+   });
+   await page.goto('http://127.0.0.1:'+server.address().port+'/index.html');
+   await page.evaluate(initial=>{
+     if(initial==='native')useNativeMode(false);
+     else $('#start').addEventListener('click',()=>useNativeMode(true),{once:true});
+   },initial);
+   const start=Date.now();
+   await page.tap('#start');
+   await page.waitForFunction(()=>audioMode==='native'&&Object.values(nativeNature).every(p=>!p.paused&&p.readyState>=2&&p.currentTime>.04),null,{timeout:45000});
+   const delay=Date.now()-start;
+   const t=()=>page.evaluate(()=>Object.values(nativeNature).map(p=>p.currentTime));
+   const before=await t();
+   await page.waitForTimeout(800);
+   const after=await t();
+   console.log(JSON.stringify({initial,delay,before,after}));
+   assert(after.every((x,i)=>x!==before[i]));
+   await page.evaluate(()=>useLayeredMode());
+   await page.waitForFunction(()=>audioMode==='layered'&&audio.currentTime>.04&&nativeNatureNames.every(n=>layers[n]));
+   assert(await page.evaluate(()=>Object.values(nativeNature).every(p=>p.paused)));
+   assert.deepEqual(errors,[]);
+   await page.close();
+  }
  }finally{await browser.close();server.close()}
 })();
