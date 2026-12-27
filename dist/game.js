@@ -2707,7 +2707,7 @@ function saveRide(){
    const text=JSON.stringify(currentRide());
    if(before!==lastRideText&&before!==text)issue='En annan flik har ändrat turen.';
    else{
-     if(text!==before)localStorage.setItem(RIDE_KEY,text);
+     localStorage.setItem(RIDE_KEY,text);
      lastRideText=text;
    }
  }catch{issue='Ridturen kunde inte sparas på denna enhet.'}
@@ -2766,13 +2766,13 @@ function restoreRide(){if(!savedRide)return;
 window.addEventListener('pagehide',saveRide);document.addEventListener('visibilitychange',()=>{if(document.hidden){if(!state.paused)pause();saveRide();syncHoofMedia()}else if(soundOn){if(audioMode==='native')startNative(false);else {ensureAudio();syncHoofMedia()}}});setInterval(saveRide,4000);
 function saveAndExit(statusSelector){
  const status=$(statusSelector);
- if(jumpPlan||state.air>.05){status.textContent='Fortsätt rida tills hästen har landat, pausa igen och spara.';return}
+ if(jumpPlan||jumpTime>=0||state.air>.05){status.textContent='Fortsätt rida tills hästen har landat, pausa igen och spara.';return}
  if(!saveRide()||!storePrefs()){offerRideFile(status);return}
  state.started=false;state.paused=true;location.reload();
 }
 function switchHorseAtStable(){
  const status=$('#pauseActionStatus');
- if(jumpPlan||state.air>.05){status.textContent='Landa först och pausa sedan igen för att byta häst.';return}
+ if(jumpPlan||jumpTime>=0||state.air>.05){status.textContent='Landa först och pausa sedan igen för att byta häst.';return}
  // Return to the stable without resetting the completed obstacles or points.
  reset();leftFarm=true;const exit=pathPoint(paths[FINISH.pathId],Math.max(0,paths[FINISH.pathId].len-5),-1);Object.assign(state,{x:FINISH.x,z:FINISH.z,heading:Math.atan2(exit.x-FINISH.x,exit.z-FINISH.z),gait:0,speed:0});camX=null;camHeading=state.heading;
  setDismounted(true);greetAtFarm(true);updateCourseHUD();saveRide();
