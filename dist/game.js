@@ -1935,7 +1935,11 @@ function ensureAudio(){
 }
 function startLayer(name){
  if(layers[name]||!soundBuffers[name]||!audio)return;
- const src=audio.createBufferSource(),gain=soundGain(0);src.buffer=seamlessLoop(soundBuffers[name],gaitTracks.includes(name)?.045:Math.min(3,soundBuffers[name].duration*.2));src.loop=true;src.connect(gain);src.start();layers[name]={src,gain};
+ const src=audio.createBufferSource(),gain=soundGain(0);src.buffer=seamlessLoop(soundBuffers[name],gaitTracks.includes(name)?.045:Math.min(3,soundBuffers[name].duration*.2));
+ // A loop source lives for the session. Release the raw PCM once its
+ // crossfaded version exists. Single-shot recordings keep the original.
+ soundBuffers[name]=src.buffer;
+ src.loop=true;src.connect(gain);src.start();layers[name]={src,gain};
 }
 // A changing forecast independent of the day/night cycle. Each situation
 // lasts several minutes and blends continuously into the next one.
@@ -2214,4 +2218,5 @@ window.addEventListener('keydown',e=>{if(!codes.includes(e.code)||!state.started
  e.preventDefault();held[e.code]=true;if(e.repeat)return;if(e.code==='Escape'){pause();return}if(state.paused)return;if(['ArrowUp','KeyW'].includes(e.code))selectGait(state.gait+1);if(['ArrowDown','KeyS'].includes(e.code))selectGait(state.gait-1);if(e.code.startsWith('Digit'))selectGait(+e.code.slice(-1));if(e.code==='Space')jump();if(e.code==='KeyC')turnCamera();if(e.code==='KeyH')returnToJanne(true);resumeGameSound()});
 window.addEventListener('keyup',e=>held[e.code]=false);window.addEventListener('blur',()=>{held={};resetJoystick()});
 updateCourseHUD();refreshTrailUI();requestAnimationFrame(render);
+$('#start').disabled=false;
 
