@@ -2936,7 +2936,17 @@ jumpButton.addEventListener('pointerdown',e=>{
 });
 jumpButton.onclick=()=>{resumeGameSound();jump()};
 $('#camera').onclick=()=>chooseCamera('saddle');$('#cameraTeam').onclick=()=>chooseCamera('team');$('#cameraSide').onclick=()=>chooseCamera('side');updateCameraButton();
-document.querySelectorAll('[data-gait]').forEach(b=>b.onclick=()=>{selectGait(+b.dataset.gait);resumeGameSound()});
+// A thumb on the reins keeps the primary pointer. Browsers can drop the
+// second finger's click, so apply the selected gait on contact as for jumps.
+document.querySelectorAll('[data-gait]').forEach(b=>{
+ const choose=()=>{selectGait(+b.dataset.gait);resumeGameSound()};
+ b.onclick=choose;
+ b.addEventListener('pointerdown',e=>{
+   if(e.pointerType==='touch'&&!e.isPrimary&&joyPointer!==null&&!state.paused&&!mapOpen&&!b.disabled){
+     e.preventDefault();choose();
+   }
+ });
+});
 const joystick=$('#joystick'),joyKnob=$('#joyKnob');
 function resetJoystick(){
  let p=joyPointer;joyPointer=null;joyX=0;joyLastGait=null;joyKnob.style.transform='translate(0px,0px)';joystick.classList.remove('active');

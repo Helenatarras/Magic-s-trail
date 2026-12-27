@@ -37,6 +37,10 @@ Tryck Hoppa eller mellanslag inom 18 meter med stighjälp eller 12 meter när du
 
 **Flytta till en annan enhet.** Gå till startskärmen och välj Sparade turer → Hämta en kopia. Spara filen och öppna den med Sparade turer → Välj en sparfil på den nya enheten. Granska turerna före inläsningen. En inläst tur ersätter motsvarande ridtur. Upptäckter och märken läggs ihop. Ljudinställningar och egna röstinspelningar följer inte med.
 
+**Hemma igen.** Stanna vid stallet, sitt av och välj Klappa vid hästen. Dra längs halsen eller följ anvisningen för tangentbord. Hästen svarar på beröringen. Du kan gå tillbaka till ridturen när du vill.
+
+**Om det inte går att spara.** Undvik att rida samma tur i flera flikar. Om en nyare tur finns i en annan flik, eller webbläsaren har slut på plats, kan du hämta en sparfil med den pågående ritten innan du lämnar spelet. Ladda sedan in den via Sparade turer. Kontrollera häst, läge och framsteg innan du godkänner.
+
 ## Bygga och testa
 
 - `dist/forest.js` innehåller grafik, skyltar och växtlighet. `dist/ride.css` styr bland annat mobilvyerna.
@@ -47,6 +51,10 @@ Tryck Hoppa eller mellanslag inom 18 meter med stighjälp eller 12 meter när du
 - `node tests/outings.cjs --all` provar 72 färdvägar. `node tests/daytrip.cjs` kontrollerar en utflykt till dammen och hem i normal fart.
 - `node tests/takeoff.cjs` jämför avstamp och landningar vid tre bildfrekvenser. `node tests/contact.cjs` mäter hovkontakt i sväng och backe.
 - `node tests/photo.cjs` och `node tests/backup.cjs` kontrollerar fotografier och sparfiler. Sätt miljövariabeln `GAME` till sökvägen till en fristående HTML-fil för att prova den.
+- `node tests/rescue.cjs` provar lagringsfel och två samtidiga flikar. `node tests/background.cjs` provar avbrott och återkomst.
+- `node tests/ride-home.cjs` rider i verklig tid, provar ett missat hopp och byter mellan två pågående turer. Testet fortsätter hela vägen hem. Avsätt minst tio minuter. `node tests/care.cjs` provar att klappa hästarna.
+- `node tests/keys.cjs`, `node tests/layout.cjs` och `node tests/result.cjs` provar tangentbord, åtkomliga reglage och målgång på olika skärmstorlekar.
+- `node tests/sound-check.cjs`, `node tests/footfalls.cjs` och `node tests/mix.cjs` kontrollerar uppspelning, hovslag och ljudnivåer. Lyssna även på den tänkta enheten.
 - `node tests/motion.cjs` mäter hovarnas rörelse i markkontakt under en sekund rakt fram per häst och gångart. `node tests/visibility.cjs` jämför fem renderade vyer med och utan bortsortering av geometri utanför bilden.
 - `node tools/portraits.cjs` återskapar hästporträtten från spelets 3D-modeller. Bygg sedan om den fristående filen och kontrollera den med `node tests/offline.cjs`.
 
