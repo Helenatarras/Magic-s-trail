@@ -1246,8 +1246,7 @@ function greetAtFarm(gesture=false){
  const d=Math.hypot(state.x-FINISH.x,state.z-FINISH.z);
  if(d>28){leftFarm=true;welcomed=false}
  if(leftFarm&&!welcomed&&d<13&&state.started){welcomed=true;
- const hello=freeRide?'Vilken fin tur ni fick, Helena och '+horseName()+'!':'Välkomna hem, Helena och '+horseName()+'!';
- $('#janneGreeting p').textContent='Janne: '+hello;janneLookUntil=performance.now()+14000;notice('Janne: '+hello);speakJanne(gesture)}
+ janneLookUntil=performance.now()+14000;speakJanne(gesture,!freeRide&&course.every(o=>o.done)?'win':'home')}
 }
 function lookAtJanne(){selectGait(0);state.speed=0;held={};resetJoystick();janneLookUntil=performance.now()+14000;camX=null;}
 function returnToJanne(gesture=true){
@@ -2250,38 +2249,114 @@ function showJanneAudioStatus(message){
 }
 function updateJanneRecording(){
  $('#janneVoiceRemove').classList.toggle('hidden',!janneVoiceData);
- $('#janneVoiceStatus').textContent=janneVoiceData?'Jannes inspelade hälsning används på den här enheten.':'Utan inspelning används en svensk enhetsröst.';
+ $('#janneVoiceStatus').textContent=janneVoiceData?'Jannes inspelade hälsning används på den här enheten.':'Janne har 51 repliker med skånsk röst. En egen hälsning spelas vid hemkomst.';
 }
 function unlockJanneAudio(){
- if(janneAudioUnlocked||!janneVoiceData)return;
+ if(janneAudioUnlocked)return;
  const request=++janneAudioRequest;
  try{
   nativeJanne.src='audio/tyst.wav';nativeJanne.muted=true;
   const p=nativeJanne.play();
-  if(p&&typeof p.then==='function')p.then(()=>{if(request!==janneAudioRequest)return;janneAudioUnlocked=true;nativeJanne.pause();nativeJanne.muted=false;nativeJanne.src=janneVoiceData}).catch(()=>{nativeJanne.muted=false});
+  if(p&&typeof p.then==='function')p.then(()=>{if(request!==janneAudioRequest)return;janneAudioUnlocked=true;nativeJanne.pause();nativeJanne.muted=false;if(janneVoiceData)nativeJanne.src=janneVoiceData}).catch(()=>{nativeJanne.muted=false});
  }catch(_){nativeJanne.muted=false}
 }
-function speakJanne(gesture=false){
- showJanneAudioStatus('');
- if(!soundOn){if(!gesture){showJanneAudioStatus('Ljudet är av. Tryck Lyssna igen.');return}setSound(true)}
- if(janneVoiceData){
-  ++janneAudioRequest;nativeJanne.muted=false;nativeJanne.pause();
-  if(nativeJanne.getAttribute('src')!==janneVoiceData)nativeJanne.src=janneVoiceData;
-  try{nativeJanne.currentTime=0;nativeJanne.play().then(()=>{janneAudioUnlocked=true}).catch(()=>showJanneAudioStatus('Tryck Lyssna igen för att spela hälsningen.'))}catch(_){showJanneAudioStatus('Tryck Lyssna igen för att spela hälsningen.')}
-  return;
- }
- if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){showJanneAudioStatus('Enheten saknar talsyntes. Du kan lägga in Jannes inspelning i Ljud och väder.');return}
- try{
-  const synth=window.speechSynthesis,sv=synth.getVoices().filter(v=>v.lang.toLowerCase().replace('_','-').startsWith('sv'));
-  const voice=sv.find(v=>/oskar|erik|sven|lars|johan|male|manlig|adam/i.test(v.name))||sv[0];
-  const line=new SpeechSynthesisUtterance('Välkomna hem!');
-  line.lang='sv-SE';if(voice)line.voice=voice;line.rate=.94;line.pitch=.92;line.volume=1;
-  if(synth.speaking||synth.pending)synth.cancel();
-  praiseUtterance=line;line.onend=()=>{if(praiseUtterance===line)praiseUtterance=null};
-  line.onerror=e=>{if(praiseUtterance===line)praiseUtterance=null;if(e.error!=='interrupted'&&e.error!=='canceled')showJanneAudioStatus('Rösten kunde inte spelas. Tryck Lyssna igen eller välj en inspelning under Ljud och väder.')};
-  synth.resume();synth.speak(line);
- }catch(_){showJanneAudioStatus('Rösten kunde inte spelas. Lägg gärna in Jannes egen hälsning i Ljud och väder.')}
+const janneLines=[
+ {group:'free',text:"Ha det så gott, ni två. Jag håller ställningarna här.",src:'audio/janne/free0.mp3'},
+ {group:'free',text:"Ta en sväng förbi dammen, vet jag. Där är så fint.",src:'audio/janne/free1.mp3'},
+ {group:'free',text:"Ni har väl inte bråttom? Då är ni precis i tid.",src:'audio/janne/free2.mp3'},
+ {group:'free',text:"Helena, du får berätta sen vad ni har sett.",src:'audio/janne/free3.mp3'},
+ {group:'free',text:"Rid så långt ni har lust. Kaffet går att värma.",src:'audio/janne/free4.mp3'},
+ {group:'free',text:"Jaså, ni tänkte ut och lufta er lite? Härligt!",src:'audio/janne/free5.mp3'},
+ {group:'adventure',text:"Ta första hindret i lugn och ro, Helena.",src:'audio/janne/adventure0.mp3'},
+ {group:'adventure',text:"Tolv hinder i dag. Vi tar ett i taget, va?",src:'audio/janne/adventure1.mp3'},
+ {group:'adventure',text:"Nu får ni visa vad ni går för. Ha så skoj!",src:'audio/janne/adventure2.mp3'},
+ {group:'adventure',text:"Titta dit du ska, så följer hästen med.",src:'audio/janne/adventure3.mp3'},
+ {group:'adventure',text:"Jag hejar härifrån. Det hörs nog ända bort till skogen.",src:'audio/janne/adventure4.mp3'},
+ {group:'adventure',text:"Hitta rytmen först. Resten löser ni.",src:'audio/janne/adventure5.mp3'},
+ {group:'home',text:"Nämen, där är ni ju! Välkomna hem!",src:'audio/janne/home0.mp3'},
+ {group:'home',text:"Jag hörde hovarna långt innan jag såg er.",src:'audio/janne/home1.mp3'},
+ {group:'home',text:"Så roligt att se er igen, Helena!",src:'audio/janne/home2.mp3'},
+ {group:'home',text:"Där kommer ju mina två favoriter.",src:'audio/janne/home3.mp3'},
+ {group:'home',text:"Var det en fin runda? Det ser nästan så ut.",src:'audio/janne/home4.mp3'},
+ {group:'home',text:"Precis lagom till kaffet. Det kallar jag tajming.",src:'audio/janne/home5.mp3'},
+ {group:'home',text:"Välkomna hem! Jag har sparat en morot.",src:'audio/janne/home6.mp3'},
+ {group:'home',text:"Nu blev det liv på gården igen.",src:'audio/janne/home7.mp3'},
+ {group:'win',text:"Alla tolv! Det där gjorde ni förbaskat bra!",src:'audio/janne/win0.mp3'},
+ {group:'win',text:"Tolv av tolv, Helena. Jag är riktigt imponerad.",src:'audio/janne/win1.mp3'},
+ {group:'win',text:"Det där får vi fira. Jag tar fram finporslinet.",src:'audio/janne/win2.mp3'},
+ {group:'win',text:"Hela banan och ända hem. Vilket ekipage!",src:'audio/janne/win3.mp3'},
+ {group:'win',text:"Jaha, nu får jag väl bygga fler hinder.",src:'audio/janne/win4.mp3'},
+ {group:'win',text:"Såja! Nu har ni gjort er förtjänta av en rejäl fikapaus.",src:'audio/janne/win5.mp3'},
+ {group:'talk',text:"Jag skulle laga grinden i morse. Sen kom jag på att den redan var lagad.",src:'audio/janne/talk0.mp3'},
+ {group:'talk',text:"Du, säg inget till hästarna om var jag har gömt äpplena.",src:'audio/janne/talk1.mp3'},
+ {group:'talk',text:"Det är märkligt. Hur mycket man än sopar så har man hö i skorna.",src:'audio/janne/talk2.mp3'},
+ {group:'talk',text:"Jag tror minsann att den där hästen förstår vartenda ord.",src:'audio/janne/talk3.mp3'},
+ {group:'talk',text:"En morot i fickan, så har man vänner för livet.",src:'audio/janne/talk4.mp3'},
+ {group:'talk',text:"Jag hade en hel bulle här nyss. Jag misstänker mig själv.",src:'audio/janne/talk5.mp3'},
+ {group:'talk',text:"Man kan ha det sämre än så här i Skåne.",src:'audio/janne/talk6.mp3'},
+ {group:'talk',text:"Det bästa med den här gården är när ni kommer hem.",src:'audio/janne/talk7.mp3'},
+ {group:'talk',text:"Här är så tyst ibland att man hör hästarna tugga.",src:'audio/janne/talk8.mp3'},
+ {group:'talk',text:"Jag tänkte ta mig en ridtur själv. Men vem ska då vinka?",src:'audio/janne/talk9.mp3'},
+ {group:'talk',text:"Om du ser mina glasögon nånstans... Nä, vänta. Där satt dom ju.",src:'audio/janne/talk10.mp3'},
+ {group:'talk',text:"Du vet väl att du alltid är välkommen hit, Helena?",src:'audio/janne/talk11.mp3'},
+ {group:'rain',text:"Det var värst vad det skvalar. Kom in under tak en stund!",src:'audio/janne/rain0.mp3'},
+ {group:'rain',text:"Det här kallar jag riktigt bra väder för gräs.",src:'audio/janne/rain1.mp3'},
+ {group:'rain',text:"Lite regn har väl ingen dött av. Men jag står gärna här.",src:'audio/janne/rain2.mp3'},
+ {group:'rain',text:"Det blir till att hänga på tork i kväll.",src:'audio/janne/rain3.mp3'},
+ {group:'night',text:"Så stilla det blir här när det mörknar.",src:'audio/janne/night0.mp3'},
+ {group:'night',text:"God kväll, Helena. Skönt att ha er här.",src:'audio/janne/night1.mp3'},
+ {group:'night',text:"Jag får nog tända en lampa till i stallet.",src:'audio/janne/night2.mp3'},
+ {group:'maggie',text:"Maggie, du och Helena passar så bra ihop.",src:'audio/janne/maggie0.mp3'},
+ {group:'maggie',text:"Nämen Maggie, har du nosat upp morötterna igen?",src:'audio/janne/maggie1.mp3'},
+ {group:'mirre',text:"Mirre, så fin du är i manen i dag!",src:'audio/janne/mirre0.mp3'},
+ {group:'mirre',text:"Jaså Mirre, är det du som håller Helena sällskap?",src:'audio/janne/mirre1.mp3'},
+ {group:'qimra',text:"Men titta, där är ju Qimra! Hej på dig, tösen.",src:'audio/janne/qimra0.mp3'},
+ {group:'qimra',text:"Qimra, jag ser nog att du spetsar öronen.",src:'audio/janne/qimra1.mp3'}
+];
+
+let janneLine=null;
+const janneHistory=new Map();
+function nextJanne(group){
+ const options=janneLines.filter(l=>l.group===group);
+ let recent=janneHistory.get(group)||[];
+ try{const saved=JSON.parse(localStorage.getItem('toarp-janne-'+group));if(Array.isArray(saved))recent=saved}catch(_){}
+ const fresh=options.filter(l=>!recent.includes(l.text));
+ const pool=fresh.length?fresh:options;
+ const line=pool[Math.floor(Math.random()*pool.length)];
+ recent=[line.text,...recent.filter(t=>t!==line.text)].slice(0,options.length-1);
+ janneHistory.set(group,recent);
+ try{localStorage.setItem('toarp-janne-'+group,JSON.stringify(recent))}catch(_){}
+ return line;
 }
+function chatGroup(){
+ const groups=['talk','talk','talk',horseKey];
+ if(rainAmount>.35)groups.push('rain','rain');
+ if(atmosphere.night>.55)groups.push('night','night');
+ return groups[Math.floor(Math.random()*groups.length)];
+}
+function speakJanne(gesture=false,group=''){
+ showJanneAudioStatus('');
+ const own=!!janneVoiceData&&(!group||group==='home'||group==='win'||group==='preview');
+ if(group==='preview')group=chatGroup();
+ if(own)janneLine=null;
+ else if(group||!janneLine)janneLine=nextJanne(group||'home');
+ const caption=own?'Janne · Egen hälsning':'Janne: '+janneLine.text;
+ $('#janneGreeting p').textContent=caption;
+ if(state.dismounted)$('#stableActionStatus').textContent=caption;
+ else if(!$('#paused').classList.contains('hidden'))$('#janneVoiceStatus').textContent=caption;
+ else if(group==='home'||group==='win')notice(caption);
+ if(!soundOn){if(!gesture){showJanneAudioStatus('Ljudet är av. Tryck Lyssna igen.');return}setSound(true)}
+ const request=++janneAudioRequest;
+ nativeJanne.pause();nativeJanne.muted=false;
+ const src=own?janneVoiceData:janneLine.src;
+ if(nativeJanne.getAttribute('src')!==src)nativeJanne.src=src;
+ const failed=()=>{if(request===janneAudioRequest&&soundOn)showJanneAudioStatus('Tryck Lyssna igen för att spela hälsningen.')};
+ try{
+  nativeJanne.currentTime=0;
+  nativeJanne.play().then(()=>{if(request===janneAudioRequest)janneAudioUnlocked=true}).catch(failed);
+ }catch(_){failed()}
+}
+
 updateJanneRecording();
 function saveJanneVoice(file){
  if(!file||!file.size){$('#janneVoiceStatus').textContent='Inget ljud spelades in. Försök igen eller välj en ljudfil.';return}
@@ -2315,11 +2390,11 @@ $('#janneRecord').onclick=async()=>{
 document.addEventListener('visibilitychange',()=>{if(document.hidden){stopJanneRecording();stopSoundPreview()}});
 
 $('#janneVoiceRemove').onclick=()=>{nativeJanne.pause();janneVoiceData='';janneAudioUnlocked=false;$('#janneVoiceFile').value='';try{localStorage.removeItem(JANNE_VOICE_KEY)}catch(_){}updateJanneRecording()};
-$('#janneVoiceTest').onclick=()=>speakJanne(true);
+$('#janneVoiceTest').onclick=()=>speakJanne(true,'preview');
 $('#janneReplay').onclick=()=>speakJanne(true);
 $('#janneLook').onclick=()=>{if(janneFocus){janneLookUntil=0;camX=null}else lookAtJanne()};
-$('#stableJanne').onclick=()=>{lookAtJanne();speakJanne(true)};
-$('#finishJanne').onclick=()=>{leaveFinish();lookAtJanne();speakJanne(true)};
+$('#stableJanne').onclick=()=>{lookAtJanne();speakJanne(true,chatGroup())};
+$('#finishJanne').onclick=()=>{leaveFinish();lookAtJanne();speakJanne(true,'win')};
 const previewPlayer=$('#soundPreview'),previewNames={walk:'Skritt',trot:'Trav',canter:'Galopp',forest:'Skog och fåglar – dag',night:'Skog – natt',leaves:'Vind och löv',rain:'Lätt regn',heavy:'Kraftigt regn',thunder:'Åska',land:'Landning',horse1:'Frustning',horse2:'Hästens andning',horse3:'Gnägga'};
 let previewActive=false,previewTimer=null,previewRequest=0;
 function stopSoundPreview(message=''){
@@ -2930,7 +3005,7 @@ function beginRide(newRide){
    if(!confirm('Ersätt '+(freeRide?'den fria turen':'äventyret')+' med en ny tur på '+horseName()+'? Det andra spelläget påverkas inte.'))return;
    savedRide=null;leftFarm=false;welcomed=false;
  }
- restoreRide();state.started=true;const firstSave=saveRide();$('#place').textContent=horseName()+' · '+(nearbyPlace(state.x,state.z)||(Math.hypot(state.x,state.z)<48?'Vid gården':'Ute i Toarp'));$('#welcome').classList.add('hidden');setSound(!ridePrefs.mute);greetAtFarm(true);drawMap();updateCourseHUD();refreshTrailUI();if(!firstSave)notice('Ritten kan inte sparas på denna enhet.');if(!state.dismounted){
+ const freshStart=!savedRide;restoreRide();state.started=true;const firstSave=saveRide();$('#place').textContent=horseName()+' · '+(nearbyPlace(state.x,state.z)||(Math.hypot(state.x,state.z)<48?'Vid gården':'Ute i Toarp'));$('#welcome').classList.add('hidden');setSound(!ridePrefs.mute);greetAtFarm();if(soundOn&&!welcomed&&freshStart&&!state.dismounted)speakJanne(false,freeRide?'free':'adventure');drawMap();updateCourseHUD();refreshTrailUI();if(!firstSave)notice('Ritten kan inte sparas på denna enhet.');if(!state.dismounted){
    if(!ridePrefs.ridingTip)showHint(mobile?'Tryck Skritt för att börja rida':'Välj Skritt eller tryck 1 för att rida',4700);
    else if(freeRide&&excursionGoal)showHint('Mot '+excursionGoal+(guideOn?' · välj gångart':''),2300);
    else if(freeRide&&!ridePrefs.mapTip)showHint('Öppna kartan och välj en blå diamant',3500);
