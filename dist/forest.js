@@ -50,6 +50,7 @@ uniform mediump vec3 eye;
 uniform vec3 fogColor,lightColor,skyTop,skyHorizon,sunDir,moonDir;
 uniform float waterMode,waterTime,nightAmount,rainStrength,groundWet;
 uniform vec2 mount, direction;
+uniform vec2 stableHost;
 uniform sampler2D paint,turf,canopy;
 uniform sampler2D treeReflection;
 uniform float poolCount,lampPower;
@@ -200,6 +201,12 @@ void main(){
       float detail=noise(p*8.);
       src*=1.+(.5-detail)*.23*(1.-smoothstep(.06,.22,fog));
 
+      vec2 shoes=pos.xz-stableHost;
+      if(dot(shoes,shoes)<3.){
+        float contact=1.-smoothstep(.06,.57,length(shoes));
+        vec2 castOffset=shoes+source.xz*.52;
+        src*=1.-.39*contact-.22*direct*(1.-smoothstep(.06,.74,length(castOffset)));
+      }
       vec2 d=pos.xz-mount;
       vec2 local=vec2(dot(d,direction),dot(d,vec2(direction.y,-direction.x)));
       float body=1.-smoothstep(.10,1.,length((local-vec2(.12,.22))*vec2(.48,1.25)));

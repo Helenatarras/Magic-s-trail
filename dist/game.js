@@ -292,6 +292,31 @@ function buildingFaces(b){
   const crossbar=mix(bottom,top,.64),bar=v+side*.017;
   faces.push([[P(u-half,crossbar-.025,bar),P(u+half,crossbar-.025,bar),P(u+half,crossbar+.025,bar),P(u-half,crossbar+.025,bar)],trim]);
   faces.push([[P(u-.035,bottom,v+side*.01),P(u+.035,bottom,v+side*.01),P(u+.035,top,v+side*.01),P(u-.035,top,v+side*.01)],trim]);
+  if(kind==='stable'&&side===1){
+   // A narrow projecting sill and boxes of red geraniums below the panes.
+   const ledge=Z+.22,lo=bottom-.16;
+   const board=(x0,y0,x1,y1,z,color)=>faces.push([[P(x0,y0,z),P(x1,y0,z),P(x1,y1,z),P(x0,y1,z)],color]);
+   board(u-.73,lo,u+.73,lo+.065,ledge,col(trim,1.34));
+   faces.push([[P(u-.73,lo+.065,Z),P(u+.73,lo+.065,Z),P(u+.73,lo+.065,ledge),P(u-.73,lo+.065,ledge)],col(trim,1.58)]);
+   if(Math.abs(u)<10){
+    const pot=rgba(126,65,41),front=Z+.338;
+    faces.push([[P(u-.53,lo-.105,front-.05),P(u+.53,lo-.105,front-.05),P(u+.62,lo+.075,front),P(u-.62,lo+.075,front)],pot]);
+    board(u-.64,lo+.045,u+.64,lo+.09,front+.01,col(pot,1.34));
+    for(let k of [-1,1])faces.push([[P(u+k*.53,lo-.105,Z),P(u+k*.53,lo-.105,front-.05),P(u+k*.62,lo+.075,front),P(u+k*.62,lo+.075,Z)],col(pot,.82)]);
+    for(let j=0;j<20;j++){
+     const a=u-.57+j*.06,b=lo+.096+.027*sin(j*17),z=front+.016+.035*cos(j*2.35);
+     const leaf=rgba(49,95+23*sin(j*2),49);
+     faces.push([[P(a-.085,b,z),P(a,b+.13,z-.042),P(a+.084,b+.02,z),P(a+.035,b-.04,z+.05)],leaf]);
+     if(j%2)continue;
+     const tip=b+.125+.045*cos(j*1.7);
+     board(a-.009,b,a+.009,tip,z,leaf);
+     for(let q=0;q<3;q++){
+      const xx=a+.037*cos(q*2.1),yy=tip+.035*sin(q*2.1),zz=z+.018+.008*q;
+      faces.push([[P(xx-.046,yy,zz),P(xx,yy+.05,zz),P(xx+.043,yy,zz),P(xx,yy-.043,zz)],q===1?rgba(249,119,107):rgba(176+q*19,42,50)]);
+     }
+    }
+   }
+  }
   // Paint frame, glass and bars together in the Canvas depth queue.
   if(software)for(let i=firstPane;i<faces.length;i++)faces[i].paneGroup=faces[firstPane][0];
  }
@@ -300,6 +325,20 @@ function buildingFaces(b){
   // The stable entrance has a gently arched top in the reference photographs.
   const arch=(v,width,top,bottom)=>{let spring=top-width,ps=[P(u-width,bottom,v),P(u+width,bottom,v)];for(let i=0;i<=8;i++){let t=PI*i/8;ps.push(P(u+width*cos(t),spring+width*sin(t),v))}return ps};
   faces.push([arch(v,.78,h*.8,0),trim]);v=doorSide*(Z+.085);faces.push([arch(v,.70,h*.78,.02),door]);
+  // Inset oak boards under the arch, hand-forged straps and latch.
+  const plank=(x0,y0,x1,y1,z,color)=>faces.push([[P(u+x0,y0,v+z),P(u+x1,y0,v+z),P(u+x1,y1,v+z),P(u+x0,y1,v+z)],color]);
+  const lintel=h*.78-.70;
+  for(let j=0;j<12;j++){
+   const left=-.676+j*.113,right=left+.106,edge=Math.max(Math.abs(left),Math.abs(right));
+   const top=lintel+.95*Math.sqrt(.70*.70-edge*edge);
+   plank(left,.035,right,top,.015,rgba(77+7*sin(j*7),63+4*cos(j*9),46));
+  }
+  for(const yy of [.27,1.11,lintel-.14]){
+   plank(-.682,yy-.045,.682,yy+.045,.03,trim);
+   for(const xx of [-.61,.61])plank(xx-.017,yy-.017,xx+.017,yy+.017,.044,rgba(177,159,115));
+  }
+  plank(.395,.94,.46,1.17,.045,trim);
+  plank(.26,1.01,.459,1.048,.065,rgba(187,151,87));
   // Copper hood, frosted glass and dark metal foot above the arch.
   const ly=h*.875,lz=Z+.22;
   yardLights.unshift(P(u,ly,lz));
@@ -1010,17 +1049,46 @@ function visitorMesh(p){let {a,x,y,z,h,moving}=p,cp=cos(h),sp=sin(h);transform=q
 const JANNE={x:-1.0,z:4.4};
 let leftFarm=false,welcomed=false,janneLookUntil=0,janneFocus=false;
 function janneMesh(){
- let x=JANNE.x,z=JANNE.z,y=height(x,z),dx=state.x-x,dz=state.z-z,dist=Math.hypot(dx,dz),h=janneFocus?-PI/2:dist<35?Math.atan2(dx,dz):-1.9,cp=cos(h),sp=sin(h);
+ let x=JANNE.x,z=JANNE.z,y=height(x,z)+.055,dx=state.x-x,dz=state.z-z,dist=Math.hypot(dx,dz),h=janneFocus?Math.atan2(-3.25,1.96):dist<35?Math.atan2(dx,dz):-1.9,cp=cos(h),sp=sin(h);
  transform=q=>[x+q[0]*cp+q[2]*sp,y+q[1],z-q[0]*sp+q[2]*cp];
  const skin=rgba(218,173,140),shirt=rgba(232,230,218),pants=rgba(55,60,62),shoe=rgba(48,42,38),hairColor=rgba(102,95,84),frame=rgba(116,110,104);
- ell(0,1.10,0,.225,.32,.14,shirt,0,10,7);ell(0,.84,0,.19,.13,.115,pants);
+ const detail=janneFocus||dist<12;
+ const clock=janneFocus?performance.now()/1000:natureClock;
+ const placket=rgba(199,198,182),leather=rgba(85,59,39);
+ ell(0,1.10,0,.216,.315,.145,shirt,0,14,9);
+ ell(0,1.268,0,.231,.137,.129,shirt,0,14,8);
+ ell(0,.84,0,.181,.125,.116,pants);
+ tube([0,.92,0],[0,.96,0],.166,.177,leather,12);
+ if(detail){
+  ell(0,.941,.174,.034,.022,.006,rgba(174,142,87),0,8,4);
+  const seam=[[0,1.362,.093],[0,1.27,.134],[0,1.19,.142],[0,1.1,.15],[0,1.02,.143],[0,.964,.15]];
+  for(let i=1;i<seam.length;i++){
+   tube(seam[i-1],seam[i],.006,.006,placket,5);
+   const [x,y,z]=seam[i];
+   ell(x,y,z+.004,.01,.01,.005,rgba(134,117,91),0,6,4);
+  }
+  for(const k of [-1,1]){
+   tri([k*.013,1.35,.105],[k*.067,1.292,.136],[k*.126,1.37,.078],placket,false);
+   tri([k*.013,1.36,.108],[k*.065,1.306,.137],[k*.113,1.382,.078],shirt,false);
+  }
+  tube([.047,1.23,.131],[.143,1.23,.102],.006,.006,placket,5);
+ }
  for(let k of [-1,1]){
   tube([k*.105,.89,0],[k*.114,.44,.015],.095,.071,pants,7);tube([k*.114,.44,.015],[k*.12,.07,.015],.07,.052,pants,7);ell(k*.12,.065,.09,.072,.052,.13,shoe);
  }
  tube([0,1.36,0],[0,1.48,0],.075,.068,skin,8);
  ell(0,1.60,0,.124,.167,.115,skin,0,12,8);ell(0,1.716,-.023,.13,.079,.12,hairColor,0,10,6);ell(-.07,1.66,-.05,.061,.084,.085,hairColor,0,8,6);
  for(let k of [-1,1]){
-  ell(k*.126,1.60,-.006,.025,.048,.035,skin,0,8,5);ell(k*.047,1.624,.104,.014,.013,.012,rgba(60,64,61),0,8,4);
+  ell(k*.126,1.60,-.006,.025,.048,.035,skin,0,8,5);
+  const blink=clamp((clock%4.8-4.61)*11,0,2);
+  const open=Math.max(.12,Math.abs(1-blink));
+  ell(k*.047,1.624,.104,.014,.013*open,.012,rgba(60,64,61),0,8,4);
+  if(detail){
+   if(open>.7)ell(k*.047-.003,1.628,.116,.004,.004,.003,shirt,0,5,3);
+   tube([k*.021,1.668,.101],[k*.081,1.661,.082],.008,.005,hairColor,5);
+   ell(k*.108,1.67,-.013,.026,.067,.068,rgba(143,135,119),0,8,5);
+   ell(k*.067,1.732,.037,.052,.054,.062,hairColor,0,8,5);
+  }
   let u=k*.047;
   const corners=[[u-.042,1.65,.118],[u+.042,1.65,.118],[u+.042,1.607,.122],[u-.042,1.607,.122]];
   for(let i=0;i<4;i++)tube(corners[i],corners[(i+1)%4],.006,.006,frame,5);
@@ -1029,11 +1097,22 @@ function janneMesh(){
  tube([-.007,1.637,.121],[.007,1.637,.121],.007,.007,frame,5);
  ell(0,1.595,.117,.020,.029,.035,skin,0,8,5);
  tube([-.04,1.548,.104],[0,1.535,.116],.006,.006,rgba(134,78,67),5);tube([0,1.535,.116],[.04,1.548,.104],.006,.006,rgba(134,78,67),5);
- const wave=dist<20,wiggle=wave?sin(natureClock*5)*.11:0;
+ // Let the greeting finish even when the ride is stopped at the stable.
+ const wave=dist<20,wiggle=wave?sin(clock*5)*.082:0;
  for(let k of [-1,1]){
-  let shoulder=[k*.205,1.30,0],elbow=k===1&&wave?[.36,1.39,.015]:[k*.25,1.08,.012],wrist=k===1&&wave?[.42+wiggle,1.68,.04]:[k*.23,.87,.04];
-  tube(shoulder,elbow,.072,.053,shirt,8);tube(elbow,wrist,.055,.039,shirt,8);
-  ell(wrist[0],wrist[1]+(k===1&&wave?.045:-.035),wrist[2],.039,.061,.026,skin,0,8,5);
+  const up=k===1&&wave;
+  const shoulder=[k*.186,1.283,0],elbow=up?[.389,1.392,.015]:[k*.25,1.08,.012],wrist=up?[.425+wiggle,1.652,.04]:[k*.23,.87,.04];
+  ell(...shoulder,.083,.086,.084,shirt,0,9,6);
+  tube(shoulder,elbow,.079,.057,shirt,8);
+  ell(...elbow,.058,.061,.06,shirt,0,8,5);
+  tube(elbow,wrist,.057,.039,shirt,8);
+  const [a,b,c]=wrist,dir=up?1:-1;
+  tube([a,b-.028*dir,c],wrist,.045,.043,placket,8);
+  ell(a,b+.043*dir,c,.043,.063,.029,skin,0,8,5);
+  if(detail){
+   ell(a-k*.037,b+.038*dir,c+.012,.018,.036,.016,skin,0,6,4);
+   if(up)for(let i=-1.5;i<2;i++)tube([a+i*.018,b+.074,c],[a+i*.023,b+.137-.009*Math.abs(i),c],.012,.0095,skin,5);
+  }
  }
  transform=null;
 }
@@ -1111,6 +1190,7 @@ function ridingSurface(x,z){
 function horse(){sportHorse()}
 const hoofUniform=gl.getUniformLocation(prog,'hoofCenters[0]');
 const liftUniform=gl.getUniformLocation(prog,'liftOff');
+const stableHostUniform=gl.getUniformLocation(prog,'stableHost');
 const hoofNames=['foreLHoof','foreRHoof','hindLHoof','hindRHoof'];
 const hoofCenters=new Float32Array(12);
 function prepareHorse(){
@@ -2009,8 +2089,8 @@ function render(now){
  janneFocus=!photoMode&&state.started&&now<janneLookUntil&&(state.speed<.45||state.dismounted||state.paused)&&Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<18;
  if(janneFocus){
    // Cut to a clear ground-level view of the greeter, not through the horse's ears.
-   let cx=JANNE.x-4.1,cz=JANNE.z+.25;
-   eye=[cx,height(cx,cz)+1.75,cz];
+   let cx=JANNE.x-3.25,cz=JANNE.z+1.96;
+   eye=[cx,height(cx,cz)+1.34,cz];
    target=[JANNE.x,height(JANNE.x,JANNE.z)+(canvas.clientHeight<410?1.54:.98),JANNE.z];
  }
  paintSky(eye,target,portrait);if(software){softRender(eye,target)}else{gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);const vp=matMul(perspective((portrait?70:60)*PI/180,canvas.width/canvas.height,.075,360),look(eye,target));setFrustum(vp);gl.uniformMatrix4fv(loc.vp,false,vp);gl.uniform3fv(loc.eye,eye);gl.uniform3fv(loc.fogColor,atmosphere.fog);gl.uniform3fv(loc.lightColor,atmosphere.light);gl.uniform1f(loc.waterTime,natureClock);gl.uniform3fv(loc.skyTop,atmosphere.top);gl.uniform3fv(loc.skyHorizon,atmosphere.horizon);gl.uniform3fv(loc.sunDir,atmosphere.sun);gl.uniform3fv(loc.moonDir,atmosphere.moon);gl.uniform1f(loc.nightAmount,atmosphere.night);gl.uniform1f(loc.rainStrength,rainAmount);gl.uniform1f(loc.groundWet,atmosphere.wet);
@@ -2028,6 +2108,7 @@ gl.uniform1f(loc.rainFront,atmosphere.front);
 gl.uniform1f(loc.lampPower,yardPower());
 gl.uniform1f(loc.lunarPower,atmosphere.moonlight);
 gl.uniform2f(loc.riderXZ,state.x,state.z);
+gl.uniform2f(stableHostUniform,JANNE.x,JANNE.z);
 const riderMesh=prepareHorse();
 drawLandscape(eye,target);
 meadow(eye,target);
