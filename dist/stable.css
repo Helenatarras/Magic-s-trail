@@ -1,0 +1,34 @@
+#game.atHorse :is(.map,.course-hud,#home,#menu,#janneTag,#janneGreeting),#game.inBox #rainEffect,
+#game.walking :is(.jump,.gaits,.keyboard),#game.brushing #dismountedPanel,
+#dismountedPanel [hidden],#game.atHorse:not(.walking) #hint{display:none!important}
+#game #dismountedPanel:not(.hidden){
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;
+ left:auto;right:14px;transform:none;width:min(330px,34vw);gap:7px;padding:14px;
+ max-height:calc(100dvh - 94px);background:linear-gradient(145deg,#193c32f7,#102c26fa);
+ border:1px solid #e6c89165;box-shadow:0 10px 38px #091c184d;touch-action:pan-y
+}
+#dismountedPanel>div,#dismountedPanel p,#dismountedPanel #mountAgain{grid-column:1/-1}
+#stableTitle{font:600 24px Georgia,serif;color:#fbe2ae}
+#dismountedPanel :is(button,select),#walkTools button,#finishBrush{
+ min-height:42px;width:100%;margin:0;padding:7px;font:600 13px system-ui;border-radius:10px;
+ background:#ffffff12;color:#fff4db;border:1px solid #fff2
+}
+#dismountedPanel :is(#lead,#enterBox,#mountAgain,#tack:hover),#walkTools button,#finishBrush{background:#f6d69d;color:#19352b}
+#dismountedPanel select{background:#24483d}
+#locker,#supplies{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+#locker label,.stable-horse-label{font-size:12px;color:#eddfbc}
+#supplies{grid-template-columns:repeat(3,1fr)}
+#dismountedPanel:has(#locker:not([hidden]))>:is(button:not(#tack),label,select,#supplies){display:none}
+#walkTools:not([hidden]){position:absolute;bottom:30px;right:16px;z-index:6;display:grid;gap:8px}
+#walkTools button{min-width:120px}
+#brushPad:not([hidden]){position:absolute;inset:0;z-index:12;touch-action:none;cursor:grab}
+#brushHint,#finishBrush{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;width:auto;padding:12px 18px;bottom:6%;border-radius:16px}
+#brushHint{top:5%;bottom:auto;background:#17352bee;font-size:14px}
+#brushPad i{position:absolute;pointer-events:none;width:50px;height:26px;border-radius:45%;background:#c4844b;border:4px solid #804827;box-shadow:0 6px #ead5ac;transform:translate(-50%,-50%) rotate(-24deg)}
+@media(orientation:portrait){
+ #game #dismountedPanel:not(.hidden){width:min(440px,96vw);right:50%;transform:translateX(50%);max-height:43dvh;bottom:max(8px,env(safe-area-inset-bottom));padding:10px}
+}
+@media(orientation:landscape) and (max-height:540px){
+ #game #dismountedPanel:not(.hidden){max-height:95dvh;bottom:2.5dvh;right:6px;min-width:215px;padding:8px}
+ #game.atHorse:not(.walking) header{display:none}
+}
