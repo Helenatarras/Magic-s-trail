@@ -1,0 +1,20 @@
+body.talking #game > :is(header,section,aside,div,footer){visibility:hidden}
+#chat{box-sizing:border-box;position:fixed;inset:auto 0 max(8px,env(safe-area-inset-bottom));margin:auto;width:min(96vw,480px);max-width:96vw;max-height:80dvh;padding:14px;color:#fff8e6;background:#172d24f7;border:1px solid #e6d7ac66;border-radius:20px;overflow:auto;touch-action:pan-y}
+#chat::backdrop{background:linear-gradient(transparent 40%,#10211766)}
+#chat .chatRow,#chatChoices{display:flex;align-items:center;gap:6px}
+#chatTitle{margin-right:auto;font-size:20px}
+#chat button,#chatText{font:inherit;font-size:14px;min-height:42px;border-radius:12px;padding:7px 10px}
+#chat button{background:#324c3e;color:inherit;border:1px solid #ffffff36}
+#chat button[hidden]{display:none}
+#chat button:hover,#chat button[type=submit],#game #talkHere{background:#ecd3a2;color:#1b332a}
+#chatText{min-width:0;flex:1;background:#fffcf4;color:#172d24;border:none;font-size:16px;user-select:text;-webkit-user-select:text}
+#chatLog{height:clamp(74px,14dvh,125px);overflow:auto;margin:8px 0;touch-action:pan-y}
+#chatLog p{margin:4px 0;font-size:16px;line-height:1.35}
+#chatLog p:nth-last-child(n+2){color:#c1ceba;font-size:14px}
+#chatChoices{flex-wrap:wrap;margin-bottom:10px}
+#chatChoices button{text-align:left;flex:auto;color:#f8dfaf}
+#chatInfo:not(:empty){display:block;margin-top:8px;color:#e3ddca}
+@media(orientation:landscape) and (max-height:530px){
+ #chat{inset:0 6px 0 auto;width:48vw;max-height:96dvh;padding:8px}
+ #chatChoices{max-height:100px;overflow:auto;touch-action:pan-y}
+}

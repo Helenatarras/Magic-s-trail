@@ -1655,6 +1655,7 @@ function refreshRouteVisual(force=false){
 function renderJanneUI(eye,target){
  const tag=$('#janneTag'),panel=$('#janneGreeting'),near=state.started&&Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<20;
  const finishOpen=!$('#finished').classList.contains('hidden'),pauseOpen=!$('#paused').classList.contains('hidden');
+ $('#talkHere').classList.toggle('hidden',!state.started||Math.hypot(state.x-JANNE.x,state.z-JANNE.z)>40||state.dismounted||state.gait>0||state.speed>.4||!!jumpPlan||state.air>.05||finishOpen||pauseOpen);
  panel.classList.toggle('hidden',!near||!welcomed||state.dismounted||state.gait>0||state.speed>.45||finishOpen||pauseOpen);
  if(!panel.classList.contains('hidden')){
    const label=janneFocus?'Till hästen':'Titta på Janne';
@@ -2179,7 +2180,7 @@ function render(now){
    }
  }else cameraArm=1;
  if(!careView)eye[1]=Math.max(eye[1],height(eye[0],eye[2])+1.5);
- janneFocus=!photoMode&&state.started&&now<janneLookUntil&&(state.speed<.45||state.dismounted||state.paused)&&Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<18;
+ janneFocus=!photoMode&&state.started&&now<janneLookUntil&&(state.speed<.45||state.dismounted||state.paused)&&($('#chat').open||Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<18);
  if(janneFocus){
    // Cut to a clear ground-level view of the greeter, not through the horse's ears.
    let cx=JANNE.x-3.25,cz=JANNE.z+1.96;
@@ -2244,6 +2245,7 @@ let janneVoiceData='',janneAudioUnlocked=false,janneAudioRequest=0;
 try{janneVoiceData=localStorage.getItem(JANNE_VOICE_KEY)||''}catch(_){}
 function showJanneAudioStatus(message){
  $('#janneAudioStatus').textContent=message;
+ if($('#chat').open)$('#chatInfo').textContent=message;
  if(state.dismounted&&message)$('#stableActionStatus').textContent=message;
  if(message&&$('#paused').classList.contains('hidden')===false)$('#janneVoiceStatus').textContent=message;
 }
@@ -2334,17 +2336,19 @@ function chatGroup(){
  if(atmosphere.night>.55)groups.push('night','night');
  return groups[Math.floor(Math.random()*groups.length)];
 }
-function speakJanne(gesture=false,group=''){
+function speakJanne(gesture=false,group='',reply=null){
  showJanneAudioStatus('');
- const own=!!janneVoiceData&&(!group||group==='home'||group==='win'||group==='preview');
+ const own=!reply&&!!janneVoiceData&&(!group||group==='home'||group==='win'||group==='preview');
  if(group==='preview')group=chatGroup();
- if(own)janneLine=null;
+ if(reply)janneLine=reply;
+ else if(own)janneLine=null;
  else if(group||!janneLine)janneLine=nextJanne(group||'home');
  const caption=own?'Janne · Egen hälsning':'Janne: '+janneLine.text;
  $('#janneGreeting p').textContent=caption;
  if(state.dismounted)$('#stableActionStatus').textContent=caption;
  else if(!$('#paused').classList.contains('hidden'))$('#janneVoiceStatus').textContent=caption;
  else if(group==='home'||group==='win')notice(caption);
+ if(!soundOn&&reply&&!gesture)return;
  if(!soundOn){if(!gesture){showJanneAudioStatus('Ljudet är av. Tryck Lyssna igen.');return}setSound(true)}
  const request=++janneAudioRequest;
  nativeJanne.pause();nativeJanne.muted=false;
@@ -2393,7 +2397,7 @@ $('#janneVoiceRemove').onclick=()=>{nativeJanne.pause();janneVoiceData='';janneA
 $('#janneVoiceTest').onclick=()=>speakJanne(true,'preview');
 $('#janneReplay').onclick=()=>speakJanne(true);
 $('#janneLook').onclick=()=>{if(janneFocus){janneLookUntil=0;camX=null}else lookAtJanne()};
-$('#stableJanne').onclick=()=>{lookAtJanne();speakJanne(true,chatGroup())};
+
 $('#finishJanne').onclick=()=>{leaveFinish();lookAtJanne();speakJanne(true,'win')};
 const previewPlayer=$('#soundPreview'),previewNames={walk:'Skritt',trot:'Trav',canter:'Galopp',forest:'Skog och fåglar – dag',night:'Skog – natt',leaves:'Vind och löv',rain:'Lätt regn',heavy:'Kraftigt regn',thunder:'Åska',land:'Landning',horse1:'Frustning',horse2:'Hästens andning',horse3:'Gnägga'};
 let previewActive=false,previewTimer=null,previewRequest=0;
