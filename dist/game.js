@@ -1724,7 +1724,7 @@ function guidedPlan(dt,steer){
  if(Math.abs(delta)>1.05)cap=Math.min(cap,1.3);
  let speed=Math.min(state.speed,cap),next=advanceTrail(current,speed*dt,steer);
  let side=(state.x-current.x)*current.tz-(state.z-current.z)*current.tx;
- let goal=steer*.52,nextSide=mix(side,goal,1-Math.exp(-dt*5.5));
+ let goal=steer*.38,nextSide=mix(side,goal,1-Math.exp(-dt*3.8));
  let turn=clamp(delta*1.9+signedCurve*1.8+steer*.13,-1,1);
  // Smoothly anticipate changes of tangent. Controlled flex begins before the
  // curve and relaxes gradually after it, rather than snapping to each segment.
@@ -1743,6 +1743,28 @@ function refreshNatureCue(){
 }
 function refreshTrailUI(){let p=nearestTrail(state.x,state.z);let lost=!p||p.d>p.seg.path.w/2+2.7;$('#findTrail').classList.toggle('hidden',!guideOn||!lost||!!(freeRide&&excursionGoal));$('#trailToggle').textContent=guideOn?'Stighjälp på':'Stighjälp av';$('#trailToggle').setAttribute('aria-pressed',String(guideOn));$('#trailTogglePause').textContent=guideOn?'Stighjälp på':'Stighjälp av';$('#trailTogglePause').setAttribute('aria-pressed',String(guideOn))}
 function findTrail(){routeVisualAt=-Infinity;let p=nearestTrail(state.x,state.z,true,state.heading);if(!p)return;if(fenceCrossing(state.x,state.z,p.x,p.z)){showHint('Rid genom en öppning innan du väljer stigen',3200);return false}state.x=p.x;state.z=p.z;state.speed=0;state.air=0;state.bend=0;state.roll=0;state.turnRate=0;jumpTime=-1;pendingJump=null;jumpRun=null;jumpPlan=null;let t=p.seg.tx*sin(state.heading)+p.seg.tz*cos(state.heading)>=0?1:-1;state.heading=Math.atan2(p.seg.tx*t,p.seg.tz*t);camX=null;trailChoice=p.seg.path;trailDir=t;trailSwitchAt=-Infinity;selectGait(0);refreshTrailUI();showHint('Tillbaka på stigen')}
+// Build pressure gradually, but let go promptly. Integrate the rate over
+// the whole step so short corrections feel the same at different frame rates.
+function steerHorse(input,dt){
+ const limit=mix(.96,.57,clamp(state.speed/gaitSpeed[3],0,1));
+ const target=input*limit*(state.air>.15?.37:1);
+ let rate=state.turnRate;
+ // On reversal, unwind the old turn first. Split at zero even if it
+ // falls between frames, then ease into the new direction as usual.
+ if(rate*target<0){
+   const stop=Math.log1p(Math.abs(rate/target))/10;
+   const brake=Math.min(dt,stop);
+   const change=(target-rate)*(1-Math.exp(-brake*10));
+   state.heading+=target*brake-change/10;
+   rate=brake===stop?0:rate+change;
+   dt-=brake;
+ }
+ const easing=Math.abs(target)<Math.abs(rate)?17:3.2;
+ const change=(target-rate)*(1-Math.exp(-dt*easing));
+ state.heading+=target*dt-change/easing;
+ state.turnRate=rate+change;
+ if(!target&&Math.abs(state.turnRate)<.0001)state.turnRate=0;
+}
 function update(dt){
  if(!state.started||state.paused||mapOpen)return;
  if(!freeRide&&!state.finished&&(state.speed>.1||jumpPlan))elapsed+=dt;
@@ -1753,14 +1775,15 @@ function update(dt){
  let turn=clamp((left?1:0)-(right?1:0)-joyX,-1,1);
  if(Math.abs(turn)>.6&&pendingJump){pendingJump=null;timingId=null}
  const gradeFactor=1-clamp(incline(state.x,state.z,state.heading,3)*.65,-.07,.15);
- state.speed=mix(state.speed,gaitSpeed[state.gait]*gradeFactor,Math.min(1,dt*(guideOn?2.7:state.gait?4.7:9)));state.speed=yieldForEncounters(state.speed);
+ const paceResponse=state.gait===0?10:guideOn?2.7:3.5;
+ state.speed=mix(state.speed,gaitSpeed[state.gait]*gradeFactor,1-Math.exp(-dt*paceResponse));state.speed=yieldForEncounters(state.speed);
  let plan=guidedPlan(dt,turn);
  if(plan){turn=plan.turn;state.speed=plan.speed;}
  let targetBend=clamp(turn,-1,1),lean=targetBend*(.028+.095*clamp(state.speed/8.5,0,1));
  if(jumpTime>=0){targetBend*=.28;lean*=.3}
  state.bend=mix(state.bend,targetBend,1-Math.exp(-dt*4.8));
  state.roll=mix(state.roll,lean,1-Math.exp(-dt*4.4));
- if(plan){state.heading=plan.heading;state.turnRate=0}else{let wantedRate=state.bend*(state.speed>5?.85:state.speed>1?1.05:1.2)*(state.air>.15?.37:1);state.turnRate=mix(state.turnRate,wantedRate,1-Math.exp(-dt*2.7));state.heading+=state.turnRate*dt}
+ if(plan){state.heading=plan.heading;state.turnRate=0}else steerHorse(targetBend,dt);
  // As soon as the horse reaches the obstacle's safe takeoff line, either honour
  // the queued command or quietly halt. No ground-level clipping through logs.
  const next=aheadObstacle(20,true);
@@ -2125,7 +2148,8 @@ function render(now){
    nextMobileFrame+=interval;
  }
  let dt=clamp((now-last)/1000,0,.16);last=now;
- for(let remaining=dt;remaining>0;remaining-=1/30)update(Math.min(remaining,1/30));syncHoofMedia();resize();let y=ridingSurface(state.x,state.z)+state.air,h=state.heading,delta=Math.atan2(sin(h-camHeading),cos(h-camHeading));camHeading+=delta*(1-Math.exp(-dt*3.2));if(!orbitDrag)orbit*=Math.exp(-dt*4);
+ for(let remaining=dt;remaining>0;remaining-=1/30)update(Math.min(remaining,1/30));syncHoofMedia();resize();let y=ridingSurface(state.x,state.z)+state.air,h=state.heading,delta=Math.atan2(sin(h-camHeading),cos(h-camHeading));
+ camHeading+=delta*(1-Math.exp(-dt*(state.first?9:5.8)));if(!orbitDrag)orbit*=Math.exp(-dt*4);
  const cameraYaw=camHeading+(state.first?0:orbit);
  let f=[sin(cameraYaw),0,cos(cameraYaw)],side=[cos(cameraYaw),0,-sin(cameraYaw)],portrait=canvas.clientWidth<canvas.clientHeight,eye,target;
  if(state.dismounted){let back=portrait?6.0:5.0;eye=[state.x-back,height(state.x-back,state.z-2.3)+1.7,state.z-2.3];target=[state.x,y+1.43,state.z+.05];}
@@ -3073,12 +3097,19 @@ function moveJoystick(e){
  let mag=Math.hypot(dx,dy);if(mag>r){dx*=r/mag;dy*=r/mag}
  joyKnob.style.transform='translate('+dx+'px,'+dy+'px)';
  const x=dx/r,y=-dy/r;
- // A small centre dead zone prevents accidental turns; the rest is analogue.
- joyX=Math.sign(x)*Math.pow(Math.max(0,(Math.abs(x)-.08)/.92),1.55);
+ // Widen the straight corridor during a vertical swipe, without a sudden
+ // steering jump when the thumb moves diagonally out of it.
+ const deadZone=.18+.32*Math.abs(y);
+ joyX=Math.sign(x)*Math.pow(Math.max(0,(Math.abs(x)-deadZone)/(1-deadZone)),1.85);
  // Vertical intent changes the gait. Releasing keeps the chosen gait, so long rides
  // do not require holding the thumb down.
  if(Math.abs(y)>.43&&Math.abs(y)>Math.abs(x)*1.45){
    let g=y<-.43?0:y>.84?3:y>.63?2:1;
+   // Avoid bouncing between gaits if the thumb rests near a boundary.
+   if(g>0&&joyLastGait>0&&Math.abs(g-joyLastGait)===1){
+     const boundary=Math.max(g,joyLastGait)===3?.84:.63;
+     if(Math.abs(y-boundary)<.04)g=joyLastGait;
+   }
    if(g!==joyLastGait){joyLastGait=g;if(g!==state.gait){selectGait(g);resumeGameSound()}}
  }else joyLastGait=null;
 }
