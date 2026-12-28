@@ -35,6 +35,7 @@
   return id==='horse'?'Vad tycker du om '+horseName()+'?':topics[id][0];
  }
  function suggest(ids){
+  const refocus=choices.contains(document.activeElement);
   choices.replaceChildren();
   for(const id of ids){
    const b=document.createElement('button');
@@ -42,6 +43,7 @@
    b.onclick=()=>ask(id,b.textContent);
    choices.append(b);
   }
+  if(refocus)choices.firstElementChild.focus({preventScroll:true});
  }
  function ask(id,text){
   stop();
@@ -130,6 +132,14 @@
   log.replaceChildren();
   input.value='';
  };
+ window.addEventListener('keydown',e=>{
+  if(!box.open)return;
+  if(e.key==='Escape'){
+   e.preventDefault();
+   e.stopImmediatePropagation();
+   box.close();
+  }else if(!box.contains(e.target))e.stopImmediatePropagation();
+ },true);
  for(const event of ['keydown','keyup'])box.addEventListener(event,e=>e.stopPropagation());
  $('#stableJanne').onclick=$('#talkHere').onclick=()=>{
   lookAtJanne();
