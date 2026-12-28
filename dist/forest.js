@@ -60,6 +60,9 @@ uniform float overcast,dawnMist,rainFront,lunarPower;
 uniform vec3 hoofCenters[4];
 uniform float liftOff;
 varying float blade,leaf;
+uniform vec3 mvMid,mvDeep,mvSea,mvLight;
+uniform float mvBlue;
+${medvindArt.water}
 // Keep meadow paint continuous between the blades and the grass below.
 vec3 meadowPaint(vec2 p,float field,float patchTone,float damp,float time){
  float wave=sin(dot(p,vec2(.45,.24))+patchTone*3.-time*1.6);
@@ -260,11 +263,8 @@ void main(){
    }
    vec3 normal=normalize(vec3(-slope.x,1.,-slope.y));
    vec3 viewDir=normalize(eye-pos);
-   float fresnel=pow(1.-clamp(dot(normal,viewDir),0.,1.),3.);
    vec3 reflected=reflect(-viewDir,normal);
-   vec3 sky=mix(skyHorizon,skyTop,smoothstep(-.05,.70,reflected.y));
-   float ripples=sin(a)*.5+sin(b)*.3+sin(c)*.2;
-   float tree=0.;
+   vec4 trees=vec4(0.);
    if(pool){
     vec2 rayXZ=reflected.xz+col.rg*vec2(.30,.22);
     float u=.5+atan(rayXZ.x,rayXZ.y)/6.2831853;
@@ -272,16 +272,9 @@ void main(){
     u=fract(u+(lean-.5)*(.008+.012*rainStrength));
     float v=.12+.78*asin(clamp(reflected.y,-1.,1.));
     vec4 bank=texture2D(treeReflection,vec2(u,(col.b-2.+clamp(v,.01,.99))/poolCount));
-    tree=bank.a*(1.-smoothstep(.76,1.,v));
-    sky=mix(sky,bank.rgb,tree);
+    trees=bank;trees.a=bank.a*(1.-smoothstep(.76,1.,v));
    }
-   float bed=noise(p*1.3);
-   vec3 mud=mix(vec3(.23,.32,.20),vec3(.54,.51,.31),bed);
-   vec3 deep=pool?vec3(.065,.30,.29):vec3(.09,.31,.32);
-   deep=mix(deep,lakeColor,.26);
-   src=mix(deep,mud,shoal*.85)*(.94+.085*ripples);
-   float crest=noise(p*vec2(3.2,8.)+vec2(-t*.46,t*.92))*.72+.28*noise(p*6.-t*.32);
-   src+=vec3(.25,.36,.33)*smoothstep(.74,.92,crest)*(.52+.48*gust)*(1.-shoal);
+   src=pondLight(p,-viewDir,shore,slope,gust,trees);
    float hoofDist=length(p-mount);
    float wake=abs(fract(hoofDist*1.26-clockTime*1.9)-.5);
    src+=vec3(.24)*(1.-smoothstep(.02,.085,wake))*(1.-smoothstep(.7,2.4,hoofDist));
@@ -290,15 +283,7 @@ void main(){
    vec2 jitter=vec2(hash(floor(cell)+3.),hash(floor(cell)-5.))-.5;
    float ring=abs(length(fract(cell)-.5-jitter*.38)-phase*.306);
    src+=vec3(.24,.31,.32)*rainStrength*(1.-phase)*(1.-smoothstep(.01,.055,ring))*(1.-smoothstep(.03,.12,fog));
-   src=mix(src,sky,(.21+.53*fresnel+.13*tree)*(1.-.48*shoal));
-   float sunVisible=(1.-tree)*smoothstep(-.06,.08,sunDir.y)*(1.-nightAmount)*(1.-rainStrength*.78);
-   float shine=pow(max(0.,dot(reflected,normalize(sunDir))),105.);
-   float sheen=pow(max(0.,dot(reflected,normalize(sunDir))),12.);
-   float grain=noise(p*2.0+vec2(t*.22,-t*.12));
-   float glitter=smoothstep(.30,.75,grain*.72+.14+.14*sin(a*2.3));
-   float moonshine=pow(max(0.,dot(reflected,normalize(moonDir))),130.)*lunarPower*(1.-tree);
-   src+=sunVisible*(vec3(1.,.79,.52)*shine*(.20+.50*glitter)+skyHorizon*sheen*.09);
-   src+=vec3(.39,.55,.72)*moonshine*.58;
+
   }
   if(waterMode>.5&&col.b<=1.){
     float grass=noise(pos.xz*1.52)*.64+noise(pos.xz*7.2)*.36;
