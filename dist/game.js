@@ -13,7 +13,16 @@ gl.attachShader(prog,shader(gl.VERTEX_SHADER,forestVertex));
 gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,forestFragment));
 gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));gl.useProgram(prog);
 const loc={p:gl.getAttribLocation(prog,'p'),c:gl.getAttribLocation(prog,'c'),vp:gl.getUniformLocation(prog,'vp'),eye:gl.getUniformLocation(prog,'eye')};gl.enableVertexAttribArray(loc.p);gl.enableVertexAttribArray(loc.c);gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);
-for(const key of ['wind','riderXZ','terrain','wet','clockTime','mount','direction','lettering','fogColor','lightColor','waterMode','waterTime','skyTop','skyHorizon','sunDir','moonDir','nightAmount','rainStrength','groundWet','lakeColor','overcast','windPower','dawnMist','rainFront','lunarPower','lampPower'])loc[key]=gl.getUniformLocation(prog,key);
+for(const key of ['wind','riderXZ','terrain','wet','clockTime','mount','direction','lettering','fogColor','lightColor','waterMode','waterTime','skyTop','skyHorizon','sunDir','moonDir','nightAmount','rainStrength','groundWet','lakeColor','overcast','windPower','dawnMist','rainFront','lunarPower','lampPower','mvMid','mvDeep','mvSea','mvLight','mvBlue'])loc[key]=gl.getUniformLocation(prog,key);
+if(!software){
+ gl.activeTexture(gl.TEXTURE4);
+ gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,256,256,0,gl.RGBA,gl.UNSIGNED_BYTE,medvindArt.strokes());
+ gl.generateMipmap(gl.TEXTURE_2D);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+ gl.uniform1i(gl.getUniformLocation(prog,'seaPaint'),4);
+ gl.activeTexture(gl.TEXTURE0);
+}
 const PI=Math.PI,TAU=2*PI,sin=Math.sin,cos=Math.cos,clamp=(v,a,b)=>Math.max(a,Math.min(v,b)),mix=(a,b,t)=>a+(b-a)*t;
 let seed=5721;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
 const rgba=(r,g,b)=>[r/255,g/255,b/255],col=(c,f)=>c.map(x=>Math.min(1,x*f));
@@ -44,25 +53,40 @@ function tri(a,b,c,base,light=true){
  const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2];
  const vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
  const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
- const inv=1/(Math.hypot(x,y,z)||1);
+ const inv=1/(Math.sqrt(x*x+y*y+z*z)||1);
  const shade=.73+.24*Math.abs(x*inv*.42+y*inv*.84+z*inv*.34);
  const color=[Math.min(1,base[0]*shade),Math.min(1,base[1]*shade),Math.min(1,base[2]*shade)];
  vertex(a,color);vertex(b,color);vertex(c,color)
 }
 function quad(a,b,c,d,base,light=true){tri(a,b,c,base,light);tri(a,c,d,base,light)}
+// Reuse the unit circles for the rider, wildlife and scenery.
+const meshCircles=new Map();
+function meshCircle(n){
+ let ring=meshCircles.get(n);
+ if(!ring){
+   ring=[];
+   for(let i=0;i<=n;i++)ring.push([cos(i*TAU/n),sin(i*TAU/n)]);
+   meshCircles.set(n,ring);
+ }
+ return ring;
+}
 function ell(x,y,z,rx,ry,rz,c,tilt=0,steps=12,rows=7){
  if((software||mobile)&&transform){steps=Math.min(steps,10);rows=Math.min(rows,6)}
- const ct=cos(tilt),st=sin(tilt);
+ const ct=cos(tilt),st=sin(tilt),circle=meshCircle(steps);
  let prev;
  for(let j=0;j<=rows;j++){
    const b=j*PI/rows-PI/2,yy=ry*sin(b),cb=cos(b),ring=[];
    for(let i=0;i<=steps;i++){
-     const a=i*TAU/steps,zz=rz*cb*sin(a);
-     ring.push([x+rx*cb*cos(a),y+yy*ct-zz*st,z+yy*st+zz*ct]);
+     const zz=rz*cb*circle[i][1];
+     ring.push([x+rx*cb*circle[i][0],y+yy*ct-zz*st,z+yy*st+zz*ct]);
    }
    if(prev){
      const shade=col(c,.94+.15*((j-1)/rows));
-     for(let i=0;i<steps;i++)quad(prev[i],prev[i+1],ring[i+1],ring[i],shade);
+     // At either pole one triangle of each quad has zero area.
+     for(let i=0;i<steps;i++){
+       if(j>1)tri(prev[i],prev[i+1],ring[i+1],shade);
+       if(j<rows)tri(prev[i],ring[i+1],ring[i],shade);
+     }
    }
    prev=ring;
  }
@@ -70,9 +94,10 @@ function ell(x,y,z,rx,ry,rz,c,tilt=0,steps=12,rows=7){
 function tube(a,b,r1,r2,c,n=8){
  if(mobile)n=Math.min(n,6);
  const v=norm(sub(b,a)),u=norm(cross(v,Math.abs(v[1])>.86?[1,0,0]:[0,1,0])),w=cross(v,u);
+ const circle=meshCircle(n);
  let prevA,prevB;
  for(let i=0;i<=n;i++){
-   const ca=cos(i*TAU/n),sa=sin(i*TAU/n);
+   const ca=circle[i][0],sa=circle[i][1];
    const x=u[0]*ca+w[0]*sa,y=u[1]*ca+w[1]*sa,z=u[2]*ca+w[2]*sa;
    const pa=[a[0]+x*r1,a[1]+y*r1,a[2]+z*r1],pb=[b[0]+x*r2,b[1]+y*r2,b[2]+z*r2];
    if(i){
@@ -602,8 +627,9 @@ for(let [x,z,w,d] of [[-7,8.8,4,.42],[-12,2,2.4,.85]]){let y=height(x,z);scenery
  let p=[x,y+3.1,z];for(let [a,b] of [[[-2.2,-1.8],[2.2,-1.8]],[[2.2,-1.8],[2.2,1.8]],[[2.2,1.8],[-2.2,1.8]],[[-2.2,1.8],[-2.2,-1.8]]])sceneryFace([[x+a[0],y+2.45,z+a[1]],[x+b[0],y+2.45,z+b[1]],p],cloth);
  for(let i=0;i<7;i++)sceneryBox(-29,y+.13,-18+i*.27,2,.08,.23,gardenWood);
 }
+decorateYard();
 // Small natural wooden finish flags by the stable entrance.
-for(let [x,z] of [[-2.25,10],[-.65,7]]){let y=height(x,z);sceneryBox(x,y,z,.095,2.1,.095,rgba(101,77,51));for(let i=0;i<3;i++)for(let j=0;j<2;j++){let a=x+i*.22,b=y+1.6+j*.22;sceneryFace([[a,b,z],[a+.22,b,z],[a+.22,b+.22,z],[a,b+.22,z]],(i+j)%2?rgba(55,78,43):rgba(240,219,168))}}
+for(let [x,z] of [[1.65,10.8],[1.65,7.2]]){let y=height(x,z);sceneryBox(x,y,z,.095,2.1,.095,rgba(101,77,51));for(let i=0;i<3;i++)for(let j=0;j<2;j++){let a=x+i*.22,b=y+1.6+j*.22;sceneryFace([[a,b,z],[a+.22,b,z],[a+.22,b+.22,z],[a,b+.22,z]],(i+j)%2?rgba(55,78,43):rgba(240,219,168))}}
 for(let [x,z] of [[69,48],[117,89],[145,-67],[-94,48],[-174,-110],[202,163]]){let y=height(x,z),wood=rgba(103,86,59);scenicCentres.push({x,z});for(let a of [-1,1])for(let b of [-1,1])sceneryBox(x+a*.8,y,z+b*.8,.16,3.8,.16,wood);sceneryBox(x,y+3.6,z,2.1,.17,2.1,wood);for(let a of [-1,1]){sceneryBox(x+a*.99,y+3.78,z,.12,.87,2.1,wood);sceneryBox(x+a*.99,y+4.4,z,.12,1.1,.12,wood)}sceneryBox(x,y+3.78,z+.99,2.1,.87,.12,wood);sceneryBox(x,y+5.45,z,2.45,.14,2.40,rgba(74,76,61));for(let a of [-1,1])sceneryBox(x+a*.31,y,z-1.10,.11,3.65,.11,wood);for(let h=.32;h<3.6;h+=.38)sceneryBox(x,y+h,z-1.10,.72,.10,.10,wood)}
 house(-90,64,5,4,2.4,rgba(142,70,53),rgba(70,80,74),0);house(108,96,6,5,2.8,rgba(142,70,53),rgba(80,82,72),0);house(-160,-102,6,5,2.8,rgba(155,122,78),rgba(78,75,60),0);
 const obstacleKinds={
@@ -875,9 +901,12 @@ function stepFauna(a,dt,anticipate){
  const p=a.pose,dx=p.x-state.x,dz=p.z-state.z,d=dx*dx+dz*dz;
  if(d>116*116)return;
  const ax=p.x-anticipate[0],az=p.z-anticipate[1];
+ // Vary flight duration with riding speed. Keep the full
+ // avoidance distance at speed, including the predicted riding line.
+ const alarm=clamp(Math.abs(state.speed)/5,0,1);
  const scared=d<(a.trailHome?36:81)||ax*ax+az*az<(a.trailHome?31:95);
  if(scared){
-   p.goal=Math.atan2(ax,az);p.until=natureClock+1.4;p.run=true;
+   p.goal=Math.atan2(ax,az);p.until=natureClock+1.15+.65*alarm+.22*sin(a.phase);p.run=true;
  }else if(natureClock>p.until){
    p.run=false;
    const home=Math.hypot(a.x-p.x,a.z-p.z);
@@ -918,20 +947,48 @@ function pawPair(p,side,front,w,l,h,r,fur,dark,X=0,Z=0){
  const lift=Math.min(.25,h*.25)*sin(PI*swing)*weight;
  const hip=[X+side*w,h,Z+front*l],ankle=[hip[0],r*.62+lift,hip[2]+slide];
  const knee=hinge(hip,ankle,h*.54,h*.48,front);
+ // A standing hoofed animal carries its weight on nearly straight forelegs.
+ if(front>0&&(p.a.type==='deer'||p.a.type==='moose')){
+   knee[2]=mix(hip[2]+.018,knee[2],weight);
+ }
  tube(hip,knee,r,r*.62,fur,6);tube(knee,ankle,r*.61,r*.43,dark,5);
  ell(ankle[0],ankle[1],ankle[2]+r*.24,r*.75,r*.58,r,dark,0,6,3);
 }
+const fullEll=ell,fullTube=tube;
 function animalMesh(p){
  let {a,x,z,y,h,moving}=p,cp=cos(h),sp=sin(h);
  let scale=a.scale||1;
+ const distance=Math.hypot(x-state.x,z-state.z)/scale;
+ const near=photoMode||distance<(a.type==='moose'?29:19);
+ const far=!near&&distance>39;
+ const ell=near?fullEll:(x,y,z,w,h,l,c,t)=>fullEll(x,y,z,w,h,l,c,t,far?5:7,far?3:4);
+ const tube=near?fullTube:(a,b,r,s,c)=>fullTube(a,b,r,s,c,4);
+ const idle=1-p.weight,offset={moose:.54,deer:.22,fox:.21,boar:.42,hare:.08}[a.type];
+ const watch=idle*clamp((18-distance)/7,0,1);
+ const look=clamp(headingDiff(Math.atan2(state.x-x,state.z-z),h),-.72,.72);
+ const sway=.062*sin(natureClock*1.6+a.phase)*idle+watch*look*.18;
+ const nod=.036*sin(moving*2)*p.weight-.14*(idle-watch)*(1+sin(natureClock+a.phase))*(a.type==='moose'||a.type==='deer'?1:.14);
  transform=q=>{
-   let [u,v,w]=q;
-   const head=clamp((w-({moose:.54,deer:.22,fox:.21,boar:.42,hare:.08}[a.type]))*3,0,1);
-   const idle=1-p.weight;
-   u+=.062*sin(natureClock*1.6+a.phase)*head*idle;
-   v+=head*(.036*sin(moving*2)*p.weight-.14*idle*(1+sin(natureClock+a.phase))*(a.type==='moose'||a.type==='deer'?1:.14));
+   let u=q[0],v=q[1],w=q[2];
+   const head=clamp((w-offset)*3,0,1);
+   u+=sway*head;v+=nod*head;
    return [x+(u*cp+w*sp)*scale,y+v*scale,z+(-u*sp+w*cp)*scale];
  };
+ function animalLegs(side,w,l,height,r,fur,dark){
+   for(let f of [-1,1]){
+     if(near)pawPair(p,side,f,w,l,height,r,fur,dark);
+     else {
+       const step=side*f*sin(moving)*p.weight;
+       tube([side*w,height,f*l],[side*w,.01+Math.max(0,step)*height*.16,f*l+step*height*.22],r,r*.48,dark);
+     }
+   }
+ }
+ const ink=rgba(36,28,25),ivory=rgba(246,231,201);
+ function eye(s,x,y,z,r){
+   if(!near)return;
+   ell(s*x,y,z,r,r*.95,r*1.12,ink,0,7,4);
+   ell(s*(x+r*.82),y+r*.4,z+r*.28,r*.23,r*.22,r*.22,ivory,0,4,3);
+ }
  if(a.type==='moose'){
    // Tall shoulders, humped back, long legs, broad muzzle and palmated antlers.
    let fur=rgba(90,73,55),shoulder=rgba(76,60,45),legs=rgba(128,115,91),dark=rgba(58,46,36),antler=rgba(179,154,112);
@@ -940,7 +997,11 @@ function animalMesh(p){
    ell(0,1.99,1.40,.23,.19,.31,dark,.15,9,5);ell(0,1.72,.87,.10,.25,.10,dark,.12,7,4);
    ell(0,1.60,-1.03,.10,.11,.08,dark,0,6,4);
    for(let side of [-1,1]){
-     ell(side*.216,2.20,1.16,.031,.033,.026,dark,0,6,3);
+     eye(side,.216,2.20,1.16,.033);
+     if(near){
+       ell(side*.155,2.025,1.61,.045,.032,.055,ink,.2,6,3);
+       ell(side*.26,1.47,-.61,.18,.38,.27,fur,.18,8,5);
+     }
      tube([side*.13,2.24,.84],[side*.49,2.50,.75],.096,.021,fur,6);
      if(a.antlers){
        let root=[side*.19,2.29,.95],branch=[side*.45,2.59,.77],palm=[side*.73,2.83,.77];
@@ -949,9 +1010,7 @@ function animalMesh(p){
        ell(side*.74,2.80,.74,.28,.105,.27,antler,0,8,4);
        for(let j=0;j<4;j++){let base=[side*(.56+j*.13),2.82,.74+(j%2?.13:-.13)],tip=[side*(.62+j*.17),3.10+.09*sin(j*1.6),.74+(j%2?.20:-.20)];tube(base,tip,.05,.011,antler,5)}
      }
-     for(let front of [-1,1]){
-       pawPair(p,side,front,.25,.59,1.58,.116,fur,legs);
-     }
+     animalLegs(side,.25,.59,1.58,.116,fur,legs);
    }
  } else if(a.type==='boar'){
    // Low dark body, bristly shoulder ridge, pointed snout and small tusks.
@@ -961,24 +1020,91 @@ function animalMesh(p){
    ell(0,.46+dip,.68,.26,.27,.39,fur,.28,9,5);ell(0,.26+dip,.98,.15,.13,.25,snout,.30,8,4);ell(0,.22+dip,1.16,.14,.10,.05,dark,0,7,4);
    tube([0,.66,-.71],[.09,.83,-.93],.035,.010,dark,5);
    for(let side of [-1,1]){
-     tube([side*.18,.73,.60],[side*.28,1.00,.47],.112,.014,fur,6);ell(side*.236,.52+dip,.79,.026,.025,.025,dark,0,6,3);
+     tube([side*.18,.73,.60],[side*.28,1.00,.47],.112,.014,fur,6);
+     eye(side,.236,.52+dip,.79,.027);
+     if(near){
+       ell(side*.052,.23+dip,1.203,.024,.036,.014,ink,0,6,3);
+       ell(side*.21,.48,-.44,.14,.26,.23,fur,-.2,8,4);
+     }
      if(!young)tube([side*.13,.20+dip,.89],[side*.22,.39+dip,1.01],.035,.008,rgba(218,203,166),5);
-     for(let f of [-1,1])pawPair(p,side,f,.21,.43,.48,.082,fur,dark);
+     animalLegs(side,.21,.43,.48,.082,fur,dark);
    }
    if(young){for(let side of [-1,1])for(let i=0;i<3;i++){let yy=.61+i*.12,xx=side*(.33-i*.045);tube([xx,yy,-.55],[xx,yy,.26],.027,.023,rgba(215,175,105),5)}}
-   else for(let j=0;j<7;j++){let zz=-.28+j*.12;tri([-.07,.97,zz-.07],[.07,.97,zz-.07],[0,1.13+.08*sin(j*.7),zz+.04],dark,false)}
+   else for(let j=0;j<9;j++){
+     const zz=-.34+j*.094,top=1.02+.14*j/8;
+     const tip=[0,top,zz-.065],root=[0,.94,zz+.09];
+     for(const side of [-1,1])tri([side*.09,.95,zz-.04],root,tip,dark);
+   }
  } else if(a.type==='deer'){
-   let fur=rgba(151,111,65),dark=rgba(89,66,43),cream=rgba(220,205,172);
-   ell(0,.84,-.03,.22,.24,.53,fur,0,10,5);ell(0,.83,-.42,.23,.23,.24,fur,0,9,5);ell(0,1.08,.35,.15,.36,.19,col(fur,1.05),.4,8,5);ell(0,1.42,.54,.12,.15,.25,fur,-.12,8,5);ell(0,1.35,.73,.11,.08,.08,dark,0,7,4);ell(0,.87,-.59,.13,.11,.05,cream,0,7,4);
-   for(let s of [-1,1]){ell(s*.105,1.45,.62,.021,.024,.021,dark,0,6,3);tube([s*.07,1.5,.42],[s*.21,1.73,.39],.066,.015,fur,6);for(let f of [-1,1])pawPair(p,s,f,.15,.34,.8,.065,fur,dark)}
+   const fur=rgba(177,111,60),dark=rgba(81,55,40),cream=rgba(237,219,182);
+   ell(0,.84,-.03,.22,.24,.53,fur,0,10,5);
+   ell(0,.84,-.41,.23,.25,.24,fur,0,9,5);
+   ell(0,1.08,.35,.15,.37,.18,fur,.4,8,5);
+   ell(0,1.42,.54,.127,.146,.19,fur,.16,9,5);
+   tube([0,1.41,.61],[0,1.35,.79],.105,.056,fur,8);
+   ell(0,1.35,.79,.063,.043,.045,ink,0,7,4);
+   ell(0,.87,-.604,.156,.157,.068,cream,0,8,5);
+   if(near){
+     ell(0,1.14,.508,.096,.21,.046,cream,.41,8,4);
+     ell(0,1.321,.698,.064,.033,.098,cream,.16,7,4);
+   }
+   for(let s of [-1,1]){
+     eye(s,.112,1.454,.618,.024);
+     const ear=[s*(.22+.023*sin(natureClock*3+s)),1.738,.38];
+     const mid=[s*.157,1.615,.442];
+     tube([s*.066,1.49,.47],mid,.037,.066,fur,7);
+     tube(mid,ear,.066,.004,dark,7);
+     if(near){
+       tri([s*.094,1.54,.51],[s*.213,1.62,.48],[s*.205,1.707,.417],cream,false);
+       ell(s*.133,.73,-.37,.104,.235,.172,fur,-.2,8,5);
+       ell(s*.132,.759,.307,.093,.212,.127,fur,.19,8,5);
+     }
+     animalLegs(s,.15,.34,.8,.065,fur,dark);
+   }
  } else if(a.type==='fox'){
-   let red=rgba(181,83,40),dark=rgba(60,47,38),cream=rgba(229,212,182);
-   ell(0,.37,0,.14,.18,.36,red,0,10,6);ell(0,.44,.28,.14,.16,.17,red,0,9,5);ell(0,.47,.43,.09,.08,.16,red,.10,7,4);ell(0,.45,.56,.05,.04,.055,dark,0,6,4);ell(0,.36,.35,.10,.08,.15,cream,0,7,4);
-   ell(.04+.07*sin(moving),.32,-.53,.145,.122,.31,red,-.18,9,5);ell(.05+.13*sin(moving),.29,-.77,.10,.09,.13,cream,-.18,7,4);
-   for(let side of [-1,1]){tube([side*.09,.53,.27],[side*.12,.72,.24],.077,.009,red,5);ell(side*.103,.49,.39,.023,.02,.023,dark,0,6,3);for(let f of [-1,1])pawPair(p,side,f,.105,.22,.32,.05,red,dark)}
+   const red=rgba(207,89,34),dark=rgba(55,39,34),cream=rgba(248,227,191);
+   ell(0,.38,0,.142,.16,.37,red,0,10,6);
+   ell(0,.47,.262,.154,.185,.168,red,.25,9,5);
+   ell(0,.553,.372,.138,.133,.146,red,0,9,5);
+   tube([0,.535,.431],[0,.49,.611],.087,.031,red,7);
+   ell(0,.495,.607,.038,.03,.034,ink,0,6,4);
+   ell(0,.407,.38,.102,.136,.065,cream,.18,8,5);
+   const wave=.093*sin(moving)+idle*.062*sin(natureClock*1.7+a.phase);
+   const brush=[wave,.257,-.59],end=[wave*1.7,.225,-.806];
+   tube([0,.401,-.267],brush,.057,.127,red,9);
+   tube(brush,end,.127,.079,red,9);
+   tube(end,[wave*2,.261,-.978],.079,.004,cream,9);
+   for(let s of [-1,1]){
+     tube([s*.085,.61,.337],[s*.128,.795,.30],.08,.004,dark,6);
+     eye(s,.105,.569,.46,.021);
+     if(near){
+       tri([s*.038,.64,.405],[s*.149,.638,.382],[s*.123,.765,.326],red,false);
+       ell(s*.083,.489,.414,.069,.056,.104,cream,.27,7,4);
+       ell(s*.086,.322,-.206,.073,.139,.118,red,-.18,7,4);
+     }
+     animalLegs(s,.095,.216,.32,.048,red,dark);
+   }
  } else {
-   let fur=rgba(126,114,87),light=rgba(204,190,154),dark=rgba(49,44,36);
-   ell(0,.21,-.03,.13,.15,.20,fur,0,8,5);ell(0,.28,.12,.102,.105,.115,fur,0,8,5);ell(0,.17,-.23,.07,.07,.055,light,0,7,4);for(let side of [-1,1]){tube([side*.048,.34,.105],[side*.065,.56,.04],.035,.013,fur,6);ell(side*.092,.31,.16,.018,.018,.018,dark,0,6,4);for(let f of [-1,1])pawPair(p,side,f,.083,.094,.18,.043,fur,dark)}
+   const fur=rgba(152,120,83),light=rgba(231,213,181),dark=rgba(70,50,40);
+   ell(0,.209,-.041,.133,.158,.207,fur,.27,9,5);
+   ell(0,.325,.125,.103,.112,.129,fur,.16,9,5);
+   ell(0,.211,-.239,.057,.06,.053,ivory,0,7,4);
+   ell(0,.213,.096,.09,.11,.08,light,.3,7,4);
+   ell(0,.304,.252,.024,.016,.015,dark,0,6,3);
+   for(let s of [-1,1]){
+     const flick=.026*sin(natureClock*2+a.phase+s)-.113*p.weight;
+     const mid=[s*.078,.51+flick*.4,.043+flick],tip=[s*.094,.637+flick*.6,.005+flick*1.7];
+     tube([s*.048,.39,.098],mid,.024,.041,fur,7);
+     tube(mid,tip,.041,.009,dark,7);
+     eye(s,.096,.346,.166,.021);
+     if(near){
+       ell(s*.079,.17,-.119,.079,.142,.129,fur,-.42,8,5);
+       ell(s*.086,.039,-.093,.049,.035,.115,fur,0,7,4);
+       ell(s*.033,.288,.222,.036,.03,.034,light,0,6,4);
+       tri([s*.043,.416,.116],[s*.111,mid[1],mid[2]+.031],[s*.091,tip[1]-.041,tip[2]+.032],light,false);
+     }
+     animalLegs(s,.083,.094,.18,.043,fur,dark);
+   }
  }
  transform=null;
 }
@@ -1512,12 +1638,16 @@ function finishRide(){
  state.finished=true;state.paused=true;state.speed=0;state.bend=0;state.roll=0;state.turnRate=0;selectGait(0);held={};resetJoystick();
  finishStats();$('#finishedScore').textContent=score;$('#finished').classList.remove('hidden');saveRide();updateCourseHUD();
 }
-function updateStableButton(){let atStable=Math.hypot(state.x-FINISH.x,state.z-FINISH.z)<3.2;$('#stableDismount').classList.toggle('hidden',state.dismounted||!atStable||state.speed>.4||!!jumpPlan||state.air>.05)}
+function updateStableButton(){
+ $('#stableDismount').classList.toggle('hidden',state.dismounted||state.gait!==0||state.speed>.4||!!jumpPlan||jumpTime>=0);
+}
 function setDismounted(on){
+ endStableMode();
  let changed=state.dismounted!==on;state.dismounted=on;
  $('#dismountedPanel').classList.toggle('hidden',!on);$('.controls').classList.toggle('hidden',on);$('.keyboard').classList.toggle('hidden',on);updateCameraButton();$('#menu').disabled=on;$('.trail-actions').classList.toggle('hidden',on);
  if(changed){state.paused=on;state.speed=0;state.bend=0;state.roll=0;state.turnRate=0;selectGait(0);held={};resetJoystick();camX=null;}
  if(on){$('#finished').classList.add('hidden');$('#paused').classList.add('hidden');$('#place').textContent=horseName()+' · Vid stallet · Avsuttet';}
+ if(on)stablePanel();
  updateStableButton();saveRide();
 }
 function leaveFinish(){ $('#finished').classList.add('hidden');state.paused=false;selectGait(0);updateStableButton();showHint('Rid vidare precis som du vill',2400); }
@@ -1655,6 +1785,7 @@ function refreshRouteVisual(force=false){
 function renderJanneUI(eye,target){
  const tag=$('#janneTag'),panel=$('#janneGreeting'),near=state.started&&Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<20;
  const finishOpen=!$('#finished').classList.contains('hidden'),pauseOpen=!$('#paused').classList.contains('hidden');
+ $('#talkHere').classList.toggle('hidden',!state.started||Math.hypot(state.x-JANNE.x,state.z-JANNE.z)>40||state.dismounted||state.gait>0||state.speed>.4||!!jumpPlan||state.air>.05||finishOpen||pauseOpen);
  panel.classList.toggle('hidden',!near||!welcomed||state.dismounted||state.gait>0||state.speed>.45||finishOpen||pauseOpen);
  if(!panel.classList.contains('hidden')){
    const label=janneFocus?'Till hästen':'Titta på Janne';
@@ -1724,7 +1855,7 @@ function guidedPlan(dt,steer){
  if(Math.abs(delta)>1.05)cap=Math.min(cap,1.3);
  let speed=Math.min(state.speed,cap),next=advanceTrail(current,speed*dt,steer);
  let side=(state.x-current.x)*current.tz-(state.z-current.z)*current.tx;
- let goal=steer*.52,nextSide=mix(side,goal,1-Math.exp(-dt*5.5));
+ let goal=steer*.38,nextSide=mix(side,goal,1-Math.exp(-dt*3.8));
  let turn=clamp(delta*1.9+signedCurve*1.8+steer*.13,-1,1);
  // Smoothly anticipate changes of tangent. Controlled flex begins before the
  // curve and relaxes gradually after it, rather than snapping to each segment.
@@ -1743,8 +1874,31 @@ function refreshNatureCue(){
 }
 function refreshTrailUI(){let p=nearestTrail(state.x,state.z);let lost=!p||p.d>p.seg.path.w/2+2.7;$('#findTrail').classList.toggle('hidden',!guideOn||!lost||!!(freeRide&&excursionGoal));$('#trailToggle').textContent=guideOn?'Stighjälp på':'Stighjälp av';$('#trailToggle').setAttribute('aria-pressed',String(guideOn));$('#trailTogglePause').textContent=guideOn?'Stighjälp på':'Stighjälp av';$('#trailTogglePause').setAttribute('aria-pressed',String(guideOn))}
 function findTrail(){routeVisualAt=-Infinity;let p=nearestTrail(state.x,state.z,true,state.heading);if(!p)return;if(fenceCrossing(state.x,state.z,p.x,p.z)){showHint('Rid genom en öppning innan du väljer stigen',3200);return false}state.x=p.x;state.z=p.z;state.speed=0;state.air=0;state.bend=0;state.roll=0;state.turnRate=0;jumpTime=-1;pendingJump=null;jumpRun=null;jumpPlan=null;let t=p.seg.tx*sin(state.heading)+p.seg.tz*cos(state.heading)>=0?1:-1;state.heading=Math.atan2(p.seg.tx*t,p.seg.tz*t);camX=null;trailChoice=p.seg.path;trailDir=t;trailSwitchAt=-Infinity;selectGait(0);refreshTrailUI();showHint('Tillbaka på stigen')}
+// Build pressure gradually, but let go promptly. Integrate the rate over
+// the whole step so short corrections feel the same at different frame rates.
+function steerHorse(input,dt){
+ const limit=mix(.96,.57,clamp(state.speed/gaitSpeed[3],0,1));
+ const target=input*limit*(state.air>.15?.37:1);
+ let rate=state.turnRate;
+ // On reversal, unwind the old turn first. Split at zero even if it
+ // falls between frames, then ease into the new direction as usual.
+ if(rate*target<0){
+   const stop=Math.log1p(Math.abs(rate/target))/10;
+   const brake=Math.min(dt,stop);
+   const change=(target-rate)*(1-Math.exp(-brake*10));
+   state.heading+=target*brake-change/10;
+   rate=brake===stop?0:rate+change;
+   dt-=brake;
+ }
+ const easing=Math.abs(target)<Math.abs(rate)?17:3.2;
+ const change=(target-rate)*(1-Math.exp(-dt*easing));
+ state.heading+=target*dt-change/easing;
+ state.turnRate=rate+change;
+ if(!target&&Math.abs(state.turnRate)<.0001)state.turnRate=0;
+}
 function update(dt){
  if(!state.started||state.paused||mapOpen)return;
+ if(stable.leading){leadStep(dt);return}
  if(!freeRide&&!state.finished&&(state.speed>.1||jumpPlan))elapsed+=dt;
  natureClock+=dt;state.pivot+=dt*Math.abs(state.turnRate)*clamp(1-state.speed/1.5,0,1);updateEncounters(dt);discover();
  if(jumpPlan){state.bend=mix(state.bend,0,1-Math.exp(-dt*12));state.roll=mix(state.roll,0,1-Math.exp(-dt*12));state.turnRate=0;stepTargetJump(dt);}
@@ -1753,14 +1907,15 @@ function update(dt){
  let turn=clamp((left?1:0)-(right?1:0)-joyX,-1,1);
  if(Math.abs(turn)>.6&&pendingJump){pendingJump=null;timingId=null}
  const gradeFactor=1-clamp(incline(state.x,state.z,state.heading,3)*.65,-.07,.15);
- state.speed=mix(state.speed,gaitSpeed[state.gait]*gradeFactor,Math.min(1,dt*(guideOn?2.7:state.gait?4.7:9)));state.speed=yieldForEncounters(state.speed);
+ const paceResponse=state.gait===0?10:guideOn?2.7:3.5;
+ state.speed=mix(state.speed,gaitSpeed[state.gait]*gradeFactor,1-Math.exp(-dt*paceResponse));state.speed=yieldForEncounters(state.speed);
  let plan=guidedPlan(dt,turn);
  if(plan){turn=plan.turn;state.speed=plan.speed;}
  let targetBend=clamp(turn,-1,1),lean=targetBend*(.028+.095*clamp(state.speed/8.5,0,1));
  if(jumpTime>=0){targetBend*=.28;lean*=.3}
  state.bend=mix(state.bend,targetBend,1-Math.exp(-dt*4.8));
  state.roll=mix(state.roll,lean,1-Math.exp(-dt*4.4));
- if(plan){state.heading=plan.heading;state.turnRate=0}else{let wantedRate=state.bend*(state.speed>5?.85:state.speed>1?1.05:1.2)*(state.air>.15?.37:1);state.turnRate=mix(state.turnRate,wantedRate,1-Math.exp(-dt*2.7));state.heading+=state.turnRate*dt}
+ if(plan){state.heading=plan.heading;state.turnRate=0}else steerHorse(targetBend,dt);
  // As soon as the horse reaches the obstacle's safe takeoff line, either honour
  // the queued command or quietly halt. No ground-level clipping through logs.
  const next=aheadObstacle(20,true);
@@ -1792,7 +1947,21 @@ function update(dt){
  let place=inArena(state.x,state.z)?'Ridbanan':Math.hypot(state.x-FINISH.x,state.z-FINISH.z)<5?'Vid stallet':Math.hypot(state.x,state.z)<48?'Vid gården':clearcut(state.x,state.z)?'Hygget':pasture(state.x,state.z)?'Öppna hagar':state.x>0?'Skogen västerut':'Skogen österut';$('#place').textContent=horseName()+' · '+place;$('#speed').textContent=Math.round(state.speed*3.6)+' km/h';if(state.speed>.5&&state.air<.06)hoofSound();
  weather(dt);if(natureClock>=hudAt){hudAt=natureClock+.1;updateCourseHUD();refreshTrailUI();refreshNatureCue()}
 }
-function resize(){let ratio=Math.min(devicePixelRatio||1,mobile?1.55:software?1.1:1.6,mobile?Math.sqrt(960000/Math.max(1,canvas.clientWidth*canvas.clientHeight)):2),w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h)}}
+// Wait through brief stalls and require a longer stable period to raise detail.
+let renderLevel=0,sampleTime=0,sampleFrames=0,stableWindows=0;
+function adaptResolution(dt,resting){
+ if(software||resting||photoMode||dt<=0){
+   sampleFrames=sampleTime=stableWindows=0;return;
+ }
+ sampleTime+=dt;sampleFrames++;
+ if(sampleTime<2)return;
+ const rate=sampleFrames/sampleTime;
+ sampleTime=sampleFrames=0;
+ if(rate<26)renderLevel=Math.min(2,renderLevel+1);
+ stableWindows=rate>29?stableWindows+1:0;
+ if(stableWindows>=6){renderLevel=Math.max(0,renderLevel-1);stableWindows=0}
+}
+function resize(){let ratio=(photoMode?1:1-.12*renderLevel)*Math.min(devicePixelRatio||1,mobile?1.55:software?1.1:1.6,mobile?Math.sqrt(960000/Math.max(1,canvas.clientWidth*canvas.clientHeight)):2),w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h)}}
 const mc=$('#map').getContext('2d'),mapScale=.269,mapxy=(x,z)=>[120-x*mapScale,120-z*mapScale];
 function mapPoly(pts,color){mc.fillStyle=color;mc.beginPath();pts.forEach((v,i)=>{let q=mapxy(...v);if(i)mc.lineTo(...q);else mc.moveTo(...q)});mc.closePath();mc.fill()}
 let mapCache=null;
@@ -2054,6 +2223,8 @@ function softRender(eye,target){
  }else if(item.obstacle){let faces=item.obstacle.faces.slice().sort((a,b)=>b[0].reduce((s,p)=>s+view(p)[2],0)/b[0].length-a[0].reduce((s,p)=>s+view(p)[2],0)/a[0].length);for(let [p,c] of faces)polygon(p,fog(c,item.d))}
  }
 
+ if(stable.inside){ctx.fillStyle="#765235";ctx.fillRect(0,0,W,H);data=[];stallMesh();paintMesh(data);horseOnly();return}
+ function horseOnly(){data=[];horse();paintMesh(data)}
  // Nearby tufts and leaf litter mark the motion under the hooves.
  for(let gx=Math.floor((state.x-32)/3)*3;gx<state.x+32;gx+=3)for(let gz=Math.floor((state.z-32)/3)*3;gz<state.z+32;gz+=3){let x=gx+.8*sin(gx*12+gz*19),z=gz+.9*cos(gx*7+gz*17),v=view([x,height(x,z),z]);if(v[2]<1.4||v[2]>35||Math.abs(v[0])>v[2]*W/F*.7||nearPath(x,z,-.75)||inArena(x,z)||farmyard(x,z)||nearWater(x,z))continue;let p=project(v),hh=F/v[2]*.15,ww=hh*.4;ctx.fillStyle='rgba(56,83,36,.48)';ctx.beginPath();ctx.moveTo(p[0]-ww,p[1]);ctx.lineTo(p[0]-ww*.8,p[1]-hh);ctx.lineTo(p[0],p[1]-hh*.40);ctx.lineTo(p[0]+ww*.8,p[1]-hh*.88);ctx.lineTo(p[0]+ww,p[1]);ctx.fill()}
  if((!state.first||photoMode)&&!janneFocus){
@@ -2125,10 +2296,11 @@ function render(now){
    nextMobileFrame+=interval;
  }
  let dt=clamp((now-last)/1000,0,.16);last=now;
- for(let remaining=dt;remaining>0;remaining-=1/30)update(Math.min(remaining,1/30));syncHoofMedia();resize();let y=ridingSurface(state.x,state.z)+state.air,h=state.heading,delta=Math.atan2(sin(h-camHeading),cos(h-camHeading));camHeading+=delta*(1-Math.exp(-dt*3.2));if(!orbitDrag)orbit*=Math.exp(-dt*4);
+ for(let remaining=dt;remaining>0;remaining-=1/30)update(Math.min(remaining,1/30));syncHoofMedia();adaptResolution(dt,resting);resize();let y=ridingSurface(state.x,state.z)+state.air,h=state.heading,delta=Math.atan2(sin(h-camHeading),cos(h-camHeading));
+ camHeading+=delta*(1-Math.exp(-dt*(state.first?9:5.8)));if(!orbitDrag)orbit*=Math.exp(-dt*4);
  const cameraYaw=camHeading+(state.first?0:orbit);
  let f=[sin(cameraYaw),0,cos(cameraYaw)],side=[cos(cameraYaw),0,-sin(cameraYaw)],portrait=canvas.clientWidth<canvas.clientHeight,eye,target;
- if(state.dismounted){let back=portrait?6.0:5.0;eye=[state.x-back,height(state.x-back,state.z-2.3)+1.7,state.z-2.3];target=[state.x,y+1.43,state.z+.05];}
+ if(state.dismounted){({eye,target}=stableCamera(y,portrait))}
  else if(state.first){let pace=motionGait(),weight=ridePrefs.steady?0:clamp(state.speed/1.6,0,1)*clamp(1-state.air,0,1),step=weight*(.5-.5*cos(state.phase*(pace===3?1:2)))*[0,.035,.075,.105][pace],sway=weight*(.016*sin(state.phase)+state.roll*.72),chin=.012*sin(state.phase)*weight,back=-.18;eye=[state.x+f[0]*back+side[0]*sway,y+1.79*currentHorse().scale+.88+step+chin,state.z+f[2]*back+side[2]*sway];target=[state.x+f[0]*18+side[0]*state.bend*.38,y+1.05*currentHorse().scale+step,state.z+f[2]*18+side[2]*state.bend*.38]}else{let back=(portrait?8.2:6.7)-Math.min(1,Math.abs(orbit))*(portrait?.6:1.35),offset=portrait?-3.0:-4.2;eye=[state.x-f[0]*back+side[0]*offset,y+3.65,state.z-f[2]*back+side[2]*offset];target=[state.x+f[0]*1.3,y+1.65,state.z+f[2]*1.3]}
  if(state.profile&&!state.first&&!state.dismounted){
    const radius=portrait?Math.max(7.5,2.7*canvas.clientHeight/canvas.clientWidth):4.65;
@@ -2179,14 +2351,17 @@ function render(now){
    }
  }else cameraArm=1;
  if(!careView)eye[1]=Math.max(eye[1],height(eye[0],eye[2])+1.5);
- janneFocus=!photoMode&&state.started&&now<janneLookUntil&&(state.speed<.45||state.dismounted||state.paused)&&Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<18;
+ janneFocus=!stable.inside&&!photoMode&&state.started&&now<janneLookUntil&&(state.speed<.45||state.dismounted||state.paused)&&($('#chat').open||Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<18);
  if(janneFocus){
    // Cut to a clear ground-level view of the greeter, not through the horse's ears.
    let cx=JANNE.x-3.25,cz=JANNE.z+1.96;
    eye=[cx,height(cx,cz)+1.34,cz];
    target=[JANNE.x,height(JANNE.x,JANNE.z)+(canvas.clientHeight<410?1.54:.98),JANNE.z];
  }
- paintSky(eye,target,portrait);if(software){softRender(eye,target)}else{gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);const vp=matMul(perspective((portrait?70:60)*PI/180,canvas.width/canvas.height,.075,360),look(eye,target));setFrustum(vp);gl.uniformMatrix4fv(loc.vp,false,vp);gl.uniform3fv(loc.eye,eye);gl.uniform3fv(loc.fogColor,atmosphere.fog);gl.uniform3fv(loc.lightColor,atmosphere.light);gl.uniform1f(loc.waterTime,natureClock);gl.uniform3fv(loc.skyTop,atmosphere.top);gl.uniform3fv(loc.skyHorizon,atmosphere.horizon);gl.uniform3fv(loc.sunDir,atmosphere.sun);gl.uniform3fv(loc.moonDir,atmosphere.moon);gl.uniform1f(loc.nightAmount,atmosphere.night);gl.uniform1f(loc.rainStrength,rainAmount);gl.uniform1f(loc.groundWet,atmosphere.wet);
+ paintSky(eye,target,portrait);if(software){softRender(eye,target)}else{gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);const vp=matMul(perspective((portrait?70:60)*PI/180,canvas.width/canvas.height,.075,360),look(eye,target));setFrustum(vp);gl.uniformMatrix4fv(loc.vp,false,vp);gl.uniform3fv(loc.eye,eye);gl.uniform3fv(loc.fogColor,atmosphere.fog);gl.uniform3fv(loc.lightColor,atmosphere.light);gl.uniform1f(loc.waterTime,natureClock);
+ gl.uniform3fv(loc.mvMid,atmosphere.middle);gl.uniform3fv(loc.mvDeep,atmosphere.deep);
+ gl.uniform3fv(loc.mvSea,atmosphere.sea);gl.uniform3fv(loc.mvLight,atmosphere.sunlight);
+ gl.uniform1f(loc.mvBlue,atmosphere.blueHour);gl.uniform3fv(loc.skyTop,atmosphere.top);gl.uniform3fv(loc.skyHorizon,atmosphere.horizon);gl.uniform3fv(loc.sunDir,atmosphere.sun);gl.uniform3fv(loc.moonDir,atmosphere.moon);gl.uniform1f(loc.nightAmount,atmosphere.night);gl.uniform1f(loc.rainStrength,rainAmount);gl.uniform1f(loc.groundWet,atmosphere.wet);
 gl.uniform1f(loc.clockTime,natureClock);
 gl.uniform3fv(loc.lakeColor,atmosphere.water);
 gl.uniform1f(loc.overcast,atmosphere.cover);
@@ -2203,20 +2378,25 @@ gl.uniform1f(loc.lunarPower,atmosphere.moonlight);
 gl.uniform2f(loc.riderXZ,state.x,state.z);
 gl.uniform2f(stableHostUniform,JANNE.x,JANNE.z);
 const riderMesh=prepareHorse();
-drawLandscape(eye,target);
-meadow(eye,target);
+if(!stable.inside){drawLandscape(eye,target);meadow(eye,target)}
 gl.uniform1f(loc.terrain,0);
-if(!janneFocus&&!careView)drawWaymarks();
+data=riderMesh;
+ if(stable.inside){
+   gl.uniform3fv(loc.lightColor,[1.05,.96,.85]);
+   stallMesh();
+ }else{
+ if(!janneFocus&&!careView)drawWaymarks();
  data=riderMesh;
  drawMill();
  drawOutings();
  wildlifeMesh(photoMode?photoMode.heading:state.profile&&!state.first?cameraYaw+PI/2:cameraYaw);
  if(Math.hypot(state.x-JANNE.x,state.z-JANNE.z)<65)janneMesh();
+ }
  gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);
  gl.bufferData(gl.ARRAY_BUFFER,movingMesh.values.subarray(0,movingMesh.length),gl.DYNAMIC_DRAW);
- draw(dynamicBuffer,data.length/6);drawForestLight(eye,target)
+ draw(dynamicBuffer,data.length/6);if(!stable.inside)drawForestLight(eye,target)
  }
- paintRain(natureClock*1000);
+ if(!stable.inside)paintRain(natureClock*1000);
  if(photoMode?.capture)photoMode.capture();
  renderJanneUI(eye,target);
  if(frames++%(mobile?9:5)===0)drawMap();
@@ -2244,6 +2424,7 @@ let janneVoiceData='',janneAudioUnlocked=false,janneAudioRequest=0;
 try{janneVoiceData=localStorage.getItem(JANNE_VOICE_KEY)||''}catch(_){}
 function showJanneAudioStatus(message){
  $('#janneAudioStatus').textContent=message;
+ if($('#chat').open)$('#chatInfo').textContent=message;
  if(state.dismounted&&message)$('#stableActionStatus').textContent=message;
  if(message&&$('#paused').classList.contains('hidden')===false)$('#janneVoiceStatus').textContent=message;
 }
@@ -2334,17 +2515,19 @@ function chatGroup(){
  if(atmosphere.night>.55)groups.push('night','night');
  return groups[Math.floor(Math.random()*groups.length)];
 }
-function speakJanne(gesture=false,group=''){
+function speakJanne(gesture=false,group='',reply=null){
  showJanneAudioStatus('');
- const own=!!janneVoiceData&&(!group||group==='home'||group==='win'||group==='preview');
+ const own=!reply&&!!janneVoiceData&&(!group||group==='home'||group==='win'||group==='preview');
  if(group==='preview')group=chatGroup();
- if(own)janneLine=null;
+ if(reply)janneLine=reply;
+ else if(own)janneLine=null;
  else if(group||!janneLine)janneLine=nextJanne(group||'home');
  const caption=own?'Janne · Egen hälsning':'Janne: '+janneLine.text;
  $('#janneGreeting p').textContent=caption;
  if(state.dismounted)$('#stableActionStatus').textContent=caption;
  else if(!$('#paused').classList.contains('hidden'))$('#janneVoiceStatus').textContent=caption;
  else if(group==='home'||group==='win')notice(caption);
+ if(!soundOn&&reply&&!gesture)return;
  if(!soundOn){if(!gesture){showJanneAudioStatus('Ljudet är av. Tryck Lyssna igen.');return}setSound(true)}
  const request=++janneAudioRequest;
  nativeJanne.pause();nativeJanne.muted=false;
@@ -2393,7 +2576,7 @@ $('#janneVoiceRemove').onclick=()=>{nativeJanne.pause();janneVoiceData='';janneA
 $('#janneVoiceTest').onclick=()=>speakJanne(true,'preview');
 $('#janneReplay').onclick=()=>speakJanne(true);
 $('#janneLook').onclick=()=>{if(janneFocus){janneLookUntil=0;camX=null}else lookAtJanne()};
-$('#stableJanne').onclick=()=>{lookAtJanne();speakJanne(true,chatGroup())};
+
 $('#finishJanne').onclick=()=>{leaveFinish();lookAtJanne();speakJanne(true,'win')};
 const previewPlayer=$('#soundPreview'),previewNames={walk:'Skritt',trot:'Trav',canter:'Galopp',forest:'Skog och fåglar – dag',night:'Skog – natt',leaves:'Vind och löv',rain:'Lätt regn',heavy:'Kraftigt regn',thunder:'Åska',land:'Landning',horse1:'Frustning',horse2:'Hästens andning',horse3:'Gnägga'};
 let previewActive=false,previewTimer=null,previewRequest=0;
@@ -2898,7 +3081,7 @@ let RIDE_KEY=ADVENTURE_KEY;
 let lastRideText,saveIssue='';
 function currentRide(){
  return {excursionGoal:freeRide?excursionGoal:'',guideOn,elapsed,chain,bonus,accurate,horse:horseKey,
-   x:state.x,z:state.z,heading:state.heading,first:state.first,profile:!!state.profile,
+   x:state.x,z:state.z,heading:stable.inside?stable.heading:state.heading,first:state.first,profile:!!state.profile,
    finished:state.finished,dismounted:state.dismounted,done:course.filter(o=>o.done).map(o=>o.id)};
 }
 function rideText(){
@@ -2967,8 +3150,8 @@ function restoreRide(){if(!savedRide)return;
  excursionGoal=freeRide&&excursionPoint(savedRide.excursionGoal)?savedRide.excursionGoal:'';
  guideOn=savedRide.guideOn??false;elapsed=Number(savedRide.elapsed)||0;chain=Number(savedRide.chain)||0;
  accurate=Number(savedRide.accurate)||0;bonus=Number(savedRide.bonus)||0;
- Object.assign(state,{x:savedRide.x,z:savedRide.z,heading:savedRide.heading,first:savedRide.first!==false,profile:!!savedRide.profile,gait:0,speed:0});recoverFencePosition();trailChoice=null;for(let o of course)o.done=savedRide.done.includes(o.id);score=course.reduce((n,o)=>n+(o.done?o.points:0),bonus);state.finished=savedRide.finished===true&&course.every(o=>o.done);if(savedRide.dismounted===true&&Math.hypot(state.x-FINISH.x,state.z-FINISH.z)<3.2)setDismounted(true);camX=null;camHeading=state.heading;updateCameraButton();savedRide=null}
-window.addEventListener('pagehide',saveRide);document.addEventListener('visibilitychange',()=>{if(document.hidden){if(!state.paused)pause();saveRide();syncHoofMedia()}else if(soundOn){if(audioMode==='native')startNative(false);else {ensureAudio();syncHoofMedia()}}});setInterval(saveRide,4000);
+ Object.assign(state,{x:savedRide.x,z:savedRide.z,heading:savedRide.heading,first:savedRide.first!==false,profile:!!savedRide.profile,gait:0,speed:0});recoverFencePosition();trailChoice=null;for(let o of course)o.done=savedRide.done.includes(o.id);score=course.reduce((n,o)=>n+(o.done?o.points:0),bonus);state.finished=savedRide.finished===true&&course.every(o=>o.done);if(savedRide.dismounted===true)setDismounted(true);camX=null;camHeading=state.heading;updateCameraButton();savedRide=null}
+window.addEventListener('pagehide',saveRide);document.addEventListener('visibilitychange',()=>{if(document.hidden){if(stable.leading)stopLeading();if(!state.paused)pause();saveRide();syncHoofMedia()}else if(soundOn){if(audioMode==='native')startNative(false);else {ensureAudio();syncHoofMedia()}}});setInterval(saveRide,4000);
 function saveAndExit(statusSelector){
  const status=$(statusSelector);
  if(jumpPlan||jumpTime>=0||state.air>.05){status.textContent='Fortsätt rida tills hästen har landat, pausa igen och spara.';return}
@@ -2979,8 +3162,8 @@ function switchHorseAtStable(){
  const status=$('#pauseActionStatus');
  if(jumpPlan||jumpTime>=0||state.air>.05){status.textContent='Landa först och pausa sedan igen för att byta häst.';return}
  // Return to the stable without resetting the completed obstacles or points.
- reset();leftFarm=true;const exit=pathPoint(paths[FINISH.pathId],Math.max(0,paths[FINISH.pathId].len-5),-1);Object.assign(state,{x:FINISH.x,z:FINISH.z,heading:Math.atan2(exit.x-FINISH.x,exit.z-FINISH.z),gait:0,speed:0});camX=null;camHeading=state.heading;
- setDismounted(true);greetAtFarm(true);updateCourseHUD();saveRide();
+ reset();leftFarm=true;Object.assign(state,{x:FINISH.x,z:FINISH.z,heading:-.13,gait:0,speed:0});camX=null;camHeading=state.heading;
+ setDismounted(true);greetAtFarm(true);janneLookUntil=0;updateCourseHUD();saveRide();
  $('#stableActionStatus').textContent='Välj häst och tryck på Sitt upp igen.';
  $('#stableHorse').focus({preventScroll:true});
 }
@@ -2992,7 +3175,7 @@ if(location.hash==='#utflykt'){try{history.replaceState(null,'',location.pathnam
 document.querySelectorAll('input[name="horse-start"]').forEach(r=>r.addEventListener('change',()=>{
  if(r.checked){setHorse(r.value);startLabels()}
 }));
-$('#stableHorse').onchange=()=>{if(state.dismounted){setHorse($('#stableHorse').value);saveRide();showHint('Du valde '+horseName())}};
+$('#stableHorse').onchange=()=>{if(state.dismounted){setHorse($('#stableHorse').value);stablePanel();saveRide();showHint('Du valde '+horseName())}};
 $('#startHome').onclick=()=>beginRide(true);
 $('#start').onclick=()=>beginRide(false);
 function beginRide(newRide){
@@ -3020,8 +3203,8 @@ $('#trailToggle').onclick=()=>{
 $('#finishContinue').onclick=leaveFinish;
 $('#finishDismount').onclick=()=>setDismounted(true);
 $('#finishNew').onclick=()=>resetCourse();
-$('#stableDismount').onclick=()=>{if(state.speed<.42&&!jumpPlan&&Math.hypot(state.x-FINISH.x,state.z-FINISH.z)<3.2)setDismounted(true)};
-$('#mountAgain').onclick=()=>{janneLookUntil=0;$('#stableActionStatus').textContent='';setDismounted(false);$('#place').textContent=horseName()+' · Vid stallet';showHint('Välj en gångart för att rida vidare')};
+$('#stableDismount').onclick=()=>{if(!state.gait&&state.speed<.42&&!jumpPlan&&jumpTime<0)setDismounted(true)};
+$('#mountAgain').onclick=()=>{janneLookUntil=0;$('#stableActionStatus').textContent='';setDismounted(false);$('#place').textContent=horseName();showHint('Välj en gångart för att rida vidare')};
 $('#dismountNew').onclick=()=>{
  if(!state.finished&&score&&!confirm('Börja om och nollställa dina '+score+' poäng?'))return;
  resetCourse();
@@ -3063,7 +3246,7 @@ document.querySelectorAll('[data-gait]').forEach(b=>{
 });
 const joystick=$('#joystick'),joyKnob=$('#joyKnob');
 function resetJoystick(){
- let p=joyPointer;joyPointer=null;joyX=0;joyLastGait=null;joyKnob.style.transform='translate(0px,0px)';joystick.classList.remove('active');
+ let p=joyPointer;joyPointer=null;stable.forward=0;joyX=0;joyLastGait=null;joyKnob.style.transform='translate(0px,0px)';joystick.classList.remove('active');
  if(p!==null&&joystick.hasPointerCapture(p))joystick.releasePointerCapture(p);
 }
 function moveJoystick(e){
@@ -3073,12 +3256,20 @@ function moveJoystick(e){
  let mag=Math.hypot(dx,dy);if(mag>r){dx*=r/mag;dy*=r/mag}
  joyKnob.style.transform='translate('+dx+'px,'+dy+'px)';
  const x=dx/r,y=-dy/r;
- // A small centre dead zone prevents accidental turns; the rest is analogue.
- joyX=Math.sign(x)*Math.pow(Math.max(0,(Math.abs(x)-.08)/.92),1.55);
+ // Widen the straight corridor during a vertical swipe, without a sudden
+ // steering jump when the thumb moves diagonally out of it.
+ const deadZone=.18+.32*Math.abs(y);
+ joyX=Math.sign(x)*Math.pow(Math.max(0,(Math.abs(x)-deadZone)/(1-deadZone)),1.85);
+ if(stable.leading){stable.forward=clamp((y-.1)/.9,0,1);return}
  // Vertical intent changes the gait. Releasing keeps the chosen gait, so long rides
  // do not require holding the thumb down.
  if(Math.abs(y)>.43&&Math.abs(y)>Math.abs(x)*1.45){
    let g=y<-.43?0:y>.84?3:y>.63?2:1;
+   // Avoid bouncing between gaits if the thumb rests near a boundary.
+   if(g>0&&joyLastGait>0&&Math.abs(g-joyLastGait)===1){
+     const boundary=Math.max(g,joyLastGait)===3?.84:.63;
+     if(Math.abs(y-boundary)<.04)g=joyLastGait;
+   }
    if(g!==joyLastGait){joyLastGait=g;if(g!==state.gait){selectGait(g);resumeGameSound()}}
  }else joyLastGait=null;
 }
@@ -3089,6 +3280,7 @@ const codes=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyS','KeyA'
 window.addEventListener('keydown',e=>{if(!codes.includes(e.code)||!state.started||e.altKey||e.ctrlKey||e.metaKey)return;
  if((state.paused||mapOpen)&&e.code!=='Escape')return;
  if(e.code==='Escape'&&$('.map').classList.contains('expanded')){$('#mapToggle').click();return}
+ if(stable.leading){if(e.code==='Escape'||e.code==='Space'){e.preventDefault();stopLeading();return}if(e.code==='KeyH')return}
  e.preventDefault();held[e.code]=true;if(e.repeat)return;if(e.code==='Escape'){pause();return}if(state.paused)return;if(['ArrowUp','KeyW'].includes(e.code))selectGait(state.gait+1);if(['ArrowDown','KeyS'].includes(e.code))selectGait(state.gait-1);if(e.code.startsWith('Digit'))selectGait(+e.code.slice(-1));if(e.code==='Space')jump();if(e.code==='KeyC')turnCamera();if(e.code==='KeyH')returnToJanne(true);resumeGameSound()});
 window.addEventListener('keyup',e=>held[e.code]=false);window.addEventListener('blur',()=>{held={};resetJoystick()});
 updateCourseHUD();refreshTrailUI();requestAnimationFrame(render);
@@ -3099,3 +3291,10 @@ if(typeof requestIdleCallback==='function'){
 if($('#start').textContent==='Förbereder ridturen…')$('#start').textContent='Rid ut med '+horseName();
 $('#start').disabled=false;
 
+
+if (window.visualViewport) {
+  const viewport = window.visualViewport;
+  const fitRide = () => document.documentElement.style.setProperty('--visible-height', viewport.height + 'px');
+  viewport.addEventListener('resize', fitRide);
+  fitRide();
+}

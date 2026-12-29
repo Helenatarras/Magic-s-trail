@@ -12,7 +12,7 @@ const assert=require('node:assert/strict');
  });
  const errors=[];
  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
- await page.goto(pathToFileURL(require('path').resolve('dist/index.html')).href);
+ await page.goto(pathToFileURL(require('path').resolve(process.env.GAME||'dist/index.html')).href);
  await page.click('#start',{timeout:60000});
  const banks=await page.evaluate(()=>({
    count:reedBeds.length,wetFaces:waterFaces.filter(f=>f.material).length,
@@ -41,9 +41,10 @@ const assert=require('node:assert/strict');
    },[time,yaw,rain,name]);
    await page.evaluate(()=>new Promise(res=>requestAnimationFrame(()=>requestAnimationFrame(()=>res()))));
    if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/'+name+'.jpg',quality:92,timeout:60000});
-   const report=await page.evaluate(()=>({software,night:atmosphere.night,error:software?0:gl.getError(),trees:forests.length}));
+   const report=await page.evaluate(()=>({volume:atmosphere.volume,software,night:atmosphere.night,error:software?0:gl.getError(),trees:forests.length}));
    console.log(name,report);
    assert.equal(report.software,!!process.env.SOFT);
+   if(process.env.VOLUME)assert.equal(report.volume,true);
    assert.equal(report.error,0);
    assert.equal(report.night,name==='moon'?1:0);
  }

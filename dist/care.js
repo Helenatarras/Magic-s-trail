@@ -52,7 +52,15 @@
      const u=(dx*.67+side*dz*.742)*distance,v=(dz*.67-side*dx*.742)*distance;
      return {u,v,room:clearCameraArm(target[0],target[2],u,v)};
    });
-   const best=choices[0].room>=choices[1].room?choices[0]:choices[1];
+   let best=choices[0].room>=choices[1].room?choices[0]:choices[1];
+   // Near a wall, move around the shoulder before lifting above the poll.
+   if(best.room<.96){
+     for(const side of [-1,1]){
+       const u=(dx*.25+side*dz*.968)*distance,v=(dz*.25-side*dx*.968)*distance;
+       const room=clearCameraArm(target[0],target[2],u,v);
+       if(room>best.room)best={u,v,room};
+     }
+   }
    const eye=[target[0]+best.u*best.room,target[1]+.09+distance*Math.sqrt(1-best.room*best.room),target[2]+best.v*best.room];
    careView.eye=eye;careView.target=target;
    const wanted=careView.touched&&now-lastTouch<1400?1:0;

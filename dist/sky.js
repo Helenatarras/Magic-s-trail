@@ -256,6 +256,7 @@ function paintSky(eye,target,portrait){
  atmosphere.mist=dawn*(1-rain)*(.63+.37*atmosphere.wet);
  atmosphere.front=Math.max(rain,smoothUnit((cloudiness-.6)/.28)*.78);
  atmosphere.windPower=(.47+.79*rain+.75*storm)*(.7+.6*windPulse(natureClock));
+ Object.assign(atmosphere,{deep,sea,sunlight:light,blueHour:smoothUnit(-elevation/.14)*(1-smoothUnit((-elevation-.14)/.23))});
  light=blend3(blend3(light,[1.09,1.08,1.04],.52),[.39,.53,.78],night);
  horizon=blend3(horizon,middle,.28*(1-twilight));
  middle=blend3(middle,[.17,.23,.33],overcast*.64);
@@ -268,7 +269,7 @@ function paintSky(eye,target,portrait){
  middle=blend3(middle,[.79,.86,1],flash*.57);
  top=blend3(top,[.63,.74,1],flash*.44);
  atmosphere.water=blend3(deep,sea,.56);
- atmosphere.top=top;atmosphere.horizon=horizon;atmosphere.night=night;
+ atmosphere.middle=middle;atmosphere.top=top;atmosphere.horizon=horizon;atmosphere.night=night;
  atmosphere.light=blend3(light,blend3([.76,.79,.80],[.43,.49,.59],night),overcast*.83).map(v=>v*(1-.18*storm+.22*flash));
  atmosphere.fog=blend3(horizon,blend3([.65,.69,.66],[.12,.17,.27],night),.37);
  let sunAngle=2.15+(day-350)*TAU/1200,sun=skyDirection(sunAngle,elevation),moon;
@@ -283,6 +284,21 @@ function paintSky(eye,target,portrait){
  atmosphere.crosswind=dot(right,[.9,0,.42]);
  let horizonY=H*.5+F*forward[1]/Math.max(.15,Math.hypot(forward[0],forward[2]));
  const horizonLine=clamp(horizonY,-H,H*2);
+ const layers=[],wrapSky=v=>v-12000*Math.floor((v+6000)/12000);
+ for(const bank of cloudBanks){
+  const dx=wrapSky(bank.x+natureClock*1.35-eye[0]),dz=wrapSky(bank.z+natureClock*.63-eye[2]);
+  const distance=Math.hypot(dx,dz),alpha=smoothUnit((cloudiness+.12-bank.seed)*4)*smoothUnit((5950-distance)/900)*smoothUnit((distance-450)/650);
+  if(alpha<.005)continue;
+  const radius=bank.r*(1.15+cloudiness*.65);
+  layers.push({bank,dx,dy:bank.y-eye[1],dz,radius,alpha,distance});
+ }
+ layers.sort((a,b)=>b.distance-a.distance);
+ const frame={W,H,F,horizon:horizonY,forward,right,up,m:heavens.matrix};
+ atmosphere.volume=rideSky.draw(frame,{high:top,middle,horizon,deep,sea,shadow:base,body,edge,sun,moonDir:moon,
+  cameraPosition:eye,night,moonLight:heavens.lit,moonSize:.025,blueHour:atmosphere.blueHour,overcast,storm:Math.max(storm,rain*.68),
+  airTime:natureClock,clock:natureClock,climate:[rain,0,0,cloudiness]},layers,
+  night>.01?()=>firmament(heavens,frame,night,rain,skyProject(moon,forward,right,up,F,W,H)):null);
+ if(atmosphere.volume){rainCurtain(eye,forward,right,F,horizonLine,W,H);return}
  let g=skyCtx.createLinearGradient(0,horizonLine-F*.64,0,horizonLine);
  g.addColorStop(0,skyRgb(top));g.addColorStop(.64,skyRgb(middle));g.addColorStop(1,skyRgb(horizon));
  skyCtx.fillStyle=g;skyCtx.fillRect(0,0,W,H);
@@ -290,11 +306,8 @@ function paintSky(eye,target,portrait){
  if(sunP&&sunP[0]>-W&&sunP[0]<2*W){let x=sunP[0],y=sunP[1],visible=(1-smoothUnit((-elevation+.015)/.08))*(1-rain*.8);skyGlow(x,y,H*(.28+twilight*.15),'rgba(255,176,112,ALPHA)',visible*(.10+twilight*.23));skyGlow(x,y,H*.075,'rgba(255,233,174,ALPHA)',visible*.33);if(elevation>-.025){skyCtx.globalAlpha=visible*.94;skyCtx.fillStyle='#fff0c1';skyCtx.beginPath();skyCtx.arc(x,y,Math.max(3,H*.023),0,TAU);skyCtx.fill();skyCtx.globalAlpha=1}}
  if(night>.01)firmament(heavens,{W,H,F,horizon:horizonY,forward,right,up,m:heavens.matrix},night,rain,moonP);
  // Far layers first. Wrap the wind in world space with a soft boundary.
- const visible=[],wrap=v=>v-12000*Math.floor((v+6000)/12000);
- for(const bank of cloudBanks){
-  let dx=wrap(bank.x+natureClock*1.35-eye[0]),dz=wrap(bank.z+natureClock*.63-eye[2]);
-  let distance=Math.hypot(dx,dz),alpha=smoothUnit((cloudiness+.12-bank.seed)*4)*smoothUnit((5950-distance)/900)*smoothUnit((distance-450)/650);
-  if(alpha<.005)continue;
+ const visible=[];
+ for(const {bank,dx,dz,distance,alpha} of layers){
   let p=skyProject([dx,bank.y-eye[1],dz],forward,right,up,F,W,H);
   if(!p||p[2]<distance*.2)continue;
   let [x,y,depth]=p,r=bank.r*F/depth*(1.15+cloudiness*.65);

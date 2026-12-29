@@ -44,10 +44,13 @@ function sportHorse(visitor=null){
  const lean=npc?0:state.roll*.74,curve=npc?0:state.bend*.65;
  const listen=quiet*Math.pow(.5+.5*cos(clock*(small?.74:grey?.63:.54)),10);
  const nod=(g===1?10*sin(phase*2-.5):g===3?13*sin(phase+.2):4*stride)*travel+2*breath-6*listen;
- const coat=grey?rgba(191,188,181):small?rgba(65,49,47):rgba(142,81,48);
+ const coat=col(grey?rgba(191,188,181):small?rgba(65,49,47):rgba(142,81,48),npc?1:1+.105*(stable.polish[horseKey]||0));
  const dark=grey?rgba(105,101,99):small?rgba(33,28,32):rgba(84,46,29);
  const mane=grey?rgba(134,127,116):rgba(26,23,27);
- const ink=rgba(26,24,29),leather=rgba(48,36,32),steel=rgba(188,187,172),ivory=rgba(240,237,226);
+ const outfit=npc?defaultKit:kit();
+ const walking=!npc&&stable.leading,step=sin(phase)*moving;
+ const strap=strapColors[outfit.bridle],padColor=padColors[outfit.pad];
+ const ink=rgba(26,24,29),leather=seatColors[outfit.saddle],steel=rgba(188,187,172),ivory=rgba(240,237,226);
  const navy=rgba(34,43,64),skin=rgba(224,167,128),gold=rgba(202,167,100);
  const near=npc||software,segments=npc?8:software?14:careView?32:mobile?18:22;
  const blend=(a,b,t)=>[mix(a[0],b[0],t),mix(a[1],b[1],t),mix(a[2],b[2],t)];
@@ -172,7 +175,7 @@ function sportHorse(visitor=null){
    return [poll[0]+dx*cos(headAngle)-dy*sin(headAngle),poll[1]+dx*sin(headAngle)+dy*cos(headAngle),w];
  }
  record('nose','poll',head(654,377));
- cord([head(606,246,-23),head(604,229,-16),head(608,219,0),head(604,229,16),head(606,246,23)],3.3,leather);
+ cord([head(606,246,-23),head(604,229,-16),head(608,219,0),head(604,229,16),head(606,246,23)],3.3,strap);
  const skull=[[617,226,4,5],[618,231,20,20],[623,242,31,27],[626,260,38,31],[628,279,40,33],
  [630,296,39,33],[633,311,36,31],[638,325,31,27],[644,339,26,23],[649,357,24,22],
  [652,369,24,23],[653,382,22,22],[653,391,16,16],[653,394,5,6]];
@@ -204,20 +207,20 @@ function sportHorse(visitor=null){
    }
    ell(...H(664,369,21),6.4,8.1,3.4,ink,0,8,4);
    cord([H(640,379,19),H(652,382,22),H(670,381,12)],1.35,ink);
-   cord([H(608,237,20),H(604,266,28),H(614,311,31),H(625,337,23),H(630,355,20)],3.3,ink);
+   cord([H(608,237,20),H(604,266,28),H(614,311,31),H(625,337,23),H(630,355,20)],outfit.bridle===2?5:3.3,strap);
    // Follow the radius of the forehead all the way across the blaze.
    const brow=Array.from({length:8},(_,i)=>{
      const a=-.54+(PI/2+.54)*i/7;
      return H(626+41*sin(a),265+2*sin(a),34*cos(a));
    });
-   cord(brow,3.55,navy);
+   cord(brow,4,strap);
    cord(brow.map(([u,v,w])=>[u+(u-626)*.053,v+2.6,w*1.07]),.92,gold);
    if(careView&&!npc){
      for(const p of brow.slice(1,-1))bead([p[0]+(p[0]-626)*.09,p[1],p[2]*1.106],1.22,1.25,gold);
    }
-   cord([H(620,343,15),H(639,346,25),H(660,346,22),H(673,346,0)],3.8,ink);
+   cord([H(620,343,15),H(639,346,25),H(660,346,22),H(673,346,0)],outfit.bridle===2?6:3.8,strap);
    const ring=Array.from({length:11},(_,i)=>H(627+8*cos(i*TAU/10),352+8*sin(i*TAU/10),24));
-   cord(ring,1.55,steel);
+   cord(ring,1.55,outfit.bridle===1?gold:steel);
    bead(H(615,312,34),2.6,3,gold);
  }
  // The dock leads the tail, whose individual locks trail behind the gait.
@@ -305,6 +308,13 @@ function sportHorse(visitor=null){
    skinMesh(thigh,(i,s,c)=>col(blend(coat,dark,clamp((i-thigh.length+4)/3,0,1)),1+.07*c*side),fore?'bone':'haunch',npc?7:software?11:16);
    const socks=(b.stockings&&((fore&&side===1)||(!fore&&side===-1)))||(grey&&side===1);
    bead(knee,13.4,14,col(dark,.75));bead(ankle,10,11,socks?ivory:ink);
+   if(outfit.wraps){
+     for(let j=0;j<5;j++){
+       const start=.2+j*.15;
+       tube(blend(knee,ankle,start),blend(knee,ankle,start+.15),13,12.5,col(padColor,j%2?.91:1),10);
+     }
+     tube(blend(knee,ankle,.22),blend(knee,ankle,.25),13.3,13.3,gold,10);
+   }
    skinMesh([[...knee,14,13],segment(knee,ankle,.18,10,9),segment(knee,ankle,.67,8,7.5),
      segment(knee,ankle,.91,10,9),[...ankle,12,11],segment(ankle,foot,.58,9,10),[...foot,10,10]],
      i=>socks&&i>=3?ivory:grey?dark:ink,'bone',npc?6:software?9:12);
@@ -313,30 +323,37 @@ function sportHorse(visitor=null){
    skinMesh([[...hoofPoint(-2,-9),10,10],[...hoofPoint(0,-5),13,12],[...hoofPoint(4,9),18,14],[...hoofPoint(4,11),16,13],[...hoofPoint(4,12),1,1]],
      i=>i===3?steel:socks?rgba(136,122,103):rgba(51,48,46),'bone',10);
  }
+ if(outfit.saddle!==3){
  // Quilted pad, rolled piping, saddle flaps, seat and girth follow the same back.
  for(let s of [-1,1]){
    const patch=(u,v)=>[u+v*.02,v,s*(53+33*sin(clamp((v-307)/97,0,1)*1.68))];
    const edge=[[327,311],[327,345],[323,376],[329,391],[343,395],[430,395],[452,382],[467,344],[465,305]];
    const panel=edge.map(([u,v])=>patch(u,v));
-   for(let j=0;j<panel.length;j++)tri(patch(384,351),panel[j],panel[(j+1)%panel.length],ivory,false);
-   cord(panel,2.4,navy);
+   for(let j=0;j<panel.length;j++)tri(patch(384,351),panel[j],panel[(j+1)%panel.length],padColor,false);
+   cord(panel,2.4,gold);
    for(let j=0;j<6;j++)cord([patch(328+j*12,358),patch(349+j*12,390)],.8,rgba(190,190,185),4);
-   skinMesh([[399,307,s*48,48,17],[393,333,s*70,45,17],[391,367,s*86,31,11],[391,382,s*88,20,7],[391,386,s*88,3,2]],leather,'up',10);
+   skinMesh([[399,307,s*48,48,17],[393,333,s*70,45,17],[391,367,s*86,31,11],[391,outfit.saddle===1?407:382,s*88,20,7],[391,outfit.saddle===1?413:386,s*88,3,2]],leather,'up',10);
    cord([[415,362,s*89],[429,411,s*81],[447,455,s*63],[459,475,s*39],[461,482,0]],10,ink);
  }
  ell(375,313,0,63,18,51,leather,0,14,6);
- ell(343,307,0,22,12,43,leather,0,12,6);
+ ell(343,307,0,22,outfit.saddle===1?21:12,43,leather,0,12,6);
  ell(430,304,0,15,16,30,leather,0,12,6);
- if(!npc&&state.dismounted){transform=null;return}
+ if(outfit.saddle===2){
+   ell(425,294,0,21,18,40,leather);
+   tube([425,287,0],[425,262,0],7,10,leather);
+   ell(425,262,0,13,5,12,leather);
+ }
+ }
+ if(!npc&&state.dismounted&&!walking){transform=null;return}
  // The hips rise out of the saddle. The rider folds around them and releases the reins.
  const rise=travel*(g===2?9*(1-cos(phase)):g===3?8+6*sin(phase):0);
- const seat=pt(387-8*fold,290-rise-34*fold);
+ const seat=walking?pt(550,660-187*riderScale-4*Math.abs(step)-bounce):pt(387-8*fold,290-rise-34*fold);
  const angle=.034+fold*.95+travel*(g===3?.17+.06*sin(phase):.024*sin(phase));
  const R=(u,v,w=0)=>{
    const up=(293-v)*riderScale,dx=(u-387)*riderScale;
-   return [seat[0]+dx*cos(angle)+up*sin(angle),seat[1]+dx*sin(angle)-up*cos(angle),w*riderScale];
+   return [seat[0]+dx*cos(angle)+up*sin(angle),seat[1]+dx*sin(angle)-up*cos(angle),w*riderScale+(walking?-180:0)];
  };
- const firstPerson=!npc&&state.first&&!photoMode;
+ const firstPerson=!npc&&!walking&&state.first&&!photoMode;
  const jacket=npc?visitor.a.coat:navy;
  if(!firstPerson){
    const torso=[[385,304,30,32],[384,294,39,43],[388,272,34,41],[389,245,24,32],[391,229,24,32],
@@ -357,7 +374,7 @@ function sportHorse(visitor=null){
      if(fold<.3)tri(R(371,261,31*side),R(344,312,51*side),R(388,295,49*side),jacket);
      for(const [u,v] of [[434,204],[424,219],[416,234]])bead(R(u,v,side*6),1.85*riderScale,1.85*riderScale,gold);
    }
-   const face=(u,v,w=0)=>{const a=R(400,131);return [a[0]+(u-400)*riderScale,a[1]+(v-131)*riderScale,w*riderScale]};
+   const face=(u,v,w=0)=>{const a=R(400,131);return [a[0]+(u-400)*riderScale,a[1]+(v-131)*riderScale,a[2]+w*riderScale]};
    skinMesh([[402,97,9,10],[403,108,24,21],[405,124,23,20],[406,131,21,19],[409,140,17,16],[414,147,10,11],[416,150,3,3]]
      .map(([u,v,r,d])=>[...face(u,v),r*riderScale,d*riderScale]),(i,s,c)=>col(skin,1-.28*s+(i===2?.025:0)),'up',npc?12:18);
    const helmet=rgba(28,36,50);
@@ -393,29 +410,33 @@ function sportHorse(visitor=null){
  }
  for(let s of [-1,1]){
    const S=(u,v,w)=>[u,v,s*w];
-   const knee=S(421+22*fold,352-23*fold,91);
-   const heel=S(389+17*fold,445-16*fold,99);
+   const knee=walking?R(390+21*s*step,377,s*19):S(421+22*fold,352-23*fold,91);
+   const heel=walking?R(386+55*s*step,467-21*Math.max(0,-s*cos(phase))*moving,s*19):S(389+17*fold,445-16*fold,99);
    if(!firstPerson){
-     const hip=[seat[0]-13,seat[1],s*36];
+     const hip=walking?R(386,293,s*19):[seat[0]-13,seat[1],s*36];
      skinMesh([[...hip,23,23],segment(hip,knee,.22,31,25),segment(hip,knee,.55,26,21),segment(hip,knee,.87,19,17),[...knee,17,16],segment(knee,heel,.12,14,14)],ivory,'bone',12);
      skinMesh([[...knee,18,18],segment(knee,heel,.13,20,18),segment(knee,heel,.42,17,15),segment(knee,heel,.83,11,11),[...heel,11,11]],ink,'bone',11);
      const shoe=(du,dv,dw)=>[heel[0]+du,heel[1]+dv,heel[2]+s*dw];
      ell(...shoe(10,0,0),24,10,12,ink,0,12,6);
      cord([shoe(-10,9,0),shoe(31,6,0)],3.3,ink);
-     cord([S(392,325,94),shoe(14,-22,14)],2.3,leather);
-     cord([shoe(14,-21,14),shoe(10,9,16),shoe(10,9,-14),shoe(14,-21,-14),shoe(14,-21,14)],1.9,steel);
+     if(!walking&&outfit.saddle!==3){cord([S(392,325,94),shoe(14,-22,14)],2.3,leather);
+     cord([shoe(14,-21,14),shoe(10,9,16),shoe(10,9,-14),shoe(14,-21,-14),shoe(14,-21,14)],1.9,steel);}
    }
    const shoulder=R(386,181,s*39),elbow=R(395,249,s*47);
-   const hand=S(456+fold*91+nod*.24,284+nod*.55-46*fold,firstPerson?54:48);
+   const hand=walking?R(s===1?447:390+40*step,s===1?270:310,s===1?81:-49):S(456+fold*91+nod*.24,284+nod*.55-46*fold,firstPerson?54:48);
    const sleeve=[segment(elbow,hand,.32,13,12),segment(elbow,hand,.86,9,9),[...hand,8,8]];
    if(!firstPerson)sleeve.unshift([...shoulder,12,13],segment(shoulder,elbow,.19,18,17),segment(shoulder,elbow,.72,14,14),[...elbow,15,14]);
    skinMesh(sleeve,jacket,'bone',10);
    bead(hand,10,12,ink);
+   if(walking){
+     if(s===1)cord([hand,blend(hand,head(627,352,-24),.4).map((v,i)=>i===1?v+34:v),head(627,352,-24)],2.5,strap);
+     continue;
+   }
    const bit=head(627,352,s*24),middle=blend(hand,bit,.5);
    middle[2]=s*71;middle[1]+=4;
    const nearHand=blend(hand,middle,.42);nearHand[2]=s*68;
    const tip=blend(middle,bit,.62);tip[2]=s*44;
-   cord([hand,nearHand,middle,tip,bit],1.95,ink);
+   cord([hand,nearHand,middle,tip,bit],1.95,strap);
  }
  transform=null;
 }

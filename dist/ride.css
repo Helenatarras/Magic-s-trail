@@ -389,3 +389,17 @@ body:not(.free-ride) #badges{display:grid;grid-template-columns:repeat(2,minmax(
  #finished .finishcard p,#finished .finishcard #wonBadges{font-size:13px;line-height:1.35}
  #finished .finishcard #finishActionStatus{grid-column:1/-1}
 }
+
+/* Keep touch controls clear of tablet browser and app bars. */
+@media (any-pointer:coarse) {
+  #game {height:min(100%,100dvh,var(--visible-height,100dvh))}
+}
+@media (any-pointer:coarse) and (min-width:601px) {
+  #game .controls {bottom:calc(env(safe-area-inset-bottom,0px) + clamp(48px,13dvh,106px))}
+  #game .gaits {align-self:center;margin:0 auto}
+}
+@media (any-pointer:coarse) and (min-width:601px) and (max-width:740px) {
+  #game .controls {display:grid;grid-template-columns:1fr 1fr}
+  #game .gaits {grid-column:1/-1;grid-row:1}
+  #game .actions {justify-content:flex-end}
+}
