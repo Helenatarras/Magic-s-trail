@@ -46,7 +46,7 @@ const {pathToFileURL}=require('node:url');
    const report=await page.evaluate(async([id,t,x,z,u,v])=>{
     setSound(false);state.paused=true;state.first=true;state.x=x;state.z=z;
     natureClock=t;const wet=id.endsWith('-storm');
-    weatherMode=wet?'storm':'dry';rainAmount=wet?1:0;atmosphere.cover=wet?1:.27;atmosphere.wet=wet?1:0;
+    weatherMode=wet?'storm':'dry';rainAmount=wet?1:0;atmosphere.storm=wet?1:0;atmosphere.cover=wet?1:.27;atmosphere.wet=wet?1:0;
     camHeading=state.heading=Math.atan2(u-x,v-z);camX=null;document.querySelector('#hint').style.opacity=0;
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
     return {visible:window.testCounts.at(-1),depth:software||gl.getParameter(gl.DEPTH_WRITEMASK),blend:!software&&gl.isEnabled(gl.BLEND),trees:forests.length,aa:!software&&gl.getContextAttributes().antialias,alpha:!software&&gl.getContextAttributes().premultipliedAlpha,night:atmosphere.night,valid:allowed(x,z),error:software?0:gl.getError()};

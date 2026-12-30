@@ -30,7 +30,7 @@ const {pathToFileURL}=require('node:url');
    await page.waitForTimeout(14000);
    await record('gallop',false);
    await record('after ride');
-   await page.evaluate(()=>{natureClock=640;weatherMode='storm';rainAmount=1;atmosphere.cover=1});
+   await page.evaluate(()=>{natureClock=640;weatherMode='storm';rainAmount=1;atmosphere.storm=1;atmosphere.cover=1});
    await page.waitForTimeout(14000);
    await record('storm',false);
    await record('night');

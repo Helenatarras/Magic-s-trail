@@ -2848,8 +2848,10 @@ function weather(dt=0){
   targetRain*=.24+.76*smoothUnit((cell-.24)/.45);
   targetCover=clamp(targetCover+.21*(cell-.5),0,1);
  }
+ let targetStorm=weatherMode==='storm'?targetRain:weatherMode==='auto'&&Math.floor(natureClock/540)%4===2?clamp((targetRain-.65)/.35,0,1):0;
  let smoothing=1-Math.exp(-dt/15);
  rainAmount=mix(rainAmount,targetRain,smoothing);atmosphere.cover=mix(atmosphere.cover,targetCover,smoothing);
+ atmosphere.storm=mix(atmosphere.storm,targetStorm,1-Math.exp(-dt/22));
  atmosphere.wet=mix(atmosphere.wet,rainAmount,1-Math.exp(-dt/(rainAmount>atmosphere.wet?65:180)));
  $('#rainEffect').style.opacity=rainAmount;$('#game').classList.toggle('rainy',rainAmount>.35);
 }
@@ -2977,7 +2979,7 @@ function resumeGameSound(){
  if(ensureAudio()){prepareSpeech();syncHoofMedia(true)}else useNativeMode(true);
 }
 $('#audioMode').onchange=e=>{ridePrefs.audioMode=e.target.value;storePrefs();stopSoundPreview();if(e.target.value==='native')useNativeMode(true);else useLayeredMode()};
-$('#weather').onchange=e=>{weatherMode=e.target.value;weather(60);syncHoofMedia(true)};
+$('#weather').onchange=e=>{weatherMode=e.target.value;syncHoofMedia(true)};
 $('#hoofVolume').oninput=e=>{ridePrefs.hoofVolume=hoofVolume=+e.target.value/100;storePrefs();if(audioMode==='native')syncNativeHorse();syncHoofMedia()};
 $('#natureVolume').oninput=e=>{ridePrefs.natureVolume=natureVolume=+e.target.value/100;storePrefs();syncHoofMedia()};
 $('#testAudio').onclick=()=>{if(!soundOn)setSound(true);else resumeGameSound();paintSoundState()};
