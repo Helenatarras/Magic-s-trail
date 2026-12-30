@@ -31,6 +31,8 @@ Välj ett sätt att rida och sedan Maggie, Mirre eller Qimra. Du kan fortsätta 
 
 **Styrning.** Välj gångart med knapparna eller 0–3. Styr med joysticken eller WASD. På pekskärm kan du styra med ena tummen och hoppa med den andra. Stighjälpen börjar på i Äventyr och av i Fri ridning. Du kan ändra den i båda lägena. Utanför leden kan hjälpen flytta hästen till närmaste stig. Om ett staket är i vägen behöver du först rida till en öppning.
 
+**Väder.** Under Ljud och väder i pausmenyn kan du välja växlande väder, uppehåll, regn eller åska. När du fortsätter ritten växer det nya vädret fram gradvis. Marken förblir fuktig en stund efter att regnet har upphört.
+
 Tryck Hoppa eller mellanslag inom 18 meter med stighjälp eller 12 meter när du styr själv. Om hästen stannar framför hindret kan du trycka Hoppa från halt. I Äventyr betyder grönt att ett hopp i fart ger bonus (6–11 m). Serien ger 25, 50, 75 och därefter 100 bonuspoäng per perfekt nytt hinder. Efter 12 hinder går leden hem till stallet. Hopphjälpen i pausmenyn ger grundpoäng. Tryck C för att byta kamera och dra i landskapet i vyn utifrån för att se dig omkring.
 
 **Fotografera.** Pausa, även mitt i ett hopp, och välj Fotografera. Dra i bilden eller använd piltangenterna för att vrida kameran. Zooma med plus och minus. Ta bilden och välj Spara bild för att hämta ett foto utan spelknappar. Tillbaka återgår till pausmenyn.
@@ -59,6 +61,7 @@ Tryck Hoppa eller mellanslag inom 18 meter med stighjälp eller 12 meter när du
 - `node tests/keys.cjs`, `node tests/layout.cjs` och `node tests/result.cjs` provar tangentbord, åtkomliga reglage och målgång på olika skärmstorlekar.
 - `node tests/sound-check.cjs`, `node tests/footfalls.cjs` och `node tests/mix.cjs` kontrollerar uppspelning, hovslag och ljudnivåer. Lyssna även på den tänkta enheten.
 - `node tests/nature-audio.cjs Magics-Trail.html` provar uppspelning vid tidigt byte av ljudläge, sex delade naturljud och uppspelning utan nät. `node tests/loops.cjs Magics-Trail.html` jämför stereoövergångarna med en referens.
+- `node tests/weather-transition.cjs` kontrollerar att väder och åskljud ändras gradvis, även vid olika bildfrekvenser. Sätt `TOUCH=1` eller `SOFT=1` för mobilformat respektive reservgrafik.
 - `node tests/motion.cjs` mäter hovarnas rörelse i markkontakt under en sekund rakt fram per häst och gångart. `node tests/visibility.cjs` jämför fem renderade vyer med och utan bortsortering av geometri utanför bilden.
 - `node tools/portraits.cjs` återskapar hästporträtten från spelets 3D-modeller. Bygg sedan om den fristående filen och kontrollera den med `node tests/offline.cjs`.
 

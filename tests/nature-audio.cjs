@@ -42,7 +42,7 @@ const assert=require('node:assert/strict');
     const recordings=nativeNatureNames.map(name=>layers[name].src.buffer);
     const levels=[];
     for(const [t,r,m] of [[0,0,'dry'],[720,0,'dry'],[30,.38,'light'],[30,1,'heavy'],[30,1,'storm']]){
-     natureClock=t;rainAmount=r;weatherMode=m;levels.push(natureLevels());
+     natureClock=t;rainAmount=r;weatherMode=m;atmosphere.storm=m==='storm'?r:0;levels.push(natureLevels());
     }
     const linked=nativeNatureNames.every(name=>soundBuffers[name]===layers[name].src.buffer);
     useNativeMode(true);syncHoofMedia(true);

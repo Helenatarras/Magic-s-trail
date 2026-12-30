@@ -1,7 +1,7 @@
 'use strict';
 // One shared atmosphere drives the sky, landscape haze and water reflection.
 // Time is simulation time: pausing the ride also pauses clouds and weather.
-const atmosphere={fog:[.73,.78,.67],light:[1,1,1],top:[.3,.55,.72],horizon:[.84,.88,.79],sun:[0,1,0],night:0,cover:.38,wet:0};
+const atmosphere={fog:[.73,.78,.67],light:[1,1,1],top:[.3,.55,.72],horizon:[.84,.88,.79],sun:[0,1,0],night:0,cover:.38,wet:0,storm:0};
 const skyCanvas=document.querySelector('#sky'),skyCtx=skyCanvas.getContext('2d');
 // Medvind apps/web/sky.ts, mapped to the existing 20-minute riding day.
 // Zenith, middle, horizon, deep and shallow water, sunlight, cloud base, body, rim.
@@ -241,7 +241,8 @@ function rainCurtain(eye,forward,right,F,horizon,W,H){
  skyCtx.restore();
 }
 function stormLevel(){
- return weatherMode==='storm'?rainAmount:weatherMode==='auto'&&Math.floor(natureClock/540)%4===2?clamp((rainAmount-.65)/.35,0,1):0;
+ // A front can build and pass even when the amount of rain stays the same.
+ return Math.min(atmosphere.storm,rainAmount);
 }
 function paintSky(eye,target,portrait){
  // The sky can be rendered at a lower resolution than the world on retina

@@ -60,7 +60,7 @@ const assert=require('node:assert/strict');
     if(!fixed){adjust('#hoofVolume',40);adjust('#natureVolume',60)}
     const half=volume();
     const clearSky=nativeNature.thunder.muted;
-    if(fixed){weatherMode='storm';rainAmount=1;syncNativeNature()}
+    if(fixed){weatherMode='storm';rainAmount=1;atmosphere.storm=1;syncNativeNature()}
     const thunder=!nativeNature.thunder.muted;
     setSound(false);
     const off=[nativeHorse,nativeLanding,nativePlayer,...Object.values(nativeNature)].every(p=>p.paused);

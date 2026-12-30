@@ -24,7 +24,7 @@ const assert=require('node:assert/strict');
  for(const [name,time,yaw,rain] of [['day',0,null,0],['dusk',324,2,0],['storm',120,1,1],['moon',680,.72,0],['brook',60,.1,0],['wood',44,0,0],['grove',277,0,0],['shore',32,0,0],['sunset',310,2,0],['ford',120,0,0],['squall',90,0,1]]){
    await page.evaluate(([t,h,r,name])=>{
      natureClock=t;rainAmount=r;atmosphere.cover=r?.98:.4;atmosphere.wet=r;
-     weatherMode=r?'storm':'dry';
+     weatherMode=r?'storm':'dry';atmosphere.storm=r;
      if(h!==null){state.first=true;camHeading=state.heading=h;camX=null}
      if(['shore','sunset','squall'].includes(name)){
        const p=ponds[0];state.x=p.x-10*Math.sin(h);state.z=p.z-10*Math.cos(h);
